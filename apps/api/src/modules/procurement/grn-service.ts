@@ -45,6 +45,7 @@ import type { DocDef, Actor, Row } from './core';
 import { maxReceivable, splitAmount } from './math';
 import { QmsInboundPort } from './qms-port';
 import { assertReleased } from './po-service';
+import { istDate } from '../approvals/errors';
 
 /** Receipts of one PO are posted one after the other: the first statement of every GRN transaction. */
 export async function lockPoOfGrn(tx: Db, grnId: string): Promise<void> {
@@ -246,7 +247,7 @@ async function saveGrn(caller: Caller, id: string | null, ifMatch: number | unde
       poId: b.poId,
       supplierId: po.supplier_id,
       warehouseId: b.warehouseId,
-      receiptDate: b.receiptDate ?? new Date().toISOString().slice(0, 10),
+      receiptDate: b.receiptDate ?? istDate(),
       vehicleNo: b.vehicleNo ?? null,
       lrNo: b.lrNo ?? null,
       vendorInvoiceRef: b.vendorInvoiceRef ?? null,
@@ -1091,10 +1092,12 @@ export async function qcDecide(
   if (a.lt(0) || r.lt(0) || a.plus(r).lte(0))
     throw Errors.validation({ acceptedQty: 'Enter the accepted and rejected quantity.' });
   const done = D(S(ln.acceptedQty)).plus(D(S(ln.rejectedQty)));
-  if (done.plus(a).plus(r).gt(recv))
-    throw new AppError(422, 'QC_QTY_MISMATCH', `Accepted + rejected must equal ${str(recv)}.`, {
-      acceptedQty: `Accepted + rejected must equal ${str(recv)}.`,
-    });
+  if (done.plus(a).plus(r).gt(recv)) {
+    const message = done.gt(0)
+      ? `Quality already decided ${str(done)} of ${str(recv)}: only ${str(recv.minus(done))} left to decide.`
+      : `Accepted + rejected cannot be more than the ${str(recv)} received.`;
+    throw new AppError(422, 'QC_QTY_MISMATCH', message, { acceptedQty: message });
+  }
   if (r.gt(0) && (p.rejectReason ?? '').trim().length < 3)
     throw Errors.validation({ rejectReason: 'Give the reason for rejecting.' });
   const ratio = D(S(ln.baseQty)).div(recv);
@@ -1388,13 +1391,15 @@ export const grnService = {
     await loadDoc(prisma, caller, GRN_DEF, S(lr.grn_id));
     await prisma.$transaction(
       (tx) =>
-        qcDecide(tx, {
-          grnLineId,
-          acceptedQty: body.acceptedQty,
-          rejectedQty: body.rejectedQty,
-          rejectReason: body.rejectReason,
-          actorId: caller.auth.userId,
-        }),
+        QmsInboundPort.onReceiptDecision(tx, caller, { grnLineId, ...body }, () =>
+          qcDecide(tx, {
+            grnLineId,
+            acceptedQty: body.acceptedQty,
+            rejectedQty: body.rejectedQty,
+            rejectReason: body.rejectReason,
+            actorId: caller.auth.userId,
+          }),
+        ),
       TX,
     );
     return getGrn(prisma, caller, S(lr.grn_id));

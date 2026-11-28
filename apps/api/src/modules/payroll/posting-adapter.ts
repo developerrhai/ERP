@@ -175,7 +175,7 @@ export class PayrollPostingAdapter {
     const totalPfPayable = summary.totals.employeePf + summary.totals.employerPf + summary.totals.edli + summary.totals.pfAdmin;
     if (totalPfPayable > 0) {
       lines.push({
-        accountCode: '2105', // PF Payable (or fallback to 2101 / 2321)
+        accountCode: '2315', // PF Payable
         debit: '0.00',
         credit: totalPfPayable.toFixed(2),
         unitId: summary.unitId,
@@ -186,7 +186,7 @@ export class PayrollPostingAdapter {
     const totalEsicPayable = summary.totals.employeeEsic + summary.totals.employerEsic;
     if (totalEsicPayable > 0) {
       lines.push({
-        accountCode: '2106', // ESIC Payable
+        accountCode: '2316', // ESI Payable
         debit: '0.00',
         credit: totalEsicPayable.toFixed(2),
         unitId: summary.unitId,
@@ -227,7 +227,7 @@ export class PayrollPostingAdapter {
 
     if (summary.totals.loanEmi > 0) {
       lines.push({
-        accountCode: '1503', // Employee Loans Recovery
+        accountCode: '1506', // Loans to Employees (recovery)
         debit: '0.00',
         credit: summary.totals.loanEmi.toFixed(2),
         unitId: summary.unitId,
@@ -247,7 +247,7 @@ export class PayrollPostingAdapter {
 
     if (summary.totals.gratuityProvision > 0) {
       lines.push({
-        accountCode: '2301', // Gratuity Provision
+        accountCode: '2501', // Provision for Gratuity
         debit: '0.00',
         credit: summary.totals.gratuityProvision.toFixed(2),
         unitId: summary.unitId,

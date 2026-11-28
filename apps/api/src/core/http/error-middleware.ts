@@ -34,12 +34,39 @@ function isBodyParserError(err: unknown): err is BodyParserError {
   );
 }
 
+/** PostgreSQL refusals that mean "the request was wrong", not "the server broke". */
+const DB_INPUT_ERRORS: Readonly<Record<string, string>> = {
+  '22P02': 'A value is not in the right format.',
+  '22007': 'Use a valid date.',
+  '22008': 'Use a valid date.',
+  '22003': 'A number is too large.',
+  '22001': 'A value is too long.',
+  '23502': 'A required value is missing.',
+  '23503': 'A linked record does not exist.',
+  '23514': 'A value is not allowed here.',
+};
+
+/** The PostgreSQL error code of a raw-query failure (Prisma P2010 wraps it in meta). */
+function sqlStateOf(err: unknown): string | null {
+  const e = err as { code?: unknown; meta?: { code?: unknown } } | null;
+  if (!e || typeof e !== 'object') return null;
+  if (e.code === 'P2010') return typeof e.meta?.code === 'string' ? e.meta.code : null;
+  return typeof e.code === 'string' && /^\d{2}[0-9A-Z]{3}$/.test(e.code) ? e.code : null;
+}
+
 function toAppError(err: unknown): AppError | null {
   if (err instanceof AppError) return err;
   if (err instanceof ZodError) return Errors.validation(zodToFieldErrors(err));
   if (isBodyParserError(err)) {
     if (err.type === 'entity.too.large') return Errors.payloadTooLarge();
     if (err.status >= 400 && err.status < 500) return Errors.badRequest('Malformed request body.');
+  }
+  const state = sqlStateOf(err);
+  if (state === '23505') return Errors.conflict('This record already exists.');
+  const message = state ? DB_INPUT_ERRORS[state] : undefined;
+  if (message) {
+    logger.warn({ err, sqlState: state }, 'Database refused the request values');
+    return Errors.validation({ _: message });
   }
   return null;
 }

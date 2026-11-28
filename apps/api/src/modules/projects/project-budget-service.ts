@@ -4,7 +4,9 @@ import { Errors } from '../../core/http/errors';
 import { norm, query, exec, insertRow } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
+import { assertNotOwnRecord } from '../../core/rbac/guards';
 import { PostingService } from '../finance/posting-service';
+import { istDate } from '../approvals/errors';
 
 export class ProjectBudgetService {
   async listBudgets(caller: Caller, projectId: string): Promise<Row[]> {
@@ -80,6 +82,10 @@ export class ProjectBudgetService {
 
   async approveBudget(caller: Caller, id: string): Promise<Row> {
     const b = await this.getBudget(caller, id);
+    if (b.status !== 'DRAFT' && b.status !== 'PENDING') {
+      throw Errors.conflict(`Only a draft budget can be approved. This one is ${String(b.status)}.`);
+    }
+    assertNotOwnRecord(caller.auth, [b.createdById], 'project budget');
 
     // Supersede previously approved budgets for this project
     await exec(
@@ -87,7 +93,7 @@ export class ProjectBudgetService {
       `UPDATE project_budgets
        SET status = 'SUPERSEDED'
        WHERE project_id = $1::uuid AND status = 'APPROVED'`,
-      b.project_id,
+      b.projectId,
     );
 
     await exec(
@@ -120,8 +126,8 @@ export class ProjectBudgetService {
       prisma,
       `SELECT
          CASE
-           WHEN a.code = '5112' THEN 'LABOUR'
-           WHEN a.code = '6251' THEN 'TRAVEL'
+           WHEN a.code IN ('5104','5112') THEN 'LABOUR'
+           WHEN a.code IN ('6206','6251') THEN 'TRAVEL'
            WHEN a.code LIKE '51%' THEN 'MATERIAL'
            ELSE 'EXPENSE'
          END AS cost_head,
@@ -193,7 +199,7 @@ export class ProjectBudgetService {
     },
   ): Promise<Row> {
     const expenseNo = `PEXP-${input.projectId.slice(0, 6).toUpperCase()}-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = istDate();
     const tax = input.taxAmount ?? 0;
     const id = await insertRow(prisma, 'project_expenses', {
       expense_no: expenseNo,
@@ -235,38 +241,68 @@ export class ProjectBudgetService {
   async approveExpense(caller: Caller, id: string): Promise<Row> {
     const exp = await this.getExpense(id);
 
-    if (exp.status === 'APPROVED') return exp;
+    if (exp.status !== 'SUBMITTED') {
+      throw Errors.conflict(`Only a submitted expense can be approved. This one is ${String(exp.status)}.`);
+    }
+    const owner = (
+      await query(
+        prisma,
+        `SELECT p.unit_id::text AS unit_id, p.cost_center_id::text AS cost_center_id, emp.user_id::text AS payee_user
+           FROM project_expenses e
+           JOIN projects p ON p.id = e.project_id
+           LEFT JOIN employees emp ON emp.id = e.payee_employee_id
+          WHERE e.id = $1::uuid`,
+        id,
+      )
+    )[0]!;
+    assertNotOwnRecord(caller.auth, [exp.createdById, owner.payee_user], 'project expense');
+    // the project's cost centre, else the plant's first usable one
+    const costCenterId =
+      (owner.cost_center_id as string | null) ??
+      ((
+        await query(
+          prisma,
+          `SELECT id::text AS id FROM cost_centers
+            WHERE deleted_at IS NULL AND status = 'Active' AND NOT is_group AND (unit_id IS NULL OR unit_id = $1::uuid)
+            ORDER BY CASE WHEN unit_id = $1::uuid THEN 0 ELSE 1 END, code LIMIT 1`,
+          owner.unit_id,
+        )
+      )[0]?.id as string | undefined);
+    if (!costCenterId) {
+      throw Errors.validation({ costCenter: 'No cost centre is set up for this project or plant. Ask Finance to add one, then approve again.' });
+    }
 
     // Post to GL through PostingService
     // Dr Category/Travel [with project_id], Dr Input Tax / Cr EMPLOYEE_PAYABLE
     const glLines: any[] = [];
     const baseAmt = Number(exp.amount ?? 0);
-    const taxAmt = Number(exp.tax_amount ?? 0);
+    const taxAmt = Number(exp.taxAmount ?? 0);
     const totalAmt = baseAmt + taxAmt;
 
-    const projectId = String(exp.project_id);
-    const expenseNo = String(exp.expense_no);
+    const projectId = String(exp.projectId);
+    const expenseNo = String(exp.expenseNo);
     const desc = String(exp.description);
 
     glLines.push({
-      accountCode: '6251', // Travel & Conveyance
+      accountCode: '6206', // Travel and Conveyance
       debit: baseAmt.toFixed(2),
       credit: '0.00',
       projectId,
+      costCenterId,
       narration: `Project expense ${expenseNo}: ${desc}`,
     });
 
     if (taxAmt > 0) {
       const halfTax = (taxAmt / 2).toFixed(2);
       glLines.push({
-        accountCode: '1301', // Input CGST
+        accountCode: '1401', // Input CGST
         debit: halfTax,
         credit: '0.00',
         narration: `Input CGST on ${expenseNo}`,
       });
       glLines.push({
-        accountCode: '1302', // Input SGST
-        debit: halfTax,
+        accountCode: '1402', // Input SGST
+        debit: (taxAmt - Number(halfTax)).toFixed(2),
         credit: '0.00',
         narration: `Input SGST on ${expenseNo}`,
       });
@@ -276,16 +312,21 @@ export class ProjectBudgetService {
       accountCode: '2104', // Employee Payable
       debit: '0.00',
       credit: totalAmt.toFixed(2),
+      // owed to the person who paid: the payee employee, else whoever entered the expense
+      partyId: String(owner.payee_user ?? exp.createdById),
+      partyType: 'EMPLOYEE',
       narration: `Reimbursement payable for ${expenseNo}`,
     });
 
-    let journalId: string | null = null;
-    try {
+    // one transaction: the journal and the new status are saved together, or neither is
+    await prisma.$transaction(async (tx) => {
+      const locked = (await query(tx, `SELECT status FROM project_expenses WHERE id = $1::uuid FOR UPDATE`, id))[0];
+      if (locked?.status !== 'SUBMITTED') throw Errors.conflict('This expense was already decided.');
       const posted = await PostingService.postJournal(
-        prisma,
+        tx,
         {
-          unitId: caller.ctx.unitId || '',
-          docDate: new Date().toISOString().slice(0, 10),
+          unitId: String(owner.unit_id),
+          docDate: istDate(),
           voucherType: 'Journal',
           source: 'EXPENSE',
           sourceDocType: 'PROJECT_EXPENSE',
@@ -296,20 +337,13 @@ export class ProjectBudgetService {
         },
         { userId: caller.auth.userId },
       );
-      journalId = posted.id;
-    } catch (err: any) {
-      console.warn('Project expense journal note:', err.message);
-    }
-
-    await exec(
-      prisma,
-      `UPDATE project_expenses
-       SET status = 'APPROVED',
-           journal_id = $1::uuid
-       WHERE id = $2::uuid`,
-      journalId,
-      id,
-    );
+      await exec(
+        tx,
+        `UPDATE project_expenses SET status = 'APPROVED', journal_id = $1::uuid WHERE id = $2::uuid`,
+        posted.id,
+        id,
+      );
+    });
 
     return this.getExpense(id);
   }

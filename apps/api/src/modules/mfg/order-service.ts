@@ -4,6 +4,7 @@
 // holds the stock in Quality Inspection when the item needs a final inspection; close settles the last rupee of WIP.
 import { randomUUID } from 'node:crypto';
 import { AppError, Errors } from '../../core/http/errors';
+import { SUPER_USER_LEVEL } from '../../core/rbac/role-rules';
 import { prisma } from '../../core/db/prisma';
 import type { Db } from '../../core/db/prisma';
 import { NumberingService } from '../../core/numbering';
@@ -651,7 +652,14 @@ export const orderService = {
       const settings = await masterService.settings(unitId);
       const limit = settings.ORDER_APPROVAL_VALUE;
       const needsApproval = limit !== undefined && D(S(cur.std_value ?? 0)).gt(limit);
-      if (needsApproval && !canApprove) {
+      // maker ≠ checker: whoever made or sent the order cannot be its approver (the Super User excepted)
+      const ownOrder =
+        caller.auth.level < SUPER_USER_LEVEL &&
+        [cur.created_by_id, cur.submitted_by_id].some((by) => by === caller.auth.userId);
+      if (needsApproval && ownOrder && S(cur.status) === 'Pending Approval') {
+        throw new AppError(403, 'SELF_APPROVAL', 'You cannot approve your own production order. Ask another approver.');
+      }
+      if (needsApproval && (!canApprove || ownOrder)) {
         await exec(
           tx,
           `UPDATE mfg_orders SET status='Pending Approval', submitted_by_id=$1::uuid, updated_at=now(), version=version+1 WHERE id=$2::uuid`,

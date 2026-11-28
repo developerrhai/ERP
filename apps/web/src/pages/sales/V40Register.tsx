@@ -845,7 +845,8 @@ function V40Body({
               <select aria-label="Sort by" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
                 <option value="">Sort by: usual order</option>
                 {columns
-                  .filter((c) => c.source && c.type !== 'actions' && c.type !== 'docs')
+                  // the added Client PO column is looked up after the rows are read, so the list is not sorted by it
+                  .filter((c) => c.source && c.type !== 'actions' && c.type !== 'docs' && c.key !== 'client_po')
                   .flatMap((c) => [
                     <option key={c.key} value={c.key}>{`${c.label} (A to Z, low to high)`}</option>,
                     <option key={`-${c.key}`} value={`-${c.key}`}>{`${c.label} (Z to A, high to low)`}</option>,

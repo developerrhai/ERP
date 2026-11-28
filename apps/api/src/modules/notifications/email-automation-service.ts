@@ -26,6 +26,7 @@ import { companyName, smtpConfigured } from './email';
 import { buildPayslipPassword, escapeHtml, renderEscapedTemplate } from './notify-calc';
 import { activeSseStreamCount } from './realtime';
 import { notificationService } from './service';
+import { istDate } from '../approvals/errors';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function isUuid(val: string): boolean {
@@ -198,7 +199,7 @@ async function ownRecordContext(pageId: string, docId: string, comp: string): Pr
     docType: own.docType,
     docId,
     docNo: String(r[own.number]),
-    docDate: new Date().toISOString().slice(0, 10),
+    docDate: istDate(),
     amount: '',
     unitId,
     unitName: unit?.name ?? comp,
@@ -323,28 +324,7 @@ async function resolveDocumentContext(docTypeInput: string, docId: string): Prom
           LIMIT 1
         `;
     const r = rows[0];
-    if (!r) {
-      // Fallback for demo / V40 UI preview if record not yet persisted in database
-      const unitRows = await prisma.$queryRaw<{ id: string; name: string; email: string | null }[]>`
-        SELECT id::text AS id, name, email FROM units ORDER BY created_at ASC LIMIT 1
-      `;
-      const u = unitRows[0];
-      return {
-        docType: 'SALES_INVOICE',
-        docId,
-        docNo: docId,
-        docDate: new Date().toISOString().slice(0, 10),
-        amount: '₹ 1,25,000',
-        unitId: u?.id ?? null,
-        unitName: u?.name ?? comp,
-        unitEmail: u?.email ?? `billing@${env.MAIL_FROM_DOMAIN}`,
-        partyName: 'Valued Customer',
-        ownerUserId: null,
-        version: 1,
-        defaultTo: [],
-        defaultCc: [],
-      };
-    }
+    if (!r) throw Errors.notFound('Record not found.');
     // unpaginated: system fan-out/queue worker: must visit every eligible row, runs in a job in batches or per event
     const contacts = await prisma.$queryRaw<{ email: string; receives_invoices: boolean; email_status: string }[]>`
       SELECT email, receives_invoices, email_status
@@ -397,27 +377,7 @@ async function resolveDocumentContext(docTypeInput: string, docId: string): Prom
           LIMIT 1
         `;
     const r = rows[0];
-    if (!r) {
-      const unitRows = await prisma.$queryRaw<{ id: string; name: string; email: string | null }[]>`
-        SELECT id::text AS id, name, email FROM units ORDER BY created_at ASC LIMIT 1
-      `;
-      const u = unitRows[0];
-      return {
-        docType: 'SALES_ORDER',
-        docId,
-        docNo: docId,
-        docDate: new Date().toISOString().slice(0, 10),
-        amount: '₹ 8,20,000',
-        unitId: u?.id ?? null,
-        unitName: u?.name ?? comp,
-        unitEmail: u?.email ?? `sales@${env.MAIL_FROM_DOMAIN}`,
-        partyName: 'Valued Customer',
-        ownerUserId: null,
-        version: 1,
-        defaultTo: [],
-        defaultCc: [],
-      };
-    }
+    if (!r) throw Errors.notFound('Record not found.');
     // unpaginated: one customer's own contacts
     const contacts = await prisma.$queryRaw<{ email: string; receives_invoices: boolean; is_primary: boolean; email_status: string }[]>`
       SELECT email, receives_invoices, is_primary, email_status
@@ -470,27 +430,7 @@ async function resolveDocumentContext(docTypeInput: string, docId: string): Prom
           LIMIT 1
         `;
     const r = rows[0];
-    if (!r) {
-      const unitRows = await prisma.$queryRaw<{ id: string; name: string; email: string | null }[]>`
-        SELECT id::text AS id, name, email FROM units ORDER BY created_at ASC LIMIT 1
-      `;
-      const u = unitRows[0];
-      return {
-        docType: 'PURCHASE_ORDER',
-        docId,
-        docNo: docId,
-        docDate: new Date().toISOString().slice(0, 10),
-        amount: '₹ 3,40,000',
-        unitId: u?.id ?? null,
-        unitName: u?.name ?? comp,
-        unitEmail: u?.email ?? `purchase@${env.MAIL_FROM_DOMAIN}`,
-        partyName: 'Valued Supplier',
-        ownerUserId: null,
-        version: 1,
-        defaultTo: [],
-        defaultCc: [],
-      };
-    }
+    if (!r) throw Errors.notFound('Record not found.');
     // unpaginated: system fan-out/queue worker: must visit every eligible row, runs in a job in batches or per event
     const contacts = await prisma.$queryRaw<{ email: string; receives_po: boolean; email_status: string }[]>`
       SELECT email, receives_po, email_status
@@ -535,27 +475,7 @@ async function resolveDocumentContext(docTypeInput: string, docId: string): Prom
         `
       : [];
     const r = rows[0];
-    if (!r) {
-      const unitRows = await prisma.$queryRaw<{ id: string; name: string; email: string | null }[]>`
-        SELECT id::text AS id, name, email FROM units ORDER BY created_at ASC LIMIT 1
-      `;
-      const u = unitRows[0];
-      return {
-        docType: 'PAYSLIP',
-        docId,
-        docNo: docId,
-        docDate: new Date().toISOString().slice(0, 10),
-        amount: '₹ 45,000',
-        unitId: u?.id ?? null,
-        unitName: u?.name ?? comp,
-        unitEmail: `hr@${env.MAIL_FROM_DOMAIN}`,
-        partyName: 'Employee',
-        ownerUserId: null,
-        version: 1,
-        defaultTo: [],
-        defaultCc: [],
-      };
-    }
+    if (!r) throw Errors.notFound('Record not found.');
     const targetEmail = r.personal_email ?? r.official_email;
     return {
       docType: 'PAYSLIP',
@@ -593,7 +513,7 @@ async function resolveDocumentContext(docTypeInput: string, docId: string): Prom
     docType,
     docId,
     docNo: docId.slice(0, 8).toUpperCase(),
-    docDate: new Date().toISOString().slice(0, 10),
+    docDate: istDate(),
     amount: '',
     unitId: u?.id ?? null,
     unitName: u?.name ?? comp,

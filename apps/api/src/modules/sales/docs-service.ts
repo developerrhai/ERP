@@ -91,11 +91,16 @@ export const SO_DEF: DocDef = {
     const o = (
       await query(
         tx,
-        `SELECT status, customer_id::text, grand_total::text, credit_override_reason, quotation_id::text FROM sales_orders WHERE id=$1::uuid`,
+        `SELECT status, customer_id::text, grand_total::text, credit_override_reason, quotation_id::text, customer_po_no FROM sales_orders WHERE id=$1::uuid`,
         id,
       )
     )[0];
     if (!o || (o.status !== 'Draft' && o.status !== 'Rejected')) return;
+    // every order is tracked by the client's PO: dispatches, invoices and money are balanced against it
+    if (!S(o.customer_po_no ?? '').trim()) {
+      const message = 'Enter the Client PO number before submitting the order.';
+      throw Errors.validation({ customerPoNo: message }, message);
+    }
     // Customer PO validation (V40 case TC-03): an order made from a quotation must match what the customer accepted.
     // Item, quantity, rate and discount are compared line by line; a difference goes back to a quotation revision.
     if (o.quotation_id) {
@@ -526,7 +531,7 @@ export const quotationActions = {
   async customerDecision(
     caller: Caller,
     id: string,
-    b: { decision: 'ACCEPTED' | 'REJECTED'; customerRef?: string; decidedOn?: string },
+    b: { decision: 'ACCEPTED' | 'REJECTED'; customerRef?: string; decidedOn?: string; reason?: string },
   ) {
     await prisma.$transaction(async (tx) => {
       const q = await loadDoc(tx, caller, SQ_DEF, id, { lock: true });
@@ -542,12 +547,13 @@ export const quotationActions = {
         throw Errors.conflict('This quotation has expired. Revise it first.');
       await exec(
         tx,
-        `UPDATE sales_quotations SET customer_status=$2, customer_ref=COALESCE($3, customer_ref), decided_on=$4::date, version=version+1, updated_by_id=$5::uuid, updated_at=now() WHERE id=$1::uuid`,
+        `UPDATE sales_quotations SET customer_status=$2, customer_ref=COALESCE($3, customer_ref), decided_on=$4::date, customer_remarks=$6, version=version+1, updated_by_id=$5::uuid, updated_at=now() WHERE id=$1::uuid`,
         id,
         b.decision,
         b.customerRef ?? null,
         b.decidedOn ?? todayIst(),
         caller.auth.userId,
+        b.reason ?? null,
       );
       await audit(
         tx,
@@ -557,7 +563,7 @@ export const quotationActions = {
         SQ_DEF.title,
         { id, code: S(q.number) },
         SQ_DEF.pageId,
-        { customerDecision: b.decision },
+        { customerDecision: b.decision, ...(b.reason ? { reason: b.reason } : {}) },
       );
     }, TX);
     return quotationCrud.get(caller, id);

@@ -5,6 +5,7 @@
 // A column that has no source in the database is returned as null (the screen shows a plain dash), never a made-up value.
 import { prisma } from '../../core/db/prisma';
 import type { Caller } from '../records/service';
+import { CLIENT_PO_PAGES, clientPoOf } from '../sales/client-po';
 import { norm, query, scopeSql } from './core';
 import type { Row } from './core';
 
@@ -367,5 +368,10 @@ export async function v40Register(
     `SELECT ${spec.select} FROM ${spec.from} WHERE ${w} ORDER BY ${spec.order} LIMIT ${q.size} OFFSET ${(q.page - 1) * q.size}`,
     ...args,
   );
+  if (CLIENT_PO_PAGES.has(spec.page)) {
+    // a match-exception row stands for its invoice
+    const found = await clientPoOf(rows.flatMap((r) => [r.id as string, r.invoice_id as string]));
+    for (const r of rows) r.client_po = found.get(String(r.invoice_id)) ?? found.get(String(r.id)) ?? null;
+  }
   return { rows: rows.map((r) => norm(r)), total };
 }

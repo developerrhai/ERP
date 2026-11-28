@@ -94,7 +94,7 @@ export function createSpineRouter(): Router {
   const sp = z.object({ id: z.string().uuid(), specId: z.string().uuid() }).strict();
   r.get('/projects/:id/specs', requirePageAction('proj-specifications', 'view'), validate({ params: id }), h(async (req, res) => ok(res, await spineService.listSpecs(callerOf(req), validated(res, 'params', id).id))));
   r.post('/projects/:id/specs', requirePageAction('proj-specifications', 'add'), validate({ params: id, body: spec }), h(async (req, res) => ok(res, await spineService.addSpec(callerOf(req), validated(res, 'params', id).id, validated(res, 'body', spec)), 201)));
-  r.post('/projects/:id/specs/:specId/approve', requirePageAction('proj-specifications', 'edit'), validate({ params: sp }), h(async (req, res) => { const p = validated(res, 'params', sp); ok(res, await spineService.approveSpec(callerOf(req), p.id, p.specId)); }));
+  r.post('/projects/:id/specs/:specId/approve', requirePageAction('proj-specifications', 'approve'), validate({ params: sp }), h(async (req, res) => { const p = validated(res, 'params', sp); ok(res, await spineService.approveSpec(callerOf(req), p.id, p.specId)); }));
   r.post('/projects/:id/specs/:specId/revise', requirePageAction('proj-specifications', 'edit'), validate({ params: sp, body: rev }), h(async (req, res) => { const p = validated(res, 'params', sp); ok(res, await spineService.reviseSpec(callerOf(req), p.id, p.specId, validated(res, 'body', rev)), 201); }));
 
   const test = z.object({ testName: z.string().min(1).max(120), gateId: z.string().uuid().nullable().optional(), method: z.string().max(200).nullable().optional(), specId: z.string().uuid().nullable().optional(), sample: z.string().max(60).nullable().optional(), value: num, result: z.enum(['OK', 'NG']).nullable().optional() }).strict();
@@ -105,7 +105,7 @@ export function createSpineRouter(): Router {
   const dp = z.object({ id: z.string().uuid(), docId: z.string().uuid() }).strict();
   r.get('/projects/:id/documents', requirePageAction('proj-documents', 'view'), validate({ params: id }), h(async (req, res) => ok(res, await spineService.listDocuments(callerOf(req), validated(res, 'params', id).id))));
   r.post('/projects/:id/documents', requirePageAction('proj-documents', 'add'), validate({ params: id, body: doc }), h(async (req, res) => ok(res, await spineService.addDocument(callerOf(req), validated(res, 'params', id).id, validated(res, 'body', doc)), 201)));
-  r.post('/projects/:id/documents/:docId/approve', requirePageAction('proj-documents', 'edit'), validate({ params: dp }), h(async (req, res) => { const p = validated(res, 'params', dp); ok(res, await spineService.approveDocument(callerOf(req), p.id, p.docId)); }));
+  r.post('/projects/:id/documents/:docId/approve', requirePageAction('proj-documents', 'approve'), validate({ params: dp }), h(async (req, res) => { const p = validated(res, 'params', dp); ok(res, await spineService.approveDocument(callerOf(req), p.id, p.docId)); }));
 
   r.get('/projects/:id/dossier.pdf', requirePageAction('proj-stage-gates', 'view'), validate({ params: id }), h(async (req, res) => {
     const pid = validated(res, 'params', id).id;

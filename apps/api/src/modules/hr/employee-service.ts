@@ -15,6 +15,7 @@ import {
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
 import { recordAudit } from '../../core/audit/audit-service';
+import { SUPER_USER_LEVEL } from '../../core/rbac/role-rules';
 import {
   decryptAadhaar,
   decryptBank,
@@ -137,8 +138,10 @@ export class EmployeeService {
     const rows = await query(
       prisma,
       `SELECT e.*, a.unit_id, u.name AS unit_name, a.department, a.designation_id, d.name AS designation_name,
-              a.reporting_manager_employee_id, m.first_name || ' ' || m.last_name AS manager_name
+              a.reporting_manager_employee_id, m.first_name || ' ' || m.last_name AS manager_name,
+              lu.name || ' (' || lu.login_id || ')' AS login_name
        FROM employees e
+       LEFT JOIN users lu ON lu.id = e.user_id
        LEFT JOIN employee_assignments a ON a.employee_id = e.id AND (a.effective_to IS NULL OR a.effective_to >= CURRENT_DATE)
        LEFT JOIN units u ON u.id = a.unit_id
        LEFT JOIN designations d ON d.id = a.designation_id
@@ -278,6 +281,67 @@ export class EmployeeService {
       },
       TX,
     );
+  }
+
+  /** Active logins that are free to link (plus the one this employee already has). */
+  async loginOptions(employeeId: string): Promise<Row[]> {
+    const rows = await query(
+      prisma,
+      `SELECT u.id::text AS id, u.name, u.login_id, u.department
+         FROM users u
+        WHERE u.status = 'ACTIVE'
+          AND NOT EXISTS (SELECT 1 FROM employees e WHERE e.user_id = u.id AND e.id <> $1::uuid AND e.deleted_at IS NULL)
+        ORDER BY u.name
+        LIMIT 1000`,
+      employeeId,
+    );
+    return rows.map(norm);
+  }
+
+  /**
+   * Which login belongs to this employee. Self-service (leave, claims, payslips, timesheets) and expense posting all
+   * depend on this link. One login belongs to one employee at most.
+   */
+  async setLogin(caller: Caller, employeeId: string, userId: string | null): Promise<Row> {
+    // nobody links their own login to a record: it would hand them that person's payslips and approvals
+    if (userId === caller.auth.userId && caller.auth.level < SUPER_USER_LEVEL) {
+      const current = (await query(prisma, `SELECT user_id::text AS user_id FROM employees WHERE id = $1::uuid`, employeeId))[0];
+      if (current?.user_id !== userId) {
+        throw Errors.forbidden('Ask another HR person to link your own login.');
+      }
+    }
+    await prisma.$transaction(async (tx) => {
+      const emp = (
+        await query(tx, `SELECT emp_code, user_id::text AS user_id FROM employees WHERE id = $1::uuid AND deleted_at IS NULL FOR UPDATE`, employeeId)
+      )[0];
+      if (!emp) throw Errors.notFound('Employee not found.');
+      if (userId) {
+        const login = (await query(tx, `SELECT status FROM users WHERE id = $1::uuid`, userId))[0];
+        if (!login || login.status !== 'ACTIVE') throw Errors.validation({ userId: 'Choose an active login.' });
+        const taken = (
+          await query(tx, `SELECT emp_code FROM employees WHERE user_id = $1::uuid AND id <> $2::uuid`, userId, employeeId)
+        )[0];
+        if (taken) throw Errors.conflict(`That login already belongs to employee ${String(taken.emp_code)}.`);
+      }
+      await exec(
+        tx,
+        `UPDATE employees SET user_id = $1::uuid, updated_at = now(), updated_by_id = $2::uuid, version = version + 1 WHERE id = $3::uuid`,
+        userId,
+        caller.auth.userId,
+        employeeId,
+      );
+      await recordAudit(
+        {
+          action: 'RECORD_UPDATED',
+          actorId: caller.auth.userId,
+          targetType: 'Employee',
+          targetId: employeeId,
+          detail: { loginLinked: userId, before: (emp.user_id as string | null) ?? null },
+        },
+        tx,
+      );
+    });
+    return this.get(caller, employeeId);
   }
 
   async updateBiometricCode(caller: Caller, employeeId: string, biometricCode: string | null): Promise<void> {

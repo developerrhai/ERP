@@ -1,9 +1,10 @@
 // apps/web/src/lib/serviceApi.ts
 import { request, type RequestOptions } from './api';
+import { bothCases } from './bothCases';
 
 async function api<T>(path: string, opts?: RequestOptions): Promise<T> {
   const env = await request<T>(path, opts);
-  return env.data;
+  return bothCases(env.data);
 }
 
 export interface ServiceTicket {
@@ -68,6 +69,7 @@ export interface AmcContract {
   contract_value: number;
   billing_frequency: string;
   status: 'DRAFT' | 'ACTIVE' | 'TERMINATED' | 'EXPIRED';
+  approval_status?: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
   asset_count?: number;
   assets?: any[];
   visitSchedule?: any[];

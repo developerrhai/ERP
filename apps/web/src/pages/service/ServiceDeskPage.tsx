@@ -2,8 +2,10 @@
 import { useEffect, useState } from 'react';
 import { PageHead, Pill } from '../finance/shared';
 import { serviceApi, type ServiceTicket } from '../../lib/serviceApi';
+import type { ActionSet } from '../../types';
 
-export function ServiceDeskPage() {
+export function ServiceDeskPage({ actions }: { actions?: ActionSet } = {}) {
+  const canEdit = actions?.edit ?? true;
   const [tickets, setTickets] = useState<ServiceTicket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<ServiceTicket | null>(null);
   const [loading, setLoading] = useState(false);
@@ -207,22 +209,22 @@ export function ServiceDeskPage() {
 
             {/* Quick Actions */}
             <div className="x-d-flex x-fd-column x-gap-0_5rem x-mb-1_25rem">
-              {!selectedTicket.assigned_technician_id && (
+              {canEdit && !selectedTicket.assigned_technician_id && (
                 <button className="btn primary" onClick={() => handleAutoAssign(selectedTicket.id)}>
                   ⚡ Auto-Dispatch Technician
                 </button>
               )}
-              {selectedTicket.status === 'IN_PROGRESS' && (
+              {canEdit && selectedTicket.status === 'IN_PROGRESS' && (
                 <button className="btn warning" onClick={() => handlePause(selectedTicket.id)}>
                   ⏸ Pause SLA Timer (Customer/Parts)
                 </button>
               )}
-              {(selectedTicket.status === 'AWAITING_CUSTOMER' || selectedTicket.status === 'AWAITING_PARTS') && (
+              {canEdit && (selectedTicket.status === 'AWAITING_CUSTOMER' || selectedTicket.status === 'AWAITING_PARTS') && (
                 <button className="btn primary" onClick={() => handleResume(selectedTicket.id)}>
                   ▶ Resume SLA Timer
                 </button>
               )}
-              {selectedTicket.status !== 'RESOLVED' && selectedTicket.status !== 'CLOSED' && (
+              {canEdit && selectedTicket.status !== 'RESOLVED' && selectedTicket.status !== 'CLOSED' && (
                 <button className="btn success" onClick={() => handleResolve(selectedTicket.id)}>
                   ✓ Resolve Ticket
                 </button>

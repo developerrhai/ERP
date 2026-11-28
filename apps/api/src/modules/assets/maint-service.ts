@@ -26,6 +26,7 @@ import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
 import { S, oneUnit } from '../mfg/master-service';
 import { assetService } from './asset-service';
+import { assertNotOwnRecord } from '../../core/rbac/guards';
 import { D, addDays, r2 } from './calc';
 
 const NO = { PMP: 'maint:PMP', BD: 'maint:BD', MWO: 'maint:MWO', DT: 'maint:DT' } as const;
@@ -1042,6 +1043,7 @@ export const maintService = {
       checkVersion(norm<Row>(w), version);
       if (S(w.approval_status) !== 'PENDING')
         throw Errors.conflict('This work order is not waiting for approval.');
+      assertNotOwnRecord(caller.auth, [w.created_by_id], 'work order');
       await exec(
         tx,
         approve

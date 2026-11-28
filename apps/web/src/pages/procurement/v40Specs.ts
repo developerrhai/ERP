@@ -1,3 +1,4 @@
+import { todayIst } from '../../lib/ist';
 // What V40 shows on each tab of the Procurement / SCM pages, mapped to the real fields of /scm/v40/<kind>.
 // A tab = an optional workspace panel (allocation / validation / payment ...) + the register table with that tab's columns.
 // A column whose key is not in the API row (no real source in the database) shows a plain dash.
@@ -74,6 +75,16 @@ export interface PageSpec {
   cal?: (r: Row) => { date: unknown; subject: string } | null;
   statusKey?: string;
 }
+
+/** Purchase pages whose documents can be bought for a customer order: the Client PO is their second column. */
+const CLIENT_PO_PAGES = new Set(['scm-pr', 'scm-rfq', 'scm-vendorquote', 'scm-comparison', 'scm-po', 'scm-grn', 'scm-purchaseinvoice']);
+const CLIENT_PO_KEYS = new Set(['clientPo', 'customerPo', 'customerPoNumber']);
+/** The columns of a tab with the Client PO moved (or added) to second place; `GET /scm/v40/<kind>` sends it as `clientPo`. */
+export const withClientPo = (pageId: string, cols: Col[]): Col[] => {
+  const [first, ...rest] = cols.filter((x) => !CLIENT_PO_KEYS.has(x.key));
+  if (!CLIENT_PO_PAGES.has(pageId) || !first) return cols;
+  return [first, { key: 'clientPo', label: 'Client PO No' }, ...rest];
+};
 
 /** A value as text: strings, numbers and booleans only, anything else (null, objects) is the fallback. */
 export const txt = (v: unknown, fallback = ''): string =>
@@ -295,7 +306,7 @@ const GRN: PageSpec = {
     lvl(has(r.vendor) && has(r.material) && n(r.receivedQuantity) > 0),
     lvl(has(r.poNumber)),
     has(r.receiptDate)
-      ? lvl(String(r.receiptDate) <= new Date().toISOString().slice(0, 10), 'warn')
+      ? lvl(String(r.receiptDate) <= todayIst(), 'warn')
       : 'warn',
     n(r.receivedQuantity) > n(r.orderedQuantity)
       ? 'fail'

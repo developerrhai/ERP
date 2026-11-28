@@ -6,6 +6,7 @@ import type { Db } from '../../core/db/prisma';
 import type { Caller } from '../../modules/records/service';
 import { num, round2, round3 } from '../../modules/inventory/money';
 import type { Column, Format, Kpi, PanelAction, Row, Section } from './types';
+import { istDate } from '../../modules/approvals/errors';
 
 export function kpi(
   label: string,
@@ -63,7 +64,7 @@ export function periodOf(
   query: { from?: string; to?: string },
   fy?: { startDate: Date | string; endDate: Date | string } | null,
 ): { from: string; to: string } {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = istDate();
   if (query.from && query.to) {
     return { from: query.from, to: query.to };
   }

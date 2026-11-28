@@ -1,6 +1,7 @@
 // apps/web/src/pages/logistics/FleetPage.tsx
 import { useEffect, useState } from 'react';
 import { logisticsApi } from '../../lib/logisticsApi';
+import { todayIst } from '../../lib/ist';
 
 const Truck = ({ className = '' }: { className?: string }) => <span className={className}>🚛</span>;
 const Users = ({ className = '' }: { className?: string }) => <span className={className}>🪪</span>;
@@ -214,7 +215,7 @@ export function FleetPage({ initialTab }: { initialTab?: 'VEHICLES' | 'DRIVERS' 
             <tbody className="divide-y divide-slate-100">
               {drivers.map((d) => {
                 const exp = String(d.licenceExpiry).slice(0, 10);
-                const expired = exp < new Date().toISOString().slice(0, 10);
+                const expired = exp < todayIst();
                 return (
                   <tr key={d.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-medium text-slate-900">{d.name}</td>

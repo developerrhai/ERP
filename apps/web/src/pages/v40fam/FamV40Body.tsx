@@ -25,6 +25,7 @@ import { DynamicEntityForm } from './DynamicEntityForm';
 import { DocumentsPanel } from '../generic/DocumentsPanel';
 import type { PageSchema } from '../generic/engineApi';
 import './fam-v40.css';
+import { todayIst } from '../../lib/ist';
 
 function formatCellValue(val: unknown, type?: V40ColType): ReactNode {
   if (val === null || val === undefined || val === '') return '—';
@@ -2743,7 +2744,7 @@ export function FamV40Body({
                     {
                       channel: commChannel,
                       target: activeRecord?.number || 'Selected Customer',
-                      date: commDate || new Date().toISOString().slice(0, 10),
+                      date: commDate || todayIst(),
                       status: 'Completed',
                       note: commNote.trim(),
                     },

@@ -679,16 +679,16 @@ function PageBody({
     case 'hr-shifts':
       return <HrAttendancePage />;
     case 'hr-leave':
-      return <HrLeavePage />;
+      return <HrLeavePage actions={actions} />;
     case 'hr-expense':
-      return <HrExpensePage />;
+      return <HrExpensePage actions={actions} />;
     case 'hr-ess':
       return <HrEssPage />;
 
     // Phase 16 Payroll screens - drawer fallback
     case 'pay-processing':
     case 'pay-register':
-      return <PayProcessingPage />;
+      return <PayProcessingPage actions={actions} />;
     case 'pay-structure':
       return <PayStructurePage />;
     case 'pay-pf':
@@ -703,29 +703,29 @@ function PageBody({
 
     // Phase 17 Projects screens
     case 'proj-projects':
-      return <ProjectsListPage />;
+      return <ProjectsListPage actions={actions} />;
     case 'proj-tasks':
     case 'proj-gantt':
       return <ProjectGanttPage />;
     case 'proj-kanban':
       return <ProjectKanbanPage />;
     case 'proj-timesheets':
-      return <TimesheetsPage />;
+      return <TimesheetsPage actions={actions} />;
     case 'proj-profitability':
       return <ProjectProfitabilityPage />;
 
     // Phase 17 Service screens
     case 'service-tickets':
-      return <ServiceDeskPage />;
+      return <ServiceDeskPage actions={actions} />;
     case 'service-technicians':
       return <TechnicianBoardPage />;
     case 'service-visits':
-      return <MobileVisitsPage />;
+      return <MobileVisitsPage actions={actions} />;
     case 'service-amc':
-      return <AmcPage />;
+      return <AmcPage actions={actions} />;
     case 'service-warranty':
     case 'service-claims':
-      return <WarrantyClaimsPage />;
+      return <WarrantyClaimsPage actions={actions} />;
 
     // Phase 18 Logistics, Fleet, Gate & DMS screens
     case 'log-shipments':

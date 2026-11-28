@@ -10,6 +10,7 @@ import { prisma } from '../../core/db/prisma';
 import { scopeFor, accessUserOf } from '../../core/rbac/access';
 import type { Caller } from '../records/service';
 import { query } from '../procurement/core';
+import { withClientPo } from '../sales/client-po';
 import type { Row } from '../procurement/core';
 
 export type ColType = 'text' | 'date' | 'inr' | 'num' | 'pill' | 'docs' | 'actions' | 'time';
@@ -397,9 +398,10 @@ export async function runV40(
     for (const c of columns) keys[c.label] = c.key;
     await def.enrich(rows, keys);
   }
+  const listRows = rows.map((r) => ({ ...r }));
   const out: V40Result = {
-    columns,
-    rows: rows.map((r) => ({ ...r })),
+    columns: await withClientPo(pageId, columns, listRows),
+    rows: listRows,
     total,
     cards: [],
     distribution: [],

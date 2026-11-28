@@ -8,10 +8,13 @@ import { resolveContext } from '../../core/context/resolve-context';
 import { asyncHandler } from '../../core/http/async-handler';
 import { prisma } from '../../core/db/prisma';
 import { callerOf } from '../inventory/routes-shared';
+import { assertNotOwnRecord, canOnAny, requireAnyPageAction } from '../../core/rbac/guards';
+import { Errors } from '../../core/http/errors';
 import { PayrollService } from './payroll-service';
 import { BankFileService } from './bank-file-service';
 import { StatutoryExportService } from './statutory-export-service';
 import { PayslipService } from './payslip-service';
+
 
 export const payrollRouter = Router();
 
@@ -25,6 +28,7 @@ payrollRouter.use(resolveContext);
 // -------------------------------------------------------------
 payrollRouter.get(
   '/components',
+  requireAnyPageAction(['pay-structure', 'pay-processing'], 'view'),
   asyncHandler(async (_req: Request, res: Response) => {
     const list = await PayrollService.listComponents(prisma);
     res.json({ data: list });
@@ -52,6 +56,7 @@ const CreateComponentSchema = z.object({
 
 payrollRouter.post(
   '/components',
+  requireAnyPageAction(['pay-structure'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const body = CreateComponentSchema.parse(req.body);
@@ -65,6 +70,7 @@ payrollRouter.post(
 // -------------------------------------------------------------
 payrollRouter.get(
   '/structures',
+  requireAnyPageAction(['pay-structure', 'pay-processing'], 'view'),
   asyncHandler(async (_req: Request, res: Response) => {
     const list = await PayrollService.listStructures(prisma);
     res.json({ data: list });
@@ -87,6 +93,7 @@ const CreateStructureSchema = z.object({
 
 payrollRouter.post(
   '/structures',
+  requireAnyPageAction(['pay-structure'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const body = CreateStructureSchema.parse(req.body);
@@ -116,6 +123,7 @@ const AssignSalarySchema = z.object({
 
 payrollRouter.post(
   '/assignments',
+  requireAnyPageAction(['pay-structure'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const body = AssignSalarySchema.parse(req.body);
@@ -129,6 +137,7 @@ payrollRouter.post(
 // -------------------------------------------------------------
 payrollRouter.get(
   '/statutory-rates',
+  requireAnyPageAction(['pay-processing', 'pay-register', 'pay-bank', 'pay-payslip', 'pay-pf', 'pay-esic', 'pay-pt', 'pay-tds', 'pay-structure'], 'view'),
   asyncHandler(async (_req: Request, res: Response) => {
     const list = await PayrollService.listStatutoryRates(prisma);
     res.json({ data: list });
@@ -137,6 +146,7 @@ payrollRouter.get(
 
 payrollRouter.patch(
   '/statutory-rates/:id/review',
+  requireAnyPageAction(['pay-pf', 'pay-structure'], 'approve'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await PayrollService.reviewStatutoryRate(prisma, req.params.id!, caller);
@@ -149,6 +159,7 @@ payrollRouter.patch(
 // -------------------------------------------------------------
 payrollRouter.get(
   '/periods',
+  requireAnyPageAction(['pay-processing', 'pay-register', 'pay-bank', 'pay-payslip', 'pay-pf', 'pay-esic', 'pay-pt', 'pay-tds', 'pay-structure'], 'view'),
   asyncHandler(async (_req: Request, res: Response) => {
     const list = await PayrollService.listPeriods(prisma);
     res.json({ data: list });
@@ -164,6 +175,7 @@ const CreatePeriodSchema = z.object({
 
 payrollRouter.post(
   '/periods',
+  requireAnyPageAction(['pay-processing'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const body = CreatePeriodSchema.parse(req.body);
     const id = await PayrollService.createPeriod(prisma, body);
@@ -176,6 +188,7 @@ payrollRouter.post(
 // -------------------------------------------------------------
 payrollRouter.get(
   '/runs',
+  requireAnyPageAction(['pay-processing', 'pay-register', 'pay-bank', 'pay-payslip', 'pay-pf', 'pay-esic', 'pay-pt', 'pay-tds', 'pay-structure'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const { period_id, unit_id } = req.query;
     const runs = await PayrollService.listRuns(prisma, {
@@ -188,6 +201,7 @@ payrollRouter.get(
 
 payrollRouter.get(
   '/runs/:id',
+  requireAnyPageAction(['pay-processing', 'pay-register', 'pay-bank', 'pay-payslip', 'pay-pf', 'pay-esic', 'pay-pt', 'pay-tds', 'pay-structure'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const run = await PayrollService.getRun(prisma, req.params.id!);
     res.json({ data: run, ...(run || {}) });
@@ -203,6 +217,7 @@ const CreateRunSchema = z.object({
 
 payrollRouter.post(
   '/runs',
+  requireAnyPageAction(['pay-processing'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const body = CreateRunSchema.parse(req.body);
@@ -213,6 +228,7 @@ payrollRouter.post(
 
 payrollRouter.post(
   '/runs/:id/calculate',
+  requireAnyPageAction(['pay-processing'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await PayrollService.calculateRun(prisma, req.params.id!, caller);
@@ -222,8 +238,11 @@ payrollRouter.post(
 
 payrollRouter.post(
   '/runs/:id/lock',
+  requireAnyPageAction(['pay-processing'], 'approve'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
+    const run = await PayrollService.getRun(prisma, req.params.id!);
+    assertNotOwnRecord(caller.auth, [(run as { created_by_id?: string } | null)?.created_by_id], 'payroll run');
     const result = await PayrollService.lockRun(prisma, req.params.id!, caller);
     res.json({ data: result, ...(result || {}) });
   }),
@@ -231,6 +250,7 @@ payrollRouter.post(
 
 payrollRouter.post(
   '/runs/:id/post',
+  requireAnyPageAction(['pay-processing'], 'post'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await PayrollService.postRun(prisma, req.params.id!, caller);
@@ -243,6 +263,7 @@ payrollRouter.post(
 // -------------------------------------------------------------
 payrollRouter.get(
   '/bank-templates',
+  requireAnyPageAction(['pay-bank'], 'view'),
   asyncHandler(async (_req: Request, res: Response) => {
     const templates = await BankFileService.listTemplates(prisma);
     res.json({ data: templates });
@@ -251,6 +272,7 @@ payrollRouter.get(
 
 payrollRouter.get(
   '/bank-batches',
+  requireAnyPageAction(['pay-bank'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const { run_id } = req.query;
     const batches = await BankFileService.listBatches(prisma, typeof run_id === 'string' ? run_id : undefined);
@@ -265,6 +287,7 @@ const GenerateBatchSchema = z.object({
 
 payrollRouter.post(
   '/bank-batches/generate',
+  requireAnyPageAction(['pay-bank'], 'approve'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const body = GenerateBatchSchema.parse(req.body);
@@ -278,6 +301,7 @@ payrollRouter.post(
 // -------------------------------------------------------------
 payrollRouter.get(
   '/runs/:id/ecr',
+  requireAnyPageAction(['pay-pf'], 'export'),
   asyncHandler(async (req: Request, res: Response) => {
     const ecrText = await StatutoryExportService.generateEcrText(prisma, req.params.id!);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -288,6 +312,7 @@ payrollRouter.get(
 
 payrollRouter.get(
   '/runs/:id/esic-csv',
+  requireAnyPageAction(['pay-esic'], 'export'),
   asyncHandler(async (req: Request, res: Response) => {
     const esicCsv = await StatutoryExportService.generateEsicCsv(prisma, req.params.id!);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -298,6 +323,7 @@ payrollRouter.get(
 
 payrollRouter.get(
   '/runs/:id/pt-summary',
+  requireAnyPageAction(['pay-pt'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const summary = await StatutoryExportService.getPtStatement(prisma, req.params.id!);
     res.json({ data: summary, ...(summary || {}) });
@@ -307,16 +333,22 @@ payrollRouter.get(
 // -------------------------------------------------------------
 // Payslips
 // -------------------------------------------------------------
+// An employee may open their own released payslip; anybody else needs a payroll page.
 payrollRouter.get(
   '/payslips/:runEmployeeId',
   asyncHandler(async (req: Request, res: Response) => {
-    const slip = await PayslipService.getPayslip(prisma, req.params.runEmployeeId!);
+    const caller = callerOf(req);
+    const id = z.string().uuid('Invalid id.').parse(req.params.runEmployeeId);
+    const payrollStaff = await canOnAny(caller.auth, ['pay-payslip', 'pay-processing', 'pay-register'], 'view');
+    if (!payrollStaff && !(await PayslipService.isOwnReleased(prisma, id, caller.auth.userId))) throw Errors.forbidden();
+    const slip = await PayslipService.getPayslip(prisma, id);
     res.json({ data: slip, ...(slip || {}) });
   }),
 );
 
 payrollRouter.post(
   '/runs/:id/payslips/release',
+  requireAnyPageAction(['pay-payslip', 'pay-processing'], 'approve'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await PayslipService.releasePayslips(prisma, req.params.id!, caller);

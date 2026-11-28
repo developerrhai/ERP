@@ -10,6 +10,7 @@ import { defaultStorage } from '../../core/storage';
 import { norm, query, exec, fyOfCaller } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
+import { istDate } from '../approvals/errors';
 
 const DMS_DOC_COLS =
   'id, doc_code, title, description, folder_id, unit_id, owner_id, confidentiality, current_version_no, current_file_id, effective_date, expiry_date, linked_page_id, linked_record_id, checked_out_by_id, checked_out_at, legal_hold, legal_hold_reason, disposition_due, status, version, created_at, updated_at';
@@ -308,7 +309,7 @@ export class DmsService {
     });
 
     const retentionYears = Number(folder.retention_years ?? 8);
-    const baseDate = new Date(input.effectiveDate || new Date().toISOString().slice(0, 10));
+    const baseDate = new Date(input.effectiveDate || istDate());
     baseDate.setFullYear(baseDate.getFullYear() + retentionYears);
     const dispositionDue = baseDate.toISOString().slice(0, 10);
 
@@ -661,7 +662,7 @@ export class DmsService {
 
   // ------------------------------------------------------------------------- ISO 15489 Retention & Jobs
   async runRetentionJob(asOfDate?: string): Promise<{ queuedReviews: number; skippedLegalHold: number }> {
-    const today = asOfDate || new Date().toISOString().slice(0, 10);
+    const today = asOfDate || istDate();
     const dueDocs = await query(
       prisma,
       `SELECT id, doc_code, legal_hold FROM dms_documents
@@ -700,6 +701,7 @@ export class DmsService {
     const dispRows = await query(prisma, `SELECT * FROM dms_dispositions WHERE id = $1::uuid`, dispositionId);
     if (!dispRows[0]) throw Errors.notFound(`Disposition record not found: ${dispositionId}`);
     const disp = dispRows[0];
+    if (disp.approval_status !== 'PENDING') throw Errors.conflict('This disposition was already decided.');
 
     const docRows = await query(prisma, `SELECT ${DMS_DOC_COLS} FROM dms_documents WHERE id = $1::uuid`, disp.document_id);
     if (!docRows[0]) throw Errors.notFound('Document not found.');
@@ -721,7 +723,7 @@ export class DmsService {
       pdf.fontSize(11);
       pdf.text(`Document Code: ${doc.doc_code}`);
       pdf.text(`Title: ${doc.title}`);
-      pdf.text(`Disposition Date: ${new Date().toISOString().slice(0, 10)}`);
+      pdf.text(`Disposition Date: ${istDate()}`);
       pdf.text(`Approved By: ${caller.auth.user.name}`);
       pdf.text('Status: Purged from active storage; metadata tombstone retained.');
       pdf.end();

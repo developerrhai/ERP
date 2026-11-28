@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { HistoryDrawer, MoveForwardDialog, ReturnDialog } from '../../components/MoveForward';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
+import { getApprovalCounts } from '../../lib/approvalsApi';
 import { workApi, type AuditRow, type Dept, type Movement } from '../../lib/workApi';
 
 type View = 'pending' | 'received' | 'sent' | 'completed' | 'audit';
@@ -43,10 +44,19 @@ export function MyApprovalsPage() {
   const [returning, setReturning] = useState<Movement | null>(null);
   const [history, setHistory] = useState<Movement | null>(null);
   const [forwarding, setForwarding] = useState<Movement | null>(null);
+  /** Documents (quotations, orders, bills, payments) waiting for the caller; they are decided in the Approval Center. */
+  const [documents, setDocuments] = useState(0);
 
   useEffect(() => {
     void workApi.departments().then(setDepts, () => setDepts([]));
   }, []);
+
+  useEffect(() => {
+    void getApprovalCounts().then(
+      (c) => setDocuments(Number(c?.waitingForMe) || 0),
+      () => setDocuments(0),
+    );
+  }, [tick]);
 
   useEffect(() => {
     let alive = true;
@@ -111,7 +121,7 @@ export function MyApprovalsPage() {
         <Link className="btn" to="/m/dept-movement-inbox">
           Received / Accepted
         </Link>
-        <small className="muted">Accepted approval automatically creates the next department Pending Receipt entry.</small>
+        <small className="muted">After approval, press Move Forward to send the work to the next department.</small>
       </div>
 
       <div className="page-head">
@@ -139,6 +149,13 @@ export function MyApprovalsPage() {
           </Link>
         </div>
       </div>
+
+      {documents > 0 ? (
+        <div className="card work-note" role="status">
+          <b>{documents === 1 ? '1 document is' : `${documents} documents are`} waiting for your approval.</b> Quotations, orders, bills and
+          payments are approved or rejected in the <Link to="/approvals">Approval Center</Link>. The list below shows department hand-overs.
+        </div>
+      ) : null}
 
       <div className="card">
         <b>Connected approval cycle:</b>

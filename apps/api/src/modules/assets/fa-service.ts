@@ -22,6 +22,7 @@ import type { Caller } from '../records/service';
 import { costing, fallbackCostCentre } from '../mfg/costing-service';
 import { S, oneUnit } from '../mfg/master-service';
 import { assetService } from './asset-service';
+import { assertNotOwnRecord } from '../../core/rbac/guards';
 import {
   D,
   MAX_RESIDUAL_PCT,
@@ -1924,6 +1925,7 @@ async function approveStep(
     checkVersion(norm<Row>(d), version);
     if (S(d.approval_status) !== 'PENDING')
       throw Errors.conflict('This document is not waiting for approval.');
+    assertNotOwnRecord(caller.auth, [d.created_by_id], 'asset document');
     await exec(
       tx,
       `UPDATE ${table} SET approval_status=$1, approved_by_id=$2::uuid, updated_by_id=$2::uuid, updated_at=now(), version=version+1 WHERE id=$3::uuid`,

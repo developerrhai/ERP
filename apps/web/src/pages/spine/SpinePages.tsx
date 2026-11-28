@@ -6,6 +6,7 @@ import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { saveBlob, spineApi, type Enquiry, type Gate, type ProjectOption, ENQUIRY_SOURCES } from '../../lib/spineApi';
 import { useLoad } from '../../lib/useLoad';
+import { usePagePermissions } from '../../lib/usePagePermissions';
 import { Combobox, DateField } from '../../ui/components';
 import { lookupItems, type Ref } from '../../lib/inventoryApi';
 import { lookupCustomers, type Option, lookupSalespeople } from '../../lib/scmApi';
@@ -728,6 +729,9 @@ export function StageGatesPage({
   section?: 'gates' | 'specs' | 'tests' | 'docs';
 }) {
   const toast = useToast();
+  // approving a specification or a document needs the approve right of that page (the server enforces it)
+  const mayApproveSpec = usePagePermissions('proj-specifications').actions.approve;
+  const mayApproveDoc = usePagePermissions('proj-documents').actions.approve;
   const [project, setProject] = useState<ProjectOption | null>(null);
   const pid = project?.id ?? '';
   const gates = useLoad<Gate[]>(() => (pid ? spineApi.gates(pid) : Promise.resolve([])), [pid]);
@@ -982,7 +986,7 @@ export function StageGatesPage({
                   <td>{s.revision}</td>
                   <td>{s.status}</td>
                   <td>
-                    {s.status === 'Draft' ? (
+                    {s.status === 'Draft' && mayApproveSpec ? (
                       <button
                         type="button"
                         className="btn"
@@ -1173,7 +1177,7 @@ export function StageGatesPage({
                   <td>{d.revision}</td>
                   <td>{d.status}</td>
                   <td>
-                    {d.status === 'Draft' ? (
+                    {d.status === 'Draft' && mayApproveDoc ? (
                       <button
                         type="button"
                         className="btn"

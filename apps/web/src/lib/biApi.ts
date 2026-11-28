@@ -57,7 +57,7 @@ export const biApi = {
   activateRule: (id: string, approved = false) =>
     api<any>(`/automation/rules/${id}/activate`, { method: 'POST', body: JSON.stringify({ approved }) }),
   listRuleRuns: () => api<any[]>('/automation/runs'),
-  listJobs: () => api<any[]>('/jobs'),
+  listJobs: () => api<any[]>('/automation/jobs'),
 
   // Webhooks
   listWebhooks: () => api<any[]>('/webhooks/endpoints'),

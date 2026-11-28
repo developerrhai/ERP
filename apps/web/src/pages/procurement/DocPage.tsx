@@ -35,6 +35,7 @@ import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { dmy, Empty, ErrorBox, inr, PageHead, Pill, todayIso } from '../finance/shared';
 import { useFrame } from '../frame/V40TabFrame';
+import { PoBalance } from '../sales/PoBalance';
 import { V40Register } from '../sales/V40Register';
 import { ReviewDialog } from '../sales/SalesRegisterParts';
 import { Confirm } from '../wms/WmsRegister';
@@ -1456,6 +1457,7 @@ function DocDetail({
           </table>
         </div>
       ) : null}
+      {cfg.pageId === 'sales-orders' ? <PoBalance orderId={doc.id} version={doc.version} /> : null}
       {cfg.invite ? <InviteBox cfg={cfg} doc={doc} onChanged={onChanged} /> : null}
       {confirmDelete ? (
         <Confirm

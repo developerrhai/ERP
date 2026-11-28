@@ -17,6 +17,7 @@ import { assertSameGstin, transitWarehouseFor } from '../inventory/vouchers/vouc
 import { D, ZERO, round2, round3, str } from '../inventory/money';
 import type { Dec } from '../inventory/money';
 import { allocateReceipt, receiptSplit } from './calc';
+import { istDate } from '../approvals/errors';
 
 export interface NoteInput {
   fromUnitId?: string | null;
@@ -51,7 +52,7 @@ interface Detail {
 }
 
 const S = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
-const isoToday = (): string => new Date().toISOString().slice(0, 10);
+const isoToday = (): string => istDate();
 
 let ready = false;
 /** True once phase41_routing_transfer.sql was applied (only a positive answer is cached). */

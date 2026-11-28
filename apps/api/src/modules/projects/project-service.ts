@@ -178,7 +178,7 @@ export class ProjectService {
   }
 
   async activateProject(caller: Caller, id: string): Promise<Row> {
-    const p = await this.getProject(caller, id);
+    await this.assertMove(caller, id, ['DRAFT', 'PLANNED', 'ON_HOLD'], 'activated');
     // Owner check 1: Can't activate a project without an approved budget
     const budgets = await query(
       prisma,
@@ -193,17 +193,28 @@ export class ProjectService {
     return this.getProject(caller, id);
   }
 
+  /** A project only moves along its own road: DRAFT -> ACTIVE <-> ON_HOLD, ACTIVE -> COMPLETED -> CLOSED. */
+  private async assertMove(caller: Caller, id: string, from: readonly string[], verb: string): Promise<void> {
+    const p = await this.getProject(caller, id);
+    if (!from.includes(String(p.status))) {
+      throw Errors.conflict(`A ${String(p.status).replace('_', ' ')} project cannot be ${verb}.`);
+    }
+  }
+
   async holdProject(caller: Caller, id: string): Promise<Row> {
+    await this.assertMove(caller, id, ['ACTIVE'], 'put on hold');
     await exec(prisma, `UPDATE projects SET status = 'ON_HOLD', updated_at = now() WHERE id = $1::uuid`, id);
     return this.getProject(caller, id);
   }
 
   async completeProject(caller: Caller, id: string): Promise<Row> {
+    await this.assertMove(caller, id, ['ACTIVE'], 'completed');
     await exec(prisma, `UPDATE projects SET status = 'COMPLETED', updated_at = now() WHERE id = $1::uuid`, id);
     return this.getProject(caller, id);
   }
 
   async closeProject(caller: Caller, id: string): Promise<Row> {
+    await this.assertMove(caller, id, ['COMPLETED'], 'closed');
     await exec(prisma, `UPDATE projects SET status = 'CLOSED', updated_at = now() WHERE id = $1::uuid`, id);
     return this.getProject(caller, id);
   }
@@ -244,16 +255,16 @@ export class ProjectService {
 
     const cpmTasks: CpmTaskInput[] = tasks.map((t) => ({
       id: String(t.id),
-      durationDays: Number(t.duration_days ?? 1),
-      baselineStart: t.baseline_start ? String(t.baseline_start) : undefined,
-      baselineEnd: t.baseline_end ? String(t.baseline_end) : undefined,
+      durationDays: Number(t.durationDays ?? 1),
+      baselineStart: t.baselineStart ? String(t.baselineStart) : undefined,
+      baselineEnd: t.baselineEnd ? String(t.baselineEnd) : undefined,
     }));
 
     const cpmDeps: CpmDependencyInput[] = deps.map((d) => ({
-      predecessor: String(d.predecessor_id),
-      successor: String(d.successor_id),
+      predecessor: String(d.predecessorId),
+      successor: String(d.successorId),
       type: d.type as any,
-      lagDays: Number(d.lag_days ?? 0),
+      lagDays: Number(d.lagDays ?? 0),
     }));
 
     const cpmResult = computeCpm(cpmTasks, cpmDeps);
@@ -318,8 +329,8 @@ export class ProjectService {
 
     // 4. PV: linear across working days from project start to end vs today
     const p = await this.getProject(caller, projectId);
-    const start = new Date(String(p.start_date)).getTime();
-    const end = new Date(String(p.end_date)).getTime();
+    const start = new Date(String(p.startDate)).getTime();
+    const end = new Date(String(p.endDate)).getTime();
     const now = Date.now();
     let pv = 0;
     if (end > start) {
@@ -367,8 +378,10 @@ export class ProjectService {
         cost += amt;
         directCosts.push(norm(r));
         const code = String(r.code ?? '');
-        if (code === '5112') {
+        if (code === '5104' || code === '5112') {
           directCostByHead.labour += amt;
+        } else if (code === '6206' || code === '6251') {
+          directCostByHead.travel += amt;
         } else if (code.startsWith('51') || code.startsWith('14')) {
           directCostByHead.material += amt;
         } else if (code === '6251') {

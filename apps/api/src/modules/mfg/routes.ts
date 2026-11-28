@@ -45,6 +45,7 @@ import { MFG_V40_PAGES } from './v40-views';
 import { reportsService } from './reports-service';
 import { routingService } from './routing-service';
 import { scrapService } from './scrap-service';
+import { istDate } from '../approvals/errors';
 
 const num = z
   .union([z.number(), z.string()])
@@ -593,7 +594,7 @@ export function createMfgRouter(): Router {
     h(async (req, res) => send(res, await ecnService.get(C(req), 'mfg-ecn', String(req.params.id)))),
   );
   const expl = z.object({ qty: pos.optional(), date: isoDate.optional() }).strict();
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => istDate();
   router.get(
     '/mfg/boms/:id/explode',
     g('mfg-bom', 'view'),

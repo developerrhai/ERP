@@ -8,6 +8,7 @@ import { recordAudit } from '../../core/audit/audit-service';
 import { norm, query, exec, fyOfCaller } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
+import { assertNotOwnRecord } from '../../core/rbac/guards';
 import { StockService } from '../inventory/stock/stock-service';
 import { D } from '../inventory/money';
 import { istDate } from '../approvals/errors';
@@ -187,12 +188,12 @@ export class GateService {
     return rows.map((r) => {
       const row = norm(r);
       const ov = computeReturnableOverdue(
-        row.expected_return_date ? String(row.expected_return_date).slice(0, 10) : null,
+        row.expectedReturnDate ? String(row.expectedReturnDate).slice(0, 10) : null,
         today,
-        Number(row.balance_qty),
+        Number(row.balanceQty),
       );
       const stat = evaluateStatutoryStatus(
-        row.statutory_due_date ? String(row.statutory_due_date).slice(0, 10) : null,
+        row.statutoryDueDate ? String(row.statutoryDueDate).slice(0, 10) : null,
         today,
       );
       return {
@@ -353,6 +354,10 @@ export class GateService {
   }
 
   async approvePass(caller: Caller, id: string): Promise<Row> {
+    const current = (await query(prisma, `SELECT approval_status, created_by_id::text AS by FROM gate_passes WHERE id = $1::uuid`, id))[0];
+    if (!current) throw Errors.notFound(`Gate pass not found: ${id}`);
+    if (current.approval_status !== 'PENDING') throw Errors.conflict('This gate pass is not waiting for approval.');
+    assertNotOwnRecord(caller.auth, [current.by], 'gate pass');
     const rows = await query(
       prisma,
       `UPDATE gate_passes SET approval_status = 'APPROVED', updated_at = now() WHERE id = $1::uuid RETURNING *`,
@@ -457,8 +462,8 @@ export class GateService {
     );
     if (!rows[0]) throw Errors.notFound(`Gate pass not found: ${id}`);
     const gp = norm(rows[0]);
-    const netKg = gp.net_kg !== null ? Number(gp.net_kg) : null;
-    const chKg = gp.challan_weight_kg !== null ? Number(gp.challan_weight_kg) : null;
+    const netKg = gp.netKg === null || gp.netKg === undefined ? null : Number(gp.netKg);
+    const chKg = gp.challanWeightKg === null || gp.challanWeightKg === undefined ? null : Number(gp.challanWeightKg);
     let weightWarning: string | null = null;
     if (netKg !== null && chKg && chKg > 0) {
       const diffPct = Math.abs(netKg - chKg) / chKg;
@@ -768,7 +773,7 @@ export class GateService {
         action: 'gate.challan.print',
         targetType: 'gate_passes',
         targetId: String(gp.id),
-        detail: { passNo: String(gp.pass_no), copies },
+        detail: { passNo: String(gp.passNo), copies },
       },
       prisma,
     );
@@ -786,11 +791,11 @@ export class GateService {
         doc.fontSize(16).text('DELIVERY CHALLAN (CGST Rule 55)', { align: 'center' });
         doc.moveDown(0.5);
         doc.fontSize(10);
-        doc.text(`Challan No: ${gp.pass_no}   |   Date: ${String(gp.created_at).slice(0, 10)}`);
-        doc.text(`Unit: ${gp.unit_name} (${gp.unit_code})`);
-        doc.text(`Consignee: ${gp.supplier_name || gp.customer_name || gp.party_name || '-'}`);
-        doc.text(`Vehicle No: ${gp.vehicle_no}   |   E-Way Bill: ${gp.eway_bill_no || 'N/A'}`);
-        doc.text(`Purpose: ${gp.purpose || gp.pass_type}`);
+        doc.text(`Challan No: ${gp.passNo}   |   Date: ${String(gp.createdAt).slice(0, 10)}`);
+        doc.text(`Unit: ${gp.unitName} (${gp.unitCode})`);
+        doc.text(`Consignee: ${gp.supplierName || gp.customerName || gp.partyName || '-'}`);
+        doc.text(`Vehicle No: ${gp.vehicleNo ?? '-'}   |   E-Way Bill: ${gp.ewayBillNo || 'N/A'}`);
+        doc.text(`Purpose: ${gp.purpose || gp.passType}`);
         doc.moveDown(1);
 
         doc.fontSize(10).text('Item Details:', { underline: true });
@@ -798,7 +803,7 @@ export class GateService {
         const lines = Array.isArray(gp.lines) ? gp.lines : [];
         for (const l of lines) {
           doc.text(
-            `• ${l.description} (HSN: ${l.hsn_code || '-'}) — Qty: ${l.qty} ${l.uom}   Value: INR ${Number(l.value).toFixed(2)}`,
+            `• ${l.description} (HSN: ${l.hsnCode || '-'}) — Qty: ${l.qty} ${l.uom}   Value: INR ${Number(l.value ?? 0).toFixed(2)}`,
           );
         }
         doc.moveDown(2);

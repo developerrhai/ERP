@@ -1,9 +1,10 @@
 // apps/web/src/lib/projectsApi.ts
 import { request, type RequestOptions } from './api';
+import { bothCases } from './bothCases';
 
 async function api<T>(path: string, opts?: RequestOptions): Promise<T> {
   const env = await request<T>(path, opts);
-  return env.data;
+  return bothCases(env.data);
 }
 
 export interface Project {

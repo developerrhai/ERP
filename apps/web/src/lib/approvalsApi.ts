@@ -173,6 +173,8 @@ export interface ApprovalRequest {
   steps: StepView[];
   timeline: TimelineEntry[];
   can: { approve: boolean; reject: boolean; return: boolean; withdraw: boolean };
+  /** Why Approve is not offered to somebody who may still reject or return. */
+  approveBlocked?: string | null;
 }
 
 export interface Page<T> {

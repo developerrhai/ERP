@@ -1,176 +1,292 @@
-// apps/web/src/pages/hr/HrLeavePage.tsx
+// Leave: apply, see balances, and (HR) approve or reject with a reason. Nobody can approve their own application.
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useEffect, useState } from 'react';
-import { PageHead, ErrorBox } from '../finance/shared';
-import { getLeaveBalances, applyLeave, getHrEmployees } from '../../lib/hrApi';
-import { DateField } from '../../ui/components';
+import { getSession } from '../../auth/session';
+import { Field, SelectField } from '../../components/Field';
+import { Modal } from '../../components/Modal';
+import { RejectDialog } from '../../components/RejectDialog';
+import { useToast } from '../../components/Toast';
+import { toUiError, toUiMessage, type UiError } from '../../lib/errors';
+import {
+  applyLeave,
+  approveLeave,
+  getEssDashboard,
+  getHrEmployees,
+  getLeaveApplications,
+  getLeaveBalances,
+  getLeaveTypes,
+  rejectLeave,
+  type DecisionMeta,
+  type LeaveApplication,
+  type LeaveBalance,
+  type LeaveType,
+} from '../../lib/hrApi';
+import type { ActionSet } from '../../types';
+import { dmy, Empty, ErrorBox, PageHead, Pill, todayIso } from '../finance/shared';
+import { isOwnRecord, STATUS_TONE, statusText } from './decision';
 
-export function HrLeavePage() {
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [selectedEmpId, setSelectedEmpId] = useState('');
-  const [balances, setBalances] = useState<any[]>([]);
+interface Person {
+  id: string;
+  label: string;
+}
+
+const emptyForm = () => ({ leaveTypeId: '', startDate: todayIso(), endDate: todayIso(), halfDay: false, reason: '' });
+
+export function HrLeavePage({ actions }: { actions?: ActionSet } = {}) {
+  const toast = useToast();
+  const userId = getSession().user?.id ?? '';
+  const role = String(getSession().user?.role ?? '');
+  const [people, setPeople] = useState<Person[]>([]);
+  const [employeeId, setEmployeeId] = useState('');
+  const [types, setTypes] = useState<LeaveType[]>([]);
+  const [balances, setBalances] = useState<LeaveBalance[]>([]);
+  const [rows, setRows] = useState<LeaveApplication[]>([]);
+  const [meta, setMeta] = useState<DecisionMeta>({ canApprove: false, myEmployeeId: null });
   const [error, setError] = useState('');
-  const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
-  const [applyForm, setApplyForm] = useState({
-    leave_type_code: 'EL',
-    from_date: '',
-    to_date: '',
-    reason: '',
-  });
+  const [loading, setLoading] = useState(true);
+  const [applying, setApplying] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [formErr, setFormErr] = useState<UiError | null>(null);
+  const [rejecting, setRejecting] = useState<LeaveApplication | null>(null);
+  const forOthers = actions?.add ?? false;
 
-  useEffect(() => {
-    getHrEmployees().then((res) => {
-      setEmployees(res.rows);
-      if (res.rows.length > 0 && res.rows[0]) setSelectedEmpId(res.rows[0].id);
-    });
+  const loadList = useCallback(async () => {
+    try {
+      const res = await getLeaveApplications();
+      setRows(res.rows);
+      setMeta(res.meta);
+    } catch (e) {
+      setError(toUiMessage(e));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const loadBalances = async (empId: string) => {
-    try {
-      setError('');
-      const data = await getLeaveBalances(empId);
-      setBalances(data || []);
-    } catch (e: any) {
-      setError(e.message || 'Failed to load leave balances');
-    }
+  // Who can this person apply for? Their own employee record always; everybody for HR.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const mine = await getEssDashboard().catch(() => null);
+      const all = forOthers ? await getHrEmployees({ size: 200 }).then((r) => r.rows, () => []) : [];
+      const list: Person[] = all.map((e) => ({ id: e.id, label: `${e.empCode} - ${e.firstName} ${e.lastName}` }));
+      if (mine && !list.some((p) => p.id === mine.id)) list.unshift({ id: mine.id, label: `${mine.empCode} - ${mine.firstName} ${mine.lastName} (you)` });
+      if (!alive) return;
+      setPeople(list);
+      setEmployeeId((cur) => cur || mine?.id || list[0]?.id || '');
+    })();
+    void getLeaveTypes().then((t) => alive && setTypes(t), () => undefined);
+    void loadList();
+    return () => {
+      alive = false;
+    };
+  }, [forOthers, loadList]);
+
+  const loadBalances = useCallback((id: string) => {
+    if (!id) return;
+    void getLeaveBalances(id).then(setBalances, (e) => setError(toUiMessage(e)));
+  }, []);
+  useEffect(() => loadBalances(employeeId), [employeeId, loadBalances]);
+
+  const refresh = async () => {
+    await loadList();
+    loadBalances(employeeId);
   };
 
-  useEffect(() => {
-    if (selectedEmpId) loadBalances(selectedEmpId);
-  }, [selectedEmpId]);
-
-  const handleApply = async (e: FormEvent) => {
+  async function apply(e: FormEvent) {
     e.preventDefault();
+    if (!employeeId || !form.leaveTypeId || !form.reason.trim()) {
+      setFormErr({ message: 'Choose the employee and leave type, and write the reason.', fields: {}, code: 'LOCAL' });
+      return;
+    }
+    setSaving(true);
+    setFormErr(null);
     try {
       await applyLeave({
-        employee_id: selectedEmpId,
-        ...applyForm,
+        employeeId,
+        leaveTypeId: form.leaveTypeId,
+        startDate: form.startDate,
+        endDate: form.endDate,
+        halfDayFirst: form.halfDay,
+        reason: form.reason.trim(),
       });
-      setIsApplyModalOpen(false);
-      setApplyForm({ leave_type_code: 'EL', from_date: '', to_date: '', reason: '' });
-      loadBalances(selectedEmpId);
-    } catch (err: any) {
-      alert(err.message || 'Failed to apply leave');
+      setApplying(false);
+      setForm(emptyForm());
+      toast('Leave application sent for approval.');
+      await refresh();
+    } catch (err) {
+      setFormErr(toUiError(err));
+    } finally {
+      setSaving(false);
     }
-  };
+  }
+
+  async function approve(row: LeaveApplication) {
+    setError('');
+    try {
+      await approveLeave(row.id);
+      toast(`Leave of ${row.employeeName} approved.`);
+      await refresh();
+    } catch (err) {
+      setError(toUiMessage(err));
+    }
+  }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <PageHead
-        title="Leave Management & Append-Only Ledger"
-        sub="Accrual Algorithms C, D (Sandwich Rule), E (Comp-off Expiry) & Balance Invariants"
-      >
-        <button
-          onClick={() => setIsApplyModalOpen(true)}
-          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-sm font-medium"
-        >
-          Apply Leave
+    <>
+      <PageHead title="Leave" sub="Apply for leave. HR approves it, or rejects it with a reason. Approved days are taken from the balance.">
+        <button type="button" className="btn primary" disabled={people.length === 0} onClick={() => setApplying(true)}>
+          + Apply Leave
         </button>
       </PageHead>
 
       <ErrorBox message={error} />
+      {people.length === 0 && !loading ? (
+        <p className="v8-sub">Your login is not linked to an employee record. Ask HR to link it, then you can apply for leave.</p>
+      ) : null}
 
-      <div className="flex items-center gap-4 bg-white p-4 rounded-lg border border-gray-200">
-        <label className="text-sm font-medium text-gray-700">Select Employee:</label>
-        <select
-          value={selectedEmpId}
-          onChange={(e) => setSelectedEmpId(e.target.value)}
-          className="px-3 py-1.5 border border-gray-300 rounded text-sm focus:outline-none"
-        >
-          {employees.map((emp) => (
-            <option key={emp.id} value={emp.id}>
-              {emp.emp_code} - {emp.full_name} ({emp.department || 'General'})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Leave Balances Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {balances.map((b) => (
-          <div key={b.code} className="bg-white p-5 rounded-lg border border-gray-200 shadow-sm">
-            <div className="flex justify-between items-start">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{b.code}</span>
-              <span className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded">Append-only</span>
-            </div>
-            <p className="text-2xl font-bold text-gray-900 mt-2">{b.balance ?? 0}</p>
-            <p className="text-xs text-gray-500 mt-1">{b.name}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Apply Leave Modal */}
-      {isApplyModalOpen && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 space-y-4">
-            <h3 className="text-lg font-bold text-gray-900 border-b pb-2">Apply for Leave</h3>
-            <form onSubmit={handleApply} className="space-y-3 text-sm">
-              <div>
-                <label className="block text-xs font-medium text-gray-700">Leave Type</label>
-                <select
-                  value={applyForm.leave_type_code}
-                  onChange={(e) => setApplyForm({ ...applyForm, leave_type_code: e.target.value })}
-                  className="w-full px-2 py-1.5 border rounded focus:outline-none"
-                >
-                  <option value="EL">Earned Leave (EL)</option>
-                  <option value="CL">Casual Leave (CL)</option>
-                  <option value="SL">Sick Leave (SL)</option>
-                  <option value="COMP">Compensatory Off (COMP)</option>
-                  <option value="LOP">Loss of Pay (LOP)</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-gray-700">From Date</label>
-                  <DateField
-                    required
-                    value={applyForm.from_date}
-                    onChange={(e) => setApplyForm({ ...applyForm, from_date: e.target.value })}
-                    className="w-full px-2 py-1.5 border rounded focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-700">To Date</label>
-                  <DateField
-                    required
-                    value={applyForm.to_date}
-                    onChange={(e) => setApplyForm({ ...applyForm, to_date: e.target.value })}
-                    className="w-full px-2 py-1.5 border rounded focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700">Reason</label>
-                <textarea
-                  required
-                  rows={3}
-                  value={applyForm.reason}
-                  onChange={(e) => setApplyForm({ ...applyForm, reason: e.target.value })}
-                  className="w-full px-2 py-1.5 border rounded focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t">
-                <button
-                  type="button"
-                  onClick={() => setIsApplyModalOpen(false)}
-                  className="px-4 py-2 border rounded text-gray-600 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium"
-                >
-                  Submit Application
-                </button>
-              </div>
-            </form>
-          </div>
+      {people.length > 1 ? (
+        <div className="recordbar">
+          <SelectField label="Employee" value={employeeId} onChange={setEmployeeId}>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </SelectField>
         </div>
-      )}
-    </div>
+      ) : null}
+
+      <div className="card table-wrap">
+        <table aria-label="Leave balances">
+          <thead>
+            <tr>
+              <th scope="col">Leave type</th>
+              <th scope="col">Days left</th>
+            </tr>
+          </thead>
+          <tbody>
+            {balances.length === 0 ? (
+              <Empty cols={2}>No balance to show.</Empty>
+            ) : (
+              balances.map((b) => (
+                <tr key={b.leaveTypeId}>
+                  <td>
+                    {b.code} - {b.name}
+                  </td>
+                  <td>{Number(b.balance)}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card table-wrap">
+        <table aria-label="Leave applications">
+          <thead>
+            <tr>
+              <th scope="col">Employee</th>
+              <th scope="col">Type</th>
+              <th scope="col">From</th>
+              <th scope="col">To</th>
+              <th scope="col">Days</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Status</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <Empty cols={8}>{loading ? 'Loading applications…' : 'No leave applications yet.'}</Empty>
+            ) : (
+              rows.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    {r.empCode} - {r.employeeName}
+                  </td>
+                  <td>{r.leaveTypeCode}</td>
+                  <td>{dmy(r.startDate)}</td>
+                  <td>{dmy(r.endDate)}</td>
+                  <td>{Number(r.days)}</td>
+                  <td>{r.reason}</td>
+                  <td>
+                    <Pill tone={STATUS_TONE[r.status]}>{statusText(r.status)}</Pill>
+                    {r.decidedBy ? <div className="v8-sub">by {r.decidedBy}</div> : null}
+                    {r.decisionNote ? <div className="v8-sub">Reason: {r.decisionNote}</div> : null}
+                  </td>
+                  <td className="row-actions">
+                    {r.status !== 'PENDING_APPROVAL' ? null : !meta.canApprove ? (
+                      <span className="v8-sub">Waiting for HR</span>
+                    ) : isOwnRecord(r, userId, role) ? (
+                      <span className="v8-sub">Your own: another approver decides</span>
+                    ) : (
+                      <>
+                        <button type="button" className="btn success sm" onClick={() => void approve(r)}>
+                          Approve
+                        </button>
+                        <button type="button" className="btn danger sm" onClick={() => setRejecting(r)}>
+                          Reject
+                        </button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {applying ? (
+        <Modal
+          size="sm"
+          title="Apply for leave"
+          onClose={() => setApplying(false)}
+          footer={
+            <>
+              <button type="button" className="btn" onClick={() => setApplying(false)}>
+                Close
+              </button>
+              <button type="submit" form="leave-form" className="btn primary" disabled={saving}>
+                {saving ? 'Sending…' : 'Submit Application'}
+              </button>
+            </>
+          }
+        >
+          <ErrorBox message={formErr?.message ?? ''} />
+          <form id="leave-form" onSubmit={(e) => void apply(e)}>
+            <SelectField label="Leave type *" value={form.leaveTypeId} onChange={(v) => setForm({ ...form, leaveTypeId: v })} error={formErr?.fields.leaveTypeId}>
+              <option value="">Choose a leave type</option>
+              {types.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.code} - {t.name}
+                </option>
+              ))}
+            </SelectField>
+            <Field label="From date *" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} error={formErr?.fields.startDate} />
+            <Field label="To date *" type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} error={formErr?.fields.endDate} />
+            <label className="v8-sub">
+              <input type="checkbox" checked={form.halfDay} onChange={(e) => setForm({ ...form, halfDay: e.target.checked })} /> First day is a half day
+            </label>
+            <Field label="Reason *" value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} error={formErr?.fields.reason} />
+          </form>
+        </Modal>
+      ) : null}
+
+      {rejecting ? (
+        <RejectDialog
+          title="Reject leave"
+          sub={`${rejecting.empCode} - ${rejecting.employeeName}`}
+          onClose={() => setRejecting(null)}
+          onConfirm={async (reason) => {
+            await rejectLeave(rejecting.id, reason);
+            setRejecting(null);
+            toast('Leave application rejected.');
+            await refresh();
+          }}
+        />
+      ) : null}
+    </>
   );
 }

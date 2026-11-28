@@ -48,6 +48,7 @@ import {
   rfqActions,
   rfqCrud,
 } from './docs-service';
+import { poBalance } from './po-balance';
 import { pageInfo } from '../../core/registry';
 import { SALES_V40_PAGES, noSourceColumns, runV40Summary, salesV40View } from './v40-views';
 import {
@@ -719,6 +720,7 @@ export function createSalesRouter(): Router {
         decision: z.enum(['ACCEPTED', 'REJECTED']),
         customerRef: z.string().max(60).optional(),
         decidedOn: ymd.optional(),
+        reason: z.string().trim().min(3, 'Write the reason.').max(300).optional(),
       })
       .strict(),
     (req, id, b) => quotationActions.customerDecision(callerOf(req), id, b),
@@ -775,6 +777,17 @@ export function createSalesRouter(): Router {
         lines: z.array(oLine).min(1).max(300),
       })
       .strict(),
+  );
+  // Client PO balance: delivery, billing and payment still pending, with every posted entry against the order
+  router.get(
+    '/sales/orders/:id/po-balance',
+    g('sales-orders', 'view'),
+    validate({ params: idp }),
+    h(async (req, res) => {
+      // the order read applies the caller's plant and own-record rules
+      await orderCrud.get(callerOf(req), String(req.params.id));
+      res.json({ data: await poBalance(String(req.params.id)) });
+    }),
   );
   verb(
     '/sales/orders/:id/credit-override',

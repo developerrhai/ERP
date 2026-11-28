@@ -8,6 +8,8 @@ import { resolveContext } from '../../core/context/resolve-context';
 import { asyncHandler } from '../../core/http/async-handler';
 import { registerJobHandler, QUEUES } from '../../core/jobs';
 import { callerOf } from '../inventory/routes-shared';
+import { canOnAny, requireAnyPageAction } from '../../core/rbac/guards';
+import { AppError, Errors } from '../../core/http/errors';
 import { prisma } from '../../core/db/prisma';
 import { query, norm } from '../procurement/core';
 import { biService } from './bi-service';
@@ -25,6 +27,19 @@ registerJobHandler(QUEUES.webhooksRetry, async () => {
   await integrationService.deliverDue();
 });
 
+/** The provider's shared secret. The built-in value exists only for the test run: a live server without one refuses. */
+function webhookSecret(name: string, testValue: string): string {
+  const value = process.env[name] || (process.env.NODE_ENV === 'test' ? testValue : '');
+  if (!value) throw new AppError(503, 'FEATURE_DISABLED', 'This webhook is not set up on the server.');
+  return value;
+}
+
+/** A copilot conversation belongs to the person who started it. */
+async function assertOwnConversation(userId: string, id: string): Promise<void> {
+  const mine = await query(prisma, `SELECT 1 FROM ai_conversations WHERE id = $1::uuid AND user_id = $2::uuid`, id, userId);
+  if (!mine[0]) throw Errors.notFound('Conversation not found.');
+}
+
 export function createPhase19Router(): Router {
   const router = Router();
 
@@ -33,7 +48,7 @@ export function createPhase19Router(): Router {
     const mode = req.query['hub.mode'];
     const token = req.query['hub.verify_token'];
     const challenge = req.query['hub.challenge'];
-    if (mode === 'subscribe' && token === (process.env.META_VERIFY_TOKEN || 'sawant-meta-verify')) {
+    if (mode === 'subscribe' && token === webhookSecret('META_VERIFY_TOKEN', 'sawant-meta-verify')) {
       res.status(200).send(challenge);
       return;
     }
@@ -44,7 +59,7 @@ export function createPhase19Router(): Router {
     '/inbound/meta',
     asyncHandler(async (req: Request, res: Response) => {
       const sig = String(req.headers['x-hub-signature-256'] || '');
-      const secret = process.env.META_APP_SECRET || 'test-meta-secret';
+      const secret = webhookSecret('META_APP_SECRET', 'test-meta-secret');
       const data = await automationCommService.handleInboundMeta(JSON.stringify(req.body), sig, secret);
       res.json({ data });
     }),
@@ -54,7 +69,7 @@ export function createPhase19Router(): Router {
     '/inbound/razorpay',
     asyncHandler(async (req: Request, res: Response) => {
       const sig = String(req.headers['x-razorpay-signature'] || '');
-      const secret = process.env.RAZORPAY_WEBHOOK_SECRET || 'test-razorpay-secret';
+      const secret = webhookSecret('RAZORPAY_WEBHOOK_SECRET', 'test-razorpay-secret');
       const data = await automationCommService.handleInboundRazorpay(JSON.stringify(req.body), sig, secret);
       res.json({ data });
     }),
@@ -69,7 +84,6 @@ export function createPhase19Router(): Router {
     '/search',
     '/ai',
     '/automation',
-    '/jobs',
     '/webhooks',
     '/comm',
     '/payment-links',
@@ -80,6 +94,11 @@ export function createPhase19Router(): Router {
   router.get(
     '/dashboards/department/:dept',
     asyncHandler(async (req: Request, res: Response) => {
+      // your own department's board, or (managers above department level and BI users) any department's
+      const caller = callerOf(req);
+      const wanted = String(req.params.dept ?? '').toLowerCase();
+      const own = caller.auth.departments.some((d) => d.toLowerCase() === wanted);
+      if (!own && caller.auth.level < 70 && !(await canOnAny(caller.auth, ['bi-dashboards'], 'view'))) throw Errors.forbidden();
       const data = await biService.getDepartmentDashboard(callerOf(req), req.params.dept!);
       res.json({ data });
     }),
@@ -87,6 +106,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/command-center',
+    requireAnyPageAction(['command-center', 'bi-dashboards'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await biService.getCommandCenter(callerOf(req));
       res.json({ data });
@@ -95,6 +115,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/kpis/:code',
+    requireAnyPageAction(['command-center', 'bi-dashboards', 'my-dashboard'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await biService.computeKpiValue(callerOf(req), req.params.code!);
       res.json({ data });
@@ -128,6 +149,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/bi/reports',
+    requireAnyPageAction(['bi-builder', 'bi-reports'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await biService.createReport(callerOf(req), req.body);
       res.status(201).json({ data });
@@ -144,6 +166,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/bi/schedules',
+    requireAnyPageAction(['bi-scheduler'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const rows = await query(
         prisma,
@@ -155,6 +178,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/bi/schedules',
+    requireAnyPageAction(['bi-scheduler'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await biService.createSchedule(callerOf(req), req.body);
       res.status(201).json({ data });
@@ -203,6 +227,7 @@ export function createPhase19Router(): Router {
   // ========================================================================= AI COPILOT & FORECASTING
   router.get(
     '/ai/settings',
+    requireAnyPageAction(['ai-copilot', 'ai-executive'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const data = await aiService.getSettings();
       res.json({ data });
@@ -211,6 +236,7 @@ export function createPhase19Router(): Router {
 
   router.put(
     '/ai/settings',
+    requireAnyPageAction(['ai-copilot'], 'controls'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await aiService.updateSettings(callerOf(req), req.body);
       res.json({ data });
@@ -219,6 +245,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/ai/usage',
+    requireAnyPageAction(['ai-copilot', 'ai-executive'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await aiService.getUsageToday(callerOf(req).auth.userId);
       res.json({ data });
@@ -227,6 +254,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/ai/conversations',
+    requireAnyPageAction(['ai-copilot'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await aiService.createConversation(callerOf(req), req.body?.title, req.body?.modulePageId);
       res.status(201).json({ data });
@@ -235,7 +263,9 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/ai/conversations/:id',
+    requireAnyPageAction(['ai-copilot'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
+      await assertOwnConversation(callerOf(req).auth.userId, String(req.params.id));
       const messages = await query(
         prisma,
         `SELECT * FROM ai_messages WHERE conversation_id = $1::uuid ORDER BY created_at ASC`,
@@ -247,7 +277,9 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/ai/conversations/:id/messages',
+    requireAnyPageAction(['ai-copilot'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
+      await assertOwnConversation(callerOf(req).auth.userId, String(req.params.id));
       const data = await aiService.executeCopilotQuestion(
         callerOf(req),
         req.params.id!,
@@ -260,6 +292,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/ai/insights',
+    requireAnyPageAction(['ai-insights', 'ai-executive'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await aiService.listInsights(callerOf(req));
       res.json({ data });
@@ -268,6 +301,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/ai/forecasts/run',
+    requireAnyPageAction(['ai-demand', 'ai-insights'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await aiService.runForecast(callerOf(req), req.body);
       res.json({ data });
@@ -276,6 +310,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/ai/what-if',
+    requireAnyPageAction(['ai-executive'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = aiService.whatIfSimulation(req.body);
       res.json({ data });
@@ -283,12 +318,13 @@ export function createPhase19Router(): Router {
   );
 
   // ========================================================================= AUTOMATION & JOBS
-  router.get('/automation/events', (_req: Request, res: Response) => {
+  router.get('/automation/events', requireAnyPageAction(['auto-rules', 'auto-workflows'], 'view'), (_req: Request, res: Response) => {
     res.json({ data: AUTOMATION_EVENTS });
   });
 
   router.get(
     '/automation/rules',
+    requireAnyPageAction(['auto-rules', 'auto-workflows'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const data = await automationCommService.listRules();
       res.json({ data });
@@ -297,6 +333,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/automation/rules',
+    requireAnyPageAction(['auto-rules', 'auto-workflows'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await automationCommService.createRule(callerOf(req), req.body);
       res.status(201).json({ data });
@@ -305,6 +342,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/automation/rules/:id/activate',
+    requireAnyPageAction(['auto-rules', 'auto-workflows'], 'approve'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await automationCommService.activateRule(callerOf(req), req.params.id!, req.body);
       res.json({ data });
@@ -313,6 +351,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/automation/runs',
+    requireAnyPageAction(['auto-rules', 'auto-workflows', 'auto-jobs'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const rows = await query(
         prisma,
@@ -323,7 +362,8 @@ export function createPhase19Router(): Router {
   );
 
   router.get(
-    '/jobs',
+    '/automation/jobs',
+    requireAnyPageAction(['auto-jobs'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const rows = await query(
         prisma,
@@ -336,6 +376,7 @@ export function createPhase19Router(): Router {
   // ========================================================================= WEBHOOKS & COMM
   router.get(
     '/webhooks/endpoints',
+    requireAnyPageAction(['auto-webhooks'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const data = await automationCommService.listWebhooks();
       res.json({ data });
@@ -344,6 +385,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/webhooks/endpoints',
+    requireAnyPageAction(['auto-webhooks'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await automationCommService.createWebhookEndpoint(callerOf(req), req.body);
       res.status(201).json({ data });
@@ -352,6 +394,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/webhooks/endpoints/:id/rotate-secret',
+    requireAnyPageAction(['auto-webhooks'], 'edit'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await automationCommService.rotateWebhookSecret(callerOf(req), req.params.id!);
       res.json({ data });
@@ -360,6 +403,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/webhooks/deliveries',
+    requireAnyPageAction(['auto-webhooks'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const rows = await query(
         prisma,
@@ -371,6 +415,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/comm/templates',
+    requireAnyPageAction(['comm-templates'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const rows = await query(prisma, `SELECT * FROM message_templates ORDER BY created_at DESC`);
       res.json({ data: rows.map(norm) });
@@ -379,6 +424,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/comm/templates',
+    requireAnyPageAction(['comm-templates'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await automationCommService.createTemplate(req.body);
       res.status(201).json({ data });
@@ -387,6 +433,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/comm/consents',
+    requireAnyPageAction(['comm-whatsapp', 'comm-sms', 'comm-email'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const rows = await query(prisma, `SELECT * FROM contact_consents ORDER BY consented_at DESC`);
       res.json({ data: rows.map(norm) });
@@ -395,6 +442,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/comm/consents',
+    requireAnyPageAction(['comm-whatsapp', 'comm-sms', 'comm-email'], 'edit'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await automationCommService.upsertConsent(req.body);
       res.status(201).json({ data });
@@ -403,6 +451,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/comm/messages',
+    requireAnyPageAction(['comm-logs'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const rows = await query(prisma, `SELECT * FROM outbound_messages ORDER BY created_at DESC LIMIT 100`);
       res.json({ data: rows.map(norm) });
@@ -411,6 +460,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/comm/send',
+    requireAnyPageAction(['comm-whatsapp', 'comm-sms', 'comm-email'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await automationCommService.sendMessage(callerOf(req), req.body);
       res.status(201).json({ data });
@@ -419,6 +469,7 @@ export function createPhase19Router(): Router {
 
   router.get(
     '/payment-links',
+    requireAnyPageAction(['comm-payment'], 'view'),
     asyncHandler(async (_req: Request, res: Response) => {
       const rows = await query(prisma, `SELECT * FROM payment_links ORDER BY created_at DESC LIMIT 50`);
       res.json({ data: rows.map(norm) });
@@ -427,6 +478,7 @@ export function createPhase19Router(): Router {
 
   router.post(
     '/payment-links',
+    requireAnyPageAction(['comm-payment'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await automationCommService.createPaymentLink(callerOf(req), req.body);
       res.status(201).json({ data });

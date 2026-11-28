@@ -8,6 +8,7 @@ import { Drawer } from './Drawer';
 import { Modal } from './Modal';
 import { getSession } from '../auth/session';
 import { isIsoDate } from '../lib/validators';
+import { todayIst } from '../lib/ist';
 
 /** The department a user of this page normally works in (used to pre-fill From Department when the session has none). */
 function ownerDeptOf(docType: string): string {
@@ -25,7 +26,7 @@ function ownerDeptOf(docType: string): string {
   return 'Administration';
 }
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => todayIst();
 const RED = { borderColor: '#dc2626', background: '#fef2f2' } as const;
 
 /** Is the record's id one the ERP stores (a calculated report line has none)? */

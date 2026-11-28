@@ -6,6 +6,7 @@ import { clApi } from '../../lib/clApi';
 import { saveFile } from '../../lib/docsMailApi';
 import { useLoad } from '../../lib/useLoad';
 import { DateField } from '../../ui/components';
+import { todayIst } from '../../lib/ist';
 export { ClCommandPage } from './ClCommandCenter';
 
 const errText = (e: unknown): string => {
@@ -124,8 +125,8 @@ export function WorkersPage() {
 }
 
 export function ClAttendancePage() {
-  const month = new Date().toISOString().slice(0, 7);
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const month = todayIst().slice(0, 7);
+  const [date, setDate] = useState(todayIst());
   const list = useLoad(() => clApi.attendance(month), []);
   const run = useRun([() => list.reload()]);
   return (
@@ -147,7 +148,7 @@ export function ClWagesPage() {
   const sheets = useLoad(() => clApi.wages(), []);
   const contractors = useLoad(() => clApi.contractors(), []);
   const run = useRun([() => sheets.reload()]);
-  const [f, setF] = useState({ contractorId: '', month: new Date().toISOString().slice(0, 7) });
+  const [f, setF] = useState({ contractorId: '', month: todayIst().slice(0, 7) });
   const [lines, setLines] = useState<Record<string, unknown>[] | null>(null);
   return (
     <div className="dash-page">
@@ -206,7 +207,7 @@ const DOC_KINDS = ['PF_ECR', 'PF_CHALLAN', 'ESIC_CHALLAN', 'MUSTER_ROLL', 'WAGE_
 export function CompliancePage() {
   const contractors = useLoad(() => clApi.contractors(), []);
   const [contractor, setContractor] = useState('');
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(todayIst().slice(0, 7));
   const data = useLoad(() => (contractor ? clApi.compliance(contractor, month) : Promise.resolve(null)), [contractor, month]);
   const run = useRun([() => data.reload()]);
   const [kind, setKind] = useState('PF_ECR');
@@ -238,7 +239,7 @@ export function IncidentsPage() {
   const list = useLoad(() => clApi.incidents(), []);
   const run = useRun([() => list.reload()]);
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ incidentDate: new Date().toISOString().slice(0, 10), severity: 'Minor', description: '', lostTimeHours: '0' });
+  const [f, setF] = useState({ incidentDate: todayIst(), severity: 'Minor', description: '', lostTimeHours: '0' });
   return (
     <div className="dash-page">
       <div className="page-head"><div><h1>Contract Safety Incidents</h1></div><button type="button" className="btn primary" onClick={() => setAdding(true)}>＋ Add</button></div>

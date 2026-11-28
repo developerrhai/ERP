@@ -1,17 +1,19 @@
 // apps/web/src/pages/projects/ProjectsListPage.tsx
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, inr, dmy } from '../finance/shared';
+import type { ActionSet } from '../../types';
 import { projectsApi, type Project } from '../../lib/projectsApi';
 import { DateField } from '../../ui/components';
+import { todayIst } from '../../lib/ist';
 
-export function ProjectsListPage() {
+export function ProjectsListPage({ actions }: { actions?: ActionSet } = {}) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({
     name: '',
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: todayIst(),
     endDate: new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10),
     contractValue: 500000,
     billingType: 'FIXED_MILESTONE',
@@ -120,7 +122,7 @@ export function ProjectsListPage() {
                   </Pill>
                 </td>
                 <td>
-                  {p.status === 'DRAFT' && (
+                  {p.status === 'DRAFT' && (actions?.edit ?? true) && (
                     <button className="btn small" onClick={() => handleActivate(p.id)}>
                       Activate
                     </button>

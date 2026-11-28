@@ -320,8 +320,15 @@ export interface ListQuery {
   page: number;
   size: number;
 }
+/**
+ * Inspection lots are raised by the system for whoever received or produced the goods, but it is the Quality department
+ * that must work on them: its staff see every lot of the plant even when their role is limited to their own records.
+ */
+const inspectionScope = (caller: Caller, pageId: string) =>
+  scopeSql(caller, pageId, 't', { sharedQueue: caller.auth.departments.includes('Quality') });
+
 export async function listInspections(caller: Caller, pageId: string, q: ListQuery) {
-  const sc = await scopeSql(caller, pageId);
+  const sc = await inspectionScope(caller, pageId);
   const args = [...sc.args];
   const where = [sc.sql];
   const add = (sql: string, v: unknown) => {
@@ -364,7 +371,7 @@ function slim(r: Row): Row {
 }
 
 export async function getInspection(caller: Caller, pageId: string, id: string): Promise<Row> {
-  const sc = await scopeSql(caller, pageId);
+  const sc = await inspectionScope(caller, pageId);
   const r = (
     await query(
       prisma,
@@ -578,7 +585,7 @@ export async function updateInspection(
   ifMatch: number,
   body: Partial<Pick<InspectionInput, 'docDate' | 'header' | 'rows' | 'lotQty' | 'priority'>>,
 ): Promise<Row> {
-  const sc = await scopeSql(caller, pageId);
+  const sc = await inspectionScope(caller, pageId);
   await prisma.$transaction(async (tx) => {
     const cur = (
       await query(
@@ -643,7 +650,7 @@ export async function submitInspection(
   ifMatch: number,
   body: { result?: 'ACCEPTED' | 'REJECTED' | 'CONDITIONAL' | undefined; note?: string | undefined },
 ): Promise<Row> {
-  const sc = await scopeSql(caller, pageId);
+  const sc = await inspectionScope(caller, pageId);
   await prisma.$transaction(async (tx) => {
     const cur = (
       await query(
@@ -737,6 +744,123 @@ export const registerLotDecisionHook = (h: LotDecisionHook): void => {
   lotHook = h;
 };
 
+/** The rejection record of a usage decision that refused some or all pieces of a lot. */
+async function raiseRejection(tx: Db, caller: Caller, lot: Row, rejected: string, note: string): Promise<void> {
+  const kind = S(lot.kind) as Kind;
+  const part = (
+    await query(
+      tx,
+      `SELECT COALESCE((SELECT name FROM items WHERE id=$1::uuid), $2) AS p`,
+      lot.item_id ?? null,
+      S((lot.header as Record<string, unknown>).part) || S(lot.number),
+    )
+  )[0]!;
+  const no = await NumberingService.allocate(tx, {
+    pageId: 'qms:REJ',
+    unitId: S(lot.unit_id),
+    fyId: S(lot.fy_id),
+    prefix: 'REJ',
+  });
+  await insertRow(tx, 'qms_rejections', {
+    unitId: S(lot.unit_id),
+    fyId: S(lot.fy_id),
+    number: no,
+    rejectDate: todayIst(),
+    process: PROCESS_NAME[kind],
+    itemId: lot.item_id ?? null,
+    part: S(part.p).slice(0, 150),
+    holdQty: rejected,
+    defect: note.slice(0, 200),
+    defectType: 'INSPECTION',
+    disposition: kind === 'INCOMING' ? 'RETURN_TO_VENDOR' : 'HOLD',
+    sourceInspectionId: S(lot.id),
+    createdById: caller.auth.userId,
+    updatedById: caller.auth.userId,
+  });
+}
+
+/**
+ * The same usage decision can be taken from the goods-receipt screen. This keeps the line's inspection lot in step:
+ * the same guards apply (Critical priority, a rejected sheet releases nothing), rejected pieces get a rejection
+ * record, and the lot is closed once the whole line is decided. `decide` moves the stock.
+ */
+export async function decideLotFromReceipt(
+  tx: Db,
+  caller: Caller,
+  input: { grnLineId: string; acceptedQty: string; rejectedQty: string; rejectReason?: string | undefined },
+  decide: () => Promise<unknown>,
+): Promise<void> {
+  const lot = (
+    await query(
+      tx,
+      `SELECT t.* FROM qms_inspections t WHERE t.source_type='GRN_LINE' AND t.source_id=$1::uuid
+          AND t.status IN ('Draft','Submitted') AND t.deleted_at IS NULL FOR UPDATE OF t`,
+      input.grnLineId,
+    )
+  )[0];
+  if (!lot) {
+    await decide();
+    return;
+  }
+  await assertCriticalAllowed(tx, caller, lot.priority);
+  const acc = D(input.acceptedQty);
+  const rej = D(input.rejectedQty);
+  if (S(lot.result) === 'REJECTED' && acc.gt(0)) {
+    const message = `Inspection ${S(lot.number)} says Rejected, so no quantity can be accepted.`;
+    throw new AppError(422, 'QMS_REJECTED_SHEET', message, { acceptedQty: message });
+  }
+  await decide();
+  const line = (
+    await query(
+      tx,
+      `SELECT received_qty::text AS received, accepted_qty::text AS accepted, rejected_qty::text AS rejected, qc_state
+         FROM goods_receipt_lines WHERE id=$1::uuid`,
+      input.grnLineId,
+    )
+  )[0]!;
+  const id = S(lot.id);
+  const note = (input.rejectReason ?? '').trim();
+  if (rej.gt(0)) await raiseRejection(tx, caller, lot, rej.toFixed(), note);
+  const accepted = D(S(line.accepted));
+  const rejected = D(S(line.rejected));
+  if (S(line.qc_state) !== 'DONE') {
+    // part of the line is still waiting: the open lot now covers only that remainder
+    await exec(
+      tx,
+      `UPDATE qms_inspections SET lot_qty=$1::numeric, updated_by_id=$2::uuid, updated_at=now(), version=version+1 WHERE id=$3::uuid`,
+      D(S(line.received)).minus(accepted).minus(rejected).toFixed(),
+      caller.auth.userId,
+      id,
+    );
+    return;
+  }
+  const decision = rejected.isZero() ? 'ACCEPTED' : accepted.isZero() ? 'REJECTED' : 'PARTIAL';
+  await exec(
+    tx,
+    `UPDATE qms_inspections SET status='Decided', decision=$1, decision_note=$2, lot_qty=$3::numeric, accepted_qty=$4::numeric,
+       rejected_qty=$5::numeric, decided_by_id=$6::uuid, decided_at=now(), updated_by_id=$6::uuid, updated_at=now(), version=version+1
+     WHERE id=$7::uuid`,
+    decision,
+    note || null,
+    S(line.received),
+    accepted.toFixed(),
+    rejected.toFixed(),
+    caller.auth.userId,
+    id,
+  );
+  await event(tx, 'INSPECTION', id, decision === 'REJECTED' ? 'REJECTED' : 'ACCEPTED', caller.auth.userId, note);
+  await audit(
+    tx,
+    caller,
+    caller.auth.userId,
+    'QMS_USAGE_DECISION',
+    'qms_inspection',
+    { id, code: S(lot.number) },
+    'qms-incoming',
+    { decision, accepted: accepted.toFixed(), rejected: rejected.toFixed(), from: 'goods receipt' },
+  );
+}
+
 export interface DecideInput {
   acceptedQty: string | number;
   rejectedQty: string | number;
@@ -749,7 +873,7 @@ export async function decideInspection(
   id: string,
   body: DecideInput,
 ): Promise<Row> {
-  const sc = await scopeSql(caller, pageId);
+  const sc = await inspectionScope(caller, pageId);
   await prisma.$transaction(async (tx) => {
     const cur = (
       await query(
@@ -823,39 +947,7 @@ export async function decideInspection(
     // (syncOrder sums accepted_qty of status='Decided'), so the sheet must already be Decided here.
     if (S(cur.source_type) === 'MFG_LOT' && lotHook)
       await lotHook(tx, caller, S(cur.source_id), acc.toFixed(), rej.toFixed());
-    if (rej.gt(0)) {
-      const kind = S(cur.kind) as Kind;
-      const part = (
-        await query(
-          tx,
-          `SELECT COALESCE((SELECT name FROM items WHERE id=$1::uuid), $2) AS p`,
-          cur.item_id ?? null,
-          S((cur.header as Record<string, unknown>).part) || S(cur.number),
-        )
-      )[0]!;
-      const no = await NumberingService.allocate(tx, {
-        pageId: 'qms:REJ',
-        unitId: S(cur.unit_id),
-        fyId: S(cur.fy_id),
-        prefix: 'REJ',
-      });
-      await insertRow(tx, 'qms_rejections', {
-        unitId: S(cur.unit_id),
-        fyId: S(cur.fy_id),
-        number: no,
-        rejectDate: todayIst(),
-        process: PROCESS_NAME[kind],
-        itemId: cur.item_id ?? null,
-        part: S(part.p).slice(0, 150),
-        holdQty: rej.toFixed(),
-        defect: note.slice(0, 200),
-        defectType: 'INSPECTION',
-        disposition: kind === 'INCOMING' ? 'RETURN_TO_VENDOR' : 'HOLD',
-        sourceInspectionId: id,
-        createdById: caller.auth.userId,
-        updatedById: caller.auth.userId,
-      });
-    }
+    if (rej.gt(0)) await raiseRejection(tx, caller, cur, rej.toFixed(), note);
     await audit(
       tx,
       caller,
@@ -880,7 +972,7 @@ export async function cancelInspection(
   id: string,
   reason: string,
 ): Promise<Row> {
-  const sc = await scopeSql(caller, pageId);
+  const sc = await inspectionScope(caller, pageId);
   await prisma.$transaction(async (tx) => {
     const cur = (
       await query(
@@ -941,7 +1033,7 @@ async function changePriority(tx: Db, caller: Caller, cur: Row, priority: Priori
 
 /** Priority can be set while the sheet is still open (Draft or waiting for the usage decision). */
 export async function setInspectionPriority(caller: Caller, pageId: string, id: string, priority: Priority | null): Promise<Row> {
-  const sc = await scopeSql(caller, pageId);
+  const sc = await inspectionScope(caller, pageId);
   await prisma.$transaction(async (tx) => {
     const cur = (
       await query(tx, `SELECT t.* FROM qms_inspections t WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql} FOR UPDATE OF t`, ...sc.args, id)
@@ -962,7 +1054,7 @@ export async function setInspectionPriority(caller: Caller, pageId: string, id: 
 export async function returnInspection(caller: Caller, pageId: string, id: string, comment: string): Promise<Row> {
   const text = comment.trim();
   if (text.length < 3) throw Errors.validation({ comment: 'Add a comment saying why the record is returned.' });
-  const sc = await scopeSql(caller, pageId);
+  const sc = await inspectionScope(caller, pageId);
   await prisma.$transaction(async (tx) => {
     const cur = (
       await query(tx, `SELECT t.* FROM qms_inspections t WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql} FOR UPDATE OF t`, ...sc.args, id)

@@ -20,6 +20,7 @@ import { settlementService } from './settlement-service';
 import { registerWorkbook, tdsReports } from './tds-service';
 import { mountV40 } from '../finance/v40-route';
 import { TAX_V40_PAGES } from './v40-views';
+import { istDate } from '../approvals/errors';
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM.');
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.');
@@ -37,7 +38,7 @@ const pageGuard = (page: string | ((req: Request) => string), a: Action): Reques
   typeof page === 'string' ? g(page, a) : (req, res, next) => g(page(req), a)(req, res, next);
 const unit = (req: Request): string | null => req.ctx?.unitId ?? null;
 const me = (req: Request): string => req.auth!.userId;
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => istDate();
 
 export function createTaxRouter(): Router {
   const router = Router();

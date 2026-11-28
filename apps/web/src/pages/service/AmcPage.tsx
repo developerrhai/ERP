@@ -1,9 +1,10 @@
 // apps/web/src/pages/service/AmcPage.tsx
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, inr, dmy } from '../finance/shared';
+import type { ActionSet } from '../../types';
 import { serviceApi, type AmcContract } from '../../lib/serviceApi';
 
-export function AmcPage() {
+export function AmcPage({ actions }: { actions?: ActionSet } = {}) {
   const [contracts, setContracts] = useState<AmcContract[]>([]);
   const [selectedAmc, setSelectedAmc] = useState<AmcContract | null>(null);
   const [loading, setLoading] = useState(false);
@@ -46,6 +47,16 @@ export function AmcPage() {
       loadContracts();
     } catch (err: any) {
       setError(err.message || 'Failed to activate contract');
+    }
+  };
+
+  const handleApprove = async (id: string) => {
+    try {
+      setError('');
+      await serviceApi.approveAmc(id);
+      loadContracts();
+    } catch (err: any) {
+      setError(err.message || 'Failed to approve contract');
     }
   };
 
@@ -118,7 +129,21 @@ export function AmcPage() {
                       <Pill tone={c.status === 'ACTIVE' ? 'success' : 'neutral'}>{c.status}</Pill>
                     </td>
                     <td>
-                      {c.status === 'DRAFT' && (
+                      {c.status === 'DRAFT' && c.approval_status !== 'APPROVED' && (actions?.approve ?? true) && (
+                        <button
+                          className="btn small primary"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleApprove(c.id);
+                          }}
+                        >
+                          Approve
+                        </button>
+                      )}
+                      {c.status === 'DRAFT' && c.approval_status !== 'APPROVED' && !(actions?.approve ?? true) && (
+                        <span className="v8-sub">Waiting for approval</span>
+                      )}
+                      {c.status === 'DRAFT' && c.approval_status === 'APPROVED' && (actions?.edit ?? true) && (
                         <button
                           className="btn small primary"
                           onClick={(e) => {
@@ -200,7 +225,7 @@ export function AmcPage() {
                         <td style={{ textAlign: 'right' }}>{inr(rs.amount)}</td>
                         <td><Pill tone={rs.status === 'RECOGNISED' ? 'success' : 'warning'}>{rs.status}</Pill></td>
                         <td>
-                          {rs.status === 'PENDING' && (
+                          {rs.status === 'PENDING' && (actions?.post ?? true) && (
                             <button
                               className="btn small primary"
                               onClick={() => handleRecognise(selectedAmc.id, rs.period)}

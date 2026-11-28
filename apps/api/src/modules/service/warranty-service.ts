@@ -7,10 +7,11 @@ import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
 import { computeWarrantyEndDate, evaluateWarranty } from './service-calc';
 import { PostingService } from '../finance/posting-service';
+import { istDate } from '../approvals/errors';
 
 export class WarrantyService {
   async checkWarranty(caller: Caller, serial: string, dateStr?: string): Promise<Row> {
-    const failureDate = dateStr ?? new Date().toISOString().slice(0, 10);
+    const failureDate = dateStr ?? istDate();
 
     // 1. Find serial and check sales invoice reference
     const sRows = await query(
@@ -312,6 +313,8 @@ export class WarrantyService {
       claimCost?: number;
     },
   ): Promise<Row> {
+    const current = await this.getClaim(caller, id);
+    if (current.status !== 'PENDING') throw Errors.conflict('This claim was already inspected.');
     await exec(
       prisma,
       `UPDATE warranty_claims
@@ -336,6 +339,8 @@ export class WarrantyService {
     id: string,
     input: { supplierId: string; supplierGrnRef?: string; supplierClaimAmount: number },
   ): Promise<Row> {
+    const current = await this.getClaim(caller, id);
+    if (current.status !== 'APPROVED') throw Errors.conflict('Only an approved claim can be raised with the supplier.');
     await exec(
       prisma,
       `UPDATE warranty_claims
@@ -360,54 +365,52 @@ export class WarrantyService {
   ): Promise<Row> {
     const claim = await this.getClaim(caller, id);
     const settled = Number(input.settledAmount);
+    if (claim.status !== 'CLAIMED_SUPPLIER') throw Errors.conflict('Send the claim to the supplier before recording the settlement.');
+    if (!(settled > 0)) throw Errors.validation({ settledAmount: 'Enter the amount the supplier accepted.' });
+    const unitId = caller.ctx.unitId;
+    if (!unitId) throw Errors.contextInvalid('Choose a plant first.');
 
-    // GL Journal: Supplier accepts claim
-    // Dr Supplier Claim Receivable 1205 / Cr Warranty Cost Recovery 4205
-    try {
+    // Dr Trade Payables (the supplier now owes us this) / Cr Warranty Expense, saved together with the claim
+    await prisma.$transaction(async (tx) => {
+      const locked = (await query(tx, `SELECT status FROM warranty_claims WHERE id = $1::uuid FOR UPDATE`, id))[0];
+      if (locked?.status !== 'CLAIMED_SUPPLIER') throw Errors.conflict('This claim was already settled.');
       await PostingService.postJournal(
-        prisma,
+        tx,
         {
-          unitId: caller.ctx.unitId || '',
-          docDate: new Date().toISOString().slice(0, 10),
+          unitId,
+          docDate: istDate(),
           voucherType: 'Journal',
           source: 'EVENT',
           sourceDocType: 'WARRANTY_CLAIM',
           sourceDocId: String(claim.id),
-          sourceDocNo: String(claim.claim_no),
-          narration: `Supplier warranty settlement for ${String(claim.claim_no)}`,
+          sourceDocNo: String(claim.claimNo),
+          narration: `Supplier warranty settlement for ${String(claim.claimNo)}`,
           lines: [
             {
-              accountCode: '1205', // Supplier Claim Receivable
+              accountCode: '2101', // we owe the supplier less
               debit: settled.toFixed(2),
               credit: '0.00',
               partyType: 'SUPPLIER',
-              partyId: claim.supplier_id ? String(claim.supplier_id) : undefined,
-              narration: `Claim receivable from ${String(claim.supplier_name ?? 'supplier')}`,
+              partyId: claim.supplierId ? String(claim.supplierId) : undefined,
+              narration: `Claim receivable from ${String(claim.supplierName ?? 'supplier')}`,
             },
             {
-              accountCode: '4205', // Warranty Cost Recovery
+              accountCode: '6235', // recovery against Warranty Expense
               debit: '0.00',
               credit: settled.toFixed(2),
-              narration: `Cost recovery on ${String(claim.claim_no)}`,
+              narration: `Cost recovery on ${String(claim.claimNo)}`,
             },
           ],
         },
         { userId: caller.auth.userId },
       );
-    } catch (err: any) {
-      console.warn('Supplier warranty journal note:', err.message);
-    }
-
-    await exec(
-      prisma,
-      `UPDATE warranty_claims
-       SET supplier_settled_amount = $1,
-           status = 'SETTLED',
-           updated_at = now()
-       WHERE id = $2::uuid`,
-      settled,
-      id,
-    );
+      await exec(
+        tx,
+        `UPDATE warranty_claims SET supplier_settled_amount = $1, status = 'SETTLED', updated_at = now() WHERE id = $2::uuid`,
+        settled,
+        id,
+      );
+    });
 
     return this.getClaim(caller, id);
   }

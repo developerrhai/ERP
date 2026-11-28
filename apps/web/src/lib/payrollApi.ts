@@ -1,5 +1,11 @@
 // apps/web/src/lib/payrollApi.ts
-import { request } from './api';
+import { request as rawRequest, type RequestOptions } from './api';
+import { bothCases } from './bothCases';
+
+async function request<T>(path: string, opts?: RequestOptions) {
+  const env = await rawRequest<T>(path, opts);
+  return { ...env, data: bothCases(env.data) };
+}
 
 export interface PayComponent {
   id: string;

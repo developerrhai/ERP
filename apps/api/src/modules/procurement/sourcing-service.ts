@@ -30,6 +30,7 @@ import type { DocDef, Row } from './core';
 import { concreteUnit } from '../inventory/typed';
 import { lineTax } from './math';
 import { REF_KEYS, commonPairs, prepareRefs, refLabels, referenceList, refsOf } from './profile';
+import { istDate } from '../approvals/errors';
 
 // ---------------------------------------------------------------------------------------------------- defs
 export const PR_DEF: DocDef = {
@@ -415,7 +416,7 @@ export const rfqActions = {
       if (n < 1) throw Errors.validation({ suppliers: 'Invite at least one supplier first.' });
       await updateRow(tx, 'rfqs', id, {
         issuedAt: new Date(),
-        issueDate: rfq.issue_date ?? new Date().toISOString().slice(0, 10),
+        issueDate: rfq.issue_date ?? istDate(),
         updatedById: caller.auth.userId,
       });
       await exec(
@@ -588,7 +589,7 @@ export const vqActions = {
         status: 'Draft',
         rfqId: q.rfq_id,
         supplierId: q.supplier_id,
-        quoteDate: new Date().toISOString().slice(0, 10),
+        quoteDate: istDate(),
         validUntil: q.valid_until,
         roundNo: Number(q.round_no) + 1,
         isCurrent: true,

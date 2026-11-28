@@ -8,6 +8,7 @@ import {
 } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
+import { istDate } from '../approvals/errors';
 
 export class EssService {
   async getEmployeeForUser(userId: string): Promise<Row> {
@@ -44,7 +45,7 @@ export class EssService {
 
   async getMyAttendance(caller: Caller, monthStr?: string): Promise<Row[]> {
     const emp = await this.getEmployeeForUser(caller.auth.userId);
-    const targetMonth = monthStr ?? new Date().toISOString().slice(0, 7);
+    const targetMonth = monthStr ?? istDate().slice(0, 7);
     const from = `${targetMonth}-01`;
 
     const rows = await query(

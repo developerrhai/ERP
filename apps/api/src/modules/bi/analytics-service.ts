@@ -8,6 +8,7 @@ import { accessUserOf, can } from '../../core/rbac/access';
 import { query } from '../procurement/core';
 import type { Caller } from '../records/service';
 import { detectZScoreAnomaly, holtForecast } from './bi-calc';
+import { istDate } from '../approvals/errors';
 
 export type ColType = 'text' | 'inr' | 'int' | 'pct' | 'num' | 'date';
 export interface Col {
@@ -121,7 +122,7 @@ async function sales(caller: Caller): Promise<AnalyticsResult> {
      FROM m ORDER BY m.ms`,
     u,
   );
-  const curPeriod = new Date().toISOString().slice(0, 7);
+  const curPeriod = istDate().slice(0, 7);
   const monthlyRows = monthly.map((r) => ({
     period: String(r.period),
     revenue: n(r.revenue),
@@ -289,7 +290,7 @@ async function purchase(caller: Caller): Promise<AnalyticsResult> {
      FROM m ORDER BY m.ms`,
     u,
   );
-  const curPeriod = new Date().toISOString().slice(0, 7);
+  const curPeriod = istDate().slice(0, 7);
   const monthlyRows = monthly.map((r) => ({
     period: String(r.period),
     spend: r2(n(r.spend)),
@@ -1195,6 +1196,13 @@ export async function getAiOverview(caller: Caller): Promise<AiOverview> {
     for (const r of ins) findings.push({ module: s(r.department) || 'Administration', type: 'Anomaly', severity: String(r.severity) === 'CRITICAL' ? 'High' : 'Medium', finding: String(r.message), confidence: r.score === null ? null : Math.min(99, Math.round(Math.abs(n(r.score)) * 20)), evidence: 'Recorded insight' });
   } catch {
     skipped.push('Recorded insights');
+  }
+
+  // data-quality lines and recorded insights obey the same rule as the rest: only modules the caller can open
+  const asModule: Record<string, string> = { Warehouse: 'Inventory' };
+  for (let i = findings.length - 1; i >= 0; i--) {
+    const m = findings[i]!.module;
+    if (!(okMod[asModule[m] ?? m] ?? okMod.Administration)) findings.splice(i, 1);
   }
 
   const sevOrder: Record<Severity, number> = { High: 0, Medium: 1, Low: 2 };

@@ -14,6 +14,7 @@ import { callerOf, isoDate, pageQuery, qtyNum, uuid } from './routes-shared';
 import { scan } from './scan-service';
 import { availability, StockService } from './stock/stock-service';
 import { concreteUnit } from './typed';
+import { istDate } from '../approvals/errors';
 
 const idParams = z.object({ id: uuid }).strict();
 const ver = (req: Request): number => parseIfMatch(req.get('if-match')) ?? -1;
@@ -211,7 +212,7 @@ export function mountStockRoutes(r: Router): void {
           qty: D(b.qty),
           from: b.from,
           to: b.to,
-          postingDate: new Date().toISOString().slice(0, 10),
+          postingDate: istDate(),
           voucherId,
           voucherNo: `STS-${voucherId.slice(0, 8).toUpperCase()}`,
           createdById: caller.auth.userId,

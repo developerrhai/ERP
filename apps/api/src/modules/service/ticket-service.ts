@@ -74,11 +74,11 @@ export class TicketService {
     const nowIso = new Date().toISOString();
     const enriched = rows.map((r) => {
       const row = norm(r);
-      if (row.resolution_due_at && (row.status === 'NEW' || row.status === 'ASSIGNED' || row.status === 'IN_PROGRESS')) {
-        const sla = checkSlaWarning(String(row.created_at), String(row.resolution_due_at), nowIso);
-        if (sla.breached) row.sla_state = 'BREACHED';
-        else if (sla.warning) row.sla_state = 'WARNING';
-        else row.sla_state = 'ACTIVE';
+      if (row.resolutionDueAt && (row.status === 'NEW' || row.status === 'ASSIGNED' || row.status === 'IN_PROGRESS')) {
+        const sla = checkSlaWarning(String(row.createdAt), String(row.resolutionDueAt), nowIso);
+        if (sla.breached) row.slaState = 'BREACHED';
+        else if (sla.warning) row.slaState = 'WARNING';
+        else row.slaState = 'ACTIVE';
       }
       return row;
     });
@@ -385,7 +385,7 @@ export class TicketService {
     const policyRows = await query(
       prisma,
       `SELECT resolution_mins FROM sla_policies WHERE id = $1::uuid`,
-      t.sla_policy_id,
+      t.slaPolicyId,
     );
     const resoMins = Number(policyRows[0]?.resolution_mins ?? 480);
 
@@ -395,7 +395,7 @@ export class TicketService {
     );
     const holidays = holRows.map((h) => String(h.holiday_date).slice(0, 10));
 
-    const calc = calculateSlaDue(String(t.created_at), resoMins, pauses, { holidays });
+    const calc = calculateSlaDue(String(t.createdAt), resoMins, pauses, { holidays });
 
     await exec(
       prisma,
@@ -425,8 +425,9 @@ export class TicketService {
 
   async resolveTicket(caller: Caller, ticketId: string, notes?: string): Promise<Row> {
     const t = await this.getTicket(caller, ticketId);
+    if (['RESOLVED', 'CLOSED', 'CANCELLED'].includes(String(t.status))) throw Errors.conflict(`This ticket is already ${String(t.status).toLowerCase()}.`);
     const now = new Date();
-    const resolutionDue = t.resolution_due_at ? new Date(String(t.resolution_due_at)) : null;
+    const resolutionDue = t.resolutionDueAt ? new Date(String(t.resolutionDueAt)) : null;
     const isMet = !resolutionDue || now <= resolutionDue;
 
     await exec(
@@ -454,6 +455,8 @@ export class TicketService {
   }
 
   async closeTicket(caller: Caller, ticketId: string, rating?: number): Promise<Row> {
+    const current = await this.getTicket(caller, ticketId);
+    if (current.status !== 'RESOLVED') throw Errors.conflict('Resolve the ticket before closing it.');
     await exec(
       prisma,
       `UPDATE service_tickets

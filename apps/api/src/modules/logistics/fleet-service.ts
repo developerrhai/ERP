@@ -8,9 +8,11 @@ import { norm, query, exec, fyOfCaller } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
 import { PostingService } from '../finance/posting-service';
+import { costCenterOrDefault } from '../finance/cost-center';
 import { StockService } from '../inventory/stock/stock-service';
 import { D } from '../inventory/money';
 import { analyzeFuelLog, evaluateDocumentExpiry } from './logistics-calc';
+import { istDate } from '../approvals/errors';
 
 function fmtDateIn(d: Date | string): string {
   const iso = typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10);
@@ -126,7 +128,7 @@ export class FleetService {
       storedFileId?: string;
     },
   ): Promise<Row> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = istDate();
     const expCheck = evaluateDocumentExpiry(input.expiryDate.slice(0, 10), today);
     const rows = await query(
       prisma,
@@ -197,7 +199,7 @@ export class FleetService {
     driverId?: string | null,
     asOfDate?: string,
   ): Promise<void> {
-    const today = asOfDate ?? new Date().toISOString().slice(0, 10);
+    const today = asOfDate ?? istDate();
 
     if (vehicleId) {
       const vehRows = await query(
@@ -370,12 +372,11 @@ export class FleetService {
       const amount = Number(f.amount);
       let journalId: string | null = null;
       if (amount > 0) {
-        try {
           const jRes = await PostingService.postJournal(
             tx,
             {
               unitId: String(f.unit_id),
-              docDate: new Date().toISOString().slice(0, 10),
+              docDate: istDate(),
               voucherType: 'Journal',
               source: 'EVENT',
               sourceDocType: 'FLEET_FUEL',
@@ -384,10 +385,10 @@ export class FleetService {
               narration: `Fuel log ${f.fuel_no} for vehicle ${f.reg_no}`,
               lines: [
                 {
-                  accountCode: '6219', // Fleet Fuel Expense
+                  accountCode: '6221', // Fuel (Non-production)
                   debit: amount.toFixed(2),
                   credit: '0.00',
-                  costCenterId: f.cost_center_id ? String(f.cost_center_id) : undefined,
+                  costCenterId: await costCenterOrDefault(tx, String(f.unit_id), f.cost_center_id),
                   narration: `Fuel ${f.litres} L @ ${f.rate} (${f.reg_no})`,
                 },
                 {
@@ -403,9 +404,6 @@ export class FleetService {
             { userId: caller.auth.userId },
           );
           journalId = jRes?.id ?? null;
-        } catch (err: any) {
-          console.warn('Fuel journal posting note:', err.message);
-        }
       }
 
       if (Number(f.odometer) > Number(f.current_odometer)) {
@@ -518,7 +516,7 @@ export class FleetService {
       if (vs.status === 'POSTED') throw Errors.conflict('Service already posted.');
 
       const lines = await query(tx, `SELECT * FROM vehicle_service_lines WHERE service_id = $1::uuid`, id);
-      const docDate = new Date().toISOString().slice(0, 10);
+      const docDate = istDate();
 
       // Issue PART lines from warehouse if warehouseId is supplied
       if (warehouseId) {
@@ -544,7 +542,6 @@ export class FleetService {
       const total = Number(vs.total_amount);
       let journalId: string | null = null;
       if (total > 0) {
-        try {
           const jRes = await PostingService.postJournal(
             tx,
             {
@@ -558,10 +555,10 @@ export class FleetService {
               narration: `Vehicle R&M ${vs.service_no} (${vs.reg_no})`,
               lines: [
                 {
-                  accountCode: '6220', // Vehicle Repair & Maintenance
+                  accountCode: '6212', // Vehicle Running and Maintenance
                   debit: total.toFixed(2),
                   credit: '0.00',
-                  costCenterId: vs.cost_center_id ? String(vs.cost_center_id) : undefined,
+                  costCenterId: await costCenterOrDefault(tx, String(vs.unit_id), vs.cost_center_id),
                   narration: `Service ${vs.service_type} (${vs.reg_no})`,
                 },
                 {
@@ -577,9 +574,6 @@ export class FleetService {
             { userId: caller.auth.userId },
           );
           journalId = jRes?.id ?? null;
-        } catch (err: any) {
-          console.warn('Service journal posting note:', err.message);
-        }
       }
 
       const updated = await query(
@@ -594,7 +588,7 @@ export class FleetService {
 
   // ------------------------------------------------------------------------- Daily Expiry Scan Job
   async runExpiryScan(asOfDate?: string): Promise<{ updated: number; alerts: number }> {
-    const today = asOfDate || new Date().toISOString().slice(0, 10);
+    const today = asOfDate || istDate();
     const docs = await query(prisma, `SELECT id, vehicle_id, doc_type_code, expiry_date, status FROM vehicle_documents`);
     let updated = 0;
     let alerts = 0;

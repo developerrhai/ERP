@@ -2,8 +2,12 @@
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, dmy } from '../finance/shared';
 import { projectsApi, type ProjectTimesheet } from '../../lib/projectsApi';
+import { RejectDialog } from '../../components/RejectDialog';
+import type { ActionSet } from '../../types';
 
-export function TimesheetsPage() {
+export function TimesheetsPage({ actions }: { actions?: ActionSet } = {}) {
+  const canApprove = actions?.approve ?? true;
+  const [rejecting, setRejecting] = useState<ProjectTimesheet | null>(null);
   const [timesheets, setTimesheets] = useState<ProjectTimesheet[]>([]);
   const [approvalQueue, setApprovalQueue] = useState<ProjectTimesheet[]>([]);
   const [loading, setLoading] = useState(false);
@@ -16,7 +20,8 @@ export function TimesheetsPage() {
       setError('');
       const [all, queue] = await Promise.all([
         projectsApi.listTimesheets(),
-        projectsApi.getApprovalQueue(),
+        // only approvers have a queue; the server refuses everybody else
+        canApprove ? projectsApi.getApprovalQueue() : Promise.resolve([] as ProjectTimesheet[]),
       ]);
       setTimesheets(all);
       setApprovalQueue(queue);
@@ -41,15 +46,6 @@ export function TimesheetsPage() {
     }
   };
 
-  const handleReject = async (id: string) => {
-    try {
-      setError('');
-      await projectsApi.rejectTimesheet(id, 'Hours rejected by manager');
-      loadData();
-    } catch (err: any) {
-      setError(err.message || 'Failed to reject timesheet');
-    }
-  };
 
   return (
     <div className="page-body">
@@ -69,6 +65,7 @@ export function TimesheetsPage() {
           All Timesheets ({timesheets.length})
         </button>
         <button
+          hidden={!canApprove}
           className={`tab-btn ${activeTab === 'QUEUE' ? 'active' : ''}`}
           onClick={() => setActiveTab('QUEUE')}
           style={{ padding: '0.5rem 1rem', border: 'none', background: 'none', borderBottom: activeTab === 'QUEUE' ? '2px solid #1a73e8' : 'none', fontWeight: 600 }}
@@ -76,6 +73,19 @@ export function TimesheetsPage() {
           Approval Queue ({approvalQueue.length})
         </button>
       </div>
+
+      {rejecting ? (
+        <RejectDialog
+          title="Reject timesheet"
+          sub={`${rejecting.employee_name ?? ''} · week ${dmy(rejecting.week_start_date)}`}
+          onClose={() => setRejecting(null)}
+          onConfirm={async (reason) => {
+            await projectsApi.rejectTimesheet(rejecting.id, reason);
+            setRejecting(null);
+            await loadData();
+          }}
+        />
+      ) : null}
 
       {loading ? (
         <p>Loading timesheets...</p>
@@ -108,7 +118,7 @@ export function TimesheetsPage() {
                     <button className="btn small primary" onClick={() => handleApprove(ts.id)}>
                       Approve & Post GL
                     </button>
-                    <button className="btn small danger" onClick={() => handleReject(ts.id)}>
+                    <button className="btn small danger" onClick={() => setRejecting(ts)}>
                       Reject
                     </button>
                   </div>

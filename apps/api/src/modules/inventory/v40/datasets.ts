@@ -11,6 +11,7 @@ import { unitFilter } from '../typed';
 import type { DatasetKey, PageSpec } from './model';
 import { itemStats, OPEN_RESERVATION, pairStats, round3, scopeSql } from './stats';
 import type { ItemStat, PairStat } from './stats';
+import { istDate } from '../../approvals/errors';
 
 export interface V40Row {
   /** The document id (uuid) when the row is a real document: Move Forward and Open work on it. */
@@ -964,7 +965,7 @@ async function ageingDs(caller: Caller, q: DsQuery): Promise<DsResult> {
 }
 
 async function valuationDs(caller: Caller, q: DsQuery): Promise<DsResult> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = istDate();
   const fy = await prisma.financialYear.findUnique({ where: { id: caller.ctx.fyId } });
   const fyStart = fy ? fy.startDate.toISOString().slice(0, 10) : `${today.slice(0, 4)}-04-01`;
   const to = q.to ?? today;

@@ -7,6 +7,7 @@ import {
   generateBankBatch,
   getPayrollRuns,
 } from '../../lib/payrollApi';
+import { todayIst } from '../../lib/ist';
 
 export function PayBankPage() {
   const [batches, setBatches] = useState<any[]>([]);
@@ -67,7 +68,7 @@ export function PayBankPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `Salary-Disbursement-${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `Salary-Disbursement-${todayIst()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

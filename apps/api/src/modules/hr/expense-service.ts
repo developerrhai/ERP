@@ -36,9 +36,11 @@ export class ExpenseService {
     }
 
     const sql = `
-      SELECT c.*, e.emp_code, e.first_name || ' ' || e.last_name AS employee_name
+      SELECT c.*, c.claim_date::text AS claim_date, e.emp_code, e.user_id AS employee_user_id,
+             e.first_name || ' ' || e.last_name AS employee_name, du.name AS decided_by
       FROM hr_expense_claims c
       JOIN employees e ON e.id = c.employee_id
+      LEFT JOIN users du ON du.id = c.decided_by_id
       WHERE ${conds.join(' AND ')}
       ORDER BY c.claim_date DESC, c.created_at DESC
     `;
@@ -260,9 +262,10 @@ export class ExpenseService {
 
       await exec(
         tx,
-        `UPDATE hr_expense_claims SET status = 'APPROVED', journal_id = $1::uuid, updated_at = now() WHERE id = $2::uuid`,
+        `UPDATE hr_expense_claims SET status = 'APPROVED', journal_id = $1::uuid, decided_by_id = $3::uuid, decided_at = now(), updated_at = now() WHERE id = $2::uuid`,
         journal.id,
         claimId,
+        caller.auth.userId,
       );
 
       await recordAudit({
@@ -273,6 +276,46 @@ export class ExpenseService {
         detail: { status: 'APPROVED', journalId: journal.id },
       }, tx);
     });
+  }
+
+  async rejectClaim(caller: Caller, claimId: string, reason: string): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const claim = (
+        await query(tx, `SELECT status FROM hr_expense_claims WHERE id = $1::uuid FOR UPDATE`, claimId)
+      )[0];
+      if (!claim) throw Errors.notFound('Claim not found.');
+      if (claim.status !== 'PENDING_APPROVAL') {
+        throw Errors.conflict('Only pending claims can be rejected.');
+      }
+      await exec(
+        tx,
+        `UPDATE hr_expense_claims SET status = 'REJECTED', decided_by_id = $2::uuid, decided_at = now(), decision_note = $3, updated_at = now() WHERE id = $1::uuid`,
+        claimId,
+        caller.auth.userId,
+        reason,
+      );
+      await recordAudit({
+        action: 'RECORD_STATUS_CHANGED',
+        actorId: caller.auth.userId,
+        targetType: 'ExpenseClaim',
+        targetId: claimId,
+        detail: { status: 'REJECTED', reason },
+      }, tx);
+    });
+  }
+
+  /** Who the claim belongs to (the claimant's login and whoever typed it in) and its employee. */
+  async ownersOf(claimId: string): Promise<{ employeeId: string; makers: (string | null)[] }> {
+    const row = (
+      await query(
+        prisma,
+        `SELECT c.employee_id::text AS employee_id, c.created_by_id::text AS created_by, e.user_id::text AS employee_user
+           FROM hr_expense_claims c JOIN employees e ON e.id = c.employee_id WHERE c.id = $1::uuid`,
+        claimId,
+      )
+    )[0];
+    if (!row) throw Errors.notFound('Claim not found.');
+    return { employeeId: String(row.employee_id), makers: [row.created_by as string | null, row.employee_user as string | null] };
   }
 }
 

@@ -13,10 +13,11 @@ import type { Caller } from '../records/service';
 import { D, num, round3, str } from './money';
 import { availability, lockInOrder, reservationStatus, runAllocator } from './stock/stock-service';
 import { concreteUnit, writeAudit } from './typed';
+import { istDate } from '../approvals/errors';
 
 export const PRIORITIES = ['Critical', 'High', 'Medium', 'Low'] as const;
 const isoOf = (d: Date | null): string | null => (d ? d.toISOString().slice(0, 10) : null);
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => istDate();
 
 function addDays(iso: string, n: number): string {
   const d = new Date(`${iso}T00:00:00Z`);

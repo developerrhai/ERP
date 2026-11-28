@@ -1,6 +1,7 @@
 // apps/web/src/pages/payroll/PayProcessingPage.tsx
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, ErrorBox, inr } from '../finance/shared';
+import type { ActionSet } from '../../types';
 import {
   getPayrollPeriods,
   getPayrollRuns,
@@ -13,7 +14,7 @@ import {
   type PayrollPeriod,
 } from '../../lib/payrollApi';
 
-export function PayProcessingPage() {
+export function PayProcessingPage({ actions }: { actions?: ActionSet } = {}) {
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState('');
   const [activeRun, setActiveRun] = useState<any>(null);
@@ -127,7 +128,8 @@ export function PayProcessingPage() {
       setLoading(true);
       setError('');
       await postPayrollRun(activeRun.id);
-      await releasePayslips(activeRun.id);
+      // releasing payslips needs the approve right
+      if (actions?.approve ?? true) await releasePayslips(activeRun.id);
       const updated = await getPayrollRun(activeRun.id);
       setActiveRun(updated);
       setStep(5);
@@ -295,7 +297,10 @@ export function PayProcessingPage() {
 
                 {/* Workflow Buttons */}
                 <div className="flex justify-end gap-3 pt-4 border-t">
-                  {activeRun.status === 'CALCULATED' && (
+                  {activeRun.status === 'CALCULATED' && !(actions?.approve ?? true) && (
+                    <span className="v8-sub">Calculated. Waiting for an approver to lock it.</span>
+                  )}
+                  {activeRun.status === 'CALCULATED' && (actions?.approve ?? true) && (
                     <button
                       onClick={handleLock}
                       disabled={loading}
@@ -305,7 +310,10 @@ export function PayProcessingPage() {
                     </button>
                   )}
 
-                  {activeRun.status === 'LOCKED' && (
+                  {activeRun.status === 'LOCKED' && !(actions?.post ?? true) && (
+                    <span className="v8-sub">Locked. Waiting for someone who can post it to the accounts.</span>
+                  )}
+                  {activeRun.status === 'LOCKED' && (actions?.post ?? true) && (
                     <button
                       onClick={handlePost}
                       disabled={loading}

@@ -31,6 +31,16 @@ export function DecisionButtons({
   if (!can.approve && !can.reject && !can.return && !can.withdraw) return null;
   return (
     <>
+      {!can.approve && request.approveBlocked && !small ? (
+        <span className="v8-sub" role="note">
+          {request.approveBlocked}
+        </span>
+      ) : null}
+      {!can.approve && request.approveBlocked && small ? (
+        <button type="button" className="btn success sm" disabled title={request.approveBlocked} aria-label={`Approve ${request.docCode}: ${request.approveBlocked}`}>
+          Approve
+        </button>
+      ) : null}
       {can.approve ? (
         <button
           type="button"

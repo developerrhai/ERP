@@ -9,6 +9,7 @@ import { validateGstin } from '../masters/party-rules';
 import { knownStates } from '../masters/tax-service';
 import { D, S, ZERO, ddmmyyyy, iso, money, num2, parseMonth, ruleNum, unitGst } from './common';
 import type { Dec, Row } from './common';
+import { istDate } from '../approvals/errors';
 
 export interface Issue {
   level: 'error' | 'warning';
@@ -673,7 +674,7 @@ export const returnsService = {
     );
     const due = D(String((await ruleNum('GSTR3B_DUE_DAY', per.end)).toNumber()));
     const dueDate = nextMonthDay(month, due.toNumber());
-    const filedOn = asOf ?? new Date().toISOString().slice(0, 10);
+    const filedOn = asOf ?? istDate();
     const daysLate = Math.max(0, daysBetween(dueDate, filedOn));
     const cashTax = settle.cash.igst
       .plus(settle.cash.cgst)

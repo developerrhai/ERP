@@ -18,9 +18,10 @@ import type { Dec } from './money';
 import { KINDS, voucherService } from './vouchers/voucher-service';
 import { voucherRepo } from './vouchers/voucher-repository';
 import { concreteUnit, writeAudit } from './typed';
+import { istDate } from '../approvals/errors';
 
 const isoOf = (d: Date | null): string | null => (d ? d.toISOString().slice(0, 10) : null);
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => istDate();
 const asDate = (s: string) => new Date(`${s}T00:00:00Z`);
 const OPEN = ['Planned', 'Counting', 'Under Review', 'Approved'];
 

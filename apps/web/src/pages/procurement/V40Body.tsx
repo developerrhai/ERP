@@ -19,10 +19,11 @@ import { listPageAudit } from '../generic/engineApi';
 import { useFrame, v40TabsFor } from '../frame/V40TabFrame';
 import { dmy, ErrorBox, inr, Pill } from '../finance/shared';
 import { listV40 } from './v40Api';
-import { enrich, RULE_NAMES, SPECS, txt } from './v40Specs';
+import { enrich, RULE_NAMES, SPECS, txt, withClientPo } from './v40Specs';
 import type { Col, Level, PageSpec, Panel, Row } from './v40Specs';
 import './procurement-v40.css';
 import { auditRecord } from '../../lib/auditRecord';
+import { todayIst } from '../../lib/ist';
 
 const num = (v: unknown): number => {
   const x = Number(v);
@@ -707,7 +708,10 @@ export function V40Body({
 
   const cfg = spec.tabs[tabName] ?? {};
   const colKeys = isReg ? spec.register : (cfg.cols ?? spec.compact);
-  const cols = colKeys.map((k) => spec.cols[k]).filter((x): x is Col => !!x);
+  const cols = withClientPo(
+    spec.pageId,
+    colKeys.map((k) => spec.cols[k]).filter((x): x is Col => !!x),
+  );
   const m = metrics(spec, rows, total);
 
   let panel: React.ReactNode = null;
@@ -1551,7 +1555,7 @@ function AllocationPanel({
 
 function PaymentPanel({ panel, rows }: { panel: Extract<Panel, { type: 'payment' }> } & PanelCtx) {
   const navigate = useNavigate();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIst();
   const mapped = rows.map((r) => panel.map(r));
   const sum = (f: (x: (typeof mapped)[number]) => unknown): number =>
     mapped.reduce((a, x) => a + num(f(x)), 0);

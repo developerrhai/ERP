@@ -307,6 +307,8 @@ export class AutomationCommService {
     const payload: any = JSON.parse(rawBody || '{}');
     const extId = String(payload?.payload?.payment?.entity?.id || payload?.event_id || randomUUID());
 
+    if (!sigOk) throw Errors.forbidden('Invalid X-Razorpay-Signature');
+
     const existing = await query(
       prisma,
       `SELECT id FROM webhook_inbound WHERE source = 'RAZORPAY' AND external_id = $1`,
@@ -321,8 +323,6 @@ export class AutomationCommService {
       sigOk,
       rawBody,
     );
-
-    if (!sigOk) throw Errors.forbidden('Invalid X-Razorpay-Signature');
 
     if (payload.event === 'payment.captured' && payload.payload?.payment_link?.entity?.id) {
       const linkId = String(payload.payload.payment_link.entity.id);
@@ -345,6 +345,7 @@ export class AutomationCommService {
     const sigOk = verifyMetaSignature(rawBody, headerSig, appSecret);
     const payload: any = JSON.parse(rawBody || '{}');
     const extId = String(payload?.entry?.[0]?.id || randomUUID());
+    if (!sigOk) throw Errors.forbidden('Invalid X-Hub-Signature-256');
 
     await exec(
       prisma,
@@ -355,8 +356,6 @@ export class AutomationCommService {
       sigOk,
       rawBody,
     );
-
-    if (!sigOk) throw Errors.forbidden('Invalid X-Hub-Signature-256');
     return { accepted: true };
   }
 

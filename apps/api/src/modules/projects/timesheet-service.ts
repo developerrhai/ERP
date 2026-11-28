@@ -4,6 +4,7 @@ import { Errors } from '../../core/http/errors';
 import { norm, query, exec, insertRow } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
+import { costCenterOrDefault } from '../finance/cost-center';
 import { PostingService } from '../finance/posting-service';
 import { NumberingService } from '../../core/numbering';
 
@@ -29,7 +30,8 @@ export class TimesheetService {
     }
 
     const sql = `
-      SELECT t.*, t.week_start AS week_start_date, e.emp_code, e.first_name || ' ' || e.last_name AS employee_name
+      SELECT t.*, t.week_start AS week_start_date, e.emp_code, e.first_name || ' ' || e.last_name AS employee_name,
+             (SELECT COALESCE(SUM(l.billable_hours), 0)::float8 FROM timesheet_lines l WHERE l.timesheet_id = t.id) AS total_billable_hours
       FROM timesheets t
       JOIN employees e ON e.id = t.employee_id
       WHERE ${conds.join(' AND ')}
@@ -42,7 +44,8 @@ export class TimesheetService {
   async getTimesheet(caller: Caller, id: string): Promise<Row> {
     const rows = await query(
       prisma,
-      `SELECT t.*, t.week_start AS week_start_date, e.emp_code, e.first_name || ' ' || e.last_name AS employee_name
+      `SELECT t.*, t.week_start AS week_start_date, e.emp_code, e.first_name || ' ' || e.last_name AS employee_name,
+             (SELECT COALESCE(SUM(l.billable_hours), 0)::float8 FROM timesheet_lines l WHERE l.timesheet_id = t.id) AS total_billable_hours
        FROM timesheets t
        JOIN employees e ON e.id = t.employee_id
        WHERE t.id = $1::uuid`,
@@ -169,18 +172,40 @@ export class TimesheetService {
     return this.getTimesheet(caller, timesheetId);
   }
 
+  /** The employee's login and whoever typed the timesheet in: neither may approve it. */
+  async makersOf(id: string): Promise<{ employeeId: string; makers: (string | null)[] }> {
+    const row = (
+      await query(
+        prisma,
+        `SELECT t.employee_id::text AS employee_id, t.created_by_id::text AS created_by, e.user_id::text AS employee_user
+           FROM timesheets t JOIN employees e ON e.id = t.employee_id WHERE t.id = $1::uuid`,
+        id,
+      )
+    )[0];
+    if (!row) throw Errors.notFound(`Timesheet not found: ${id}`);
+    return { employeeId: String(row.employee_id), makers: [row.created_by as string | null, row.employee_user as string | null] };
+  }
+
   async submitTimesheet(caller: Caller, id: string): Promise<Row> {
-    await exec(
+    const changed = await query(
       prisma,
-      `UPDATE timesheets SET status = 'SUBMITTED', updated_at = now() WHERE id = $1::uuid`,
+      `UPDATE timesheets SET status = 'SUBMITTED', rejection_reason = NULL, updated_at = now()
+        WHERE id = $1::uuid AND status IN ('DRAFT','REJECTED') RETURNING id`,
       id,
     );
+    if (!changed[0]) {
+      const ts = await this.getTimesheet(caller, id);
+      throw Errors.conflict(`Only a draft or rejected timesheet can be submitted. This one is ${String(ts.status)}.`);
+    }
     return this.getTimesheet(caller, id);
   }
 
   async approveTimesheet(caller: Caller, id: string): Promise<Row> {
     const ts = await this.getTimesheet(caller, id);
     if (ts.status === 'APPROVED') return ts;
+    if (ts.status !== 'SUBMITTED') {
+      throw Errors.conflict(`Only a submitted timesheet can be approved. This one is ${String(ts.status)}.`);
+    }
 
     // The employee's plant comes from the current assignment (employees has no unit_id column).
     const empRows = await query(
@@ -247,8 +272,10 @@ export class TimesheetService {
 
     for (const [projId, pCost] of projectTotals.entries()) {
       grandTotalCost += pCost;
+      const project = (await query(prisma, `SELECT cost_center_id::text AS cc FROM projects WHERE id = $1::uuid`, projId))[0];
       glLines.push({
-        accountCode: '5112', // Project Labour Cost
+        accountCode: '5104', // Direct Labour (booked to the project)
+        costCenterId: await costCenterOrDefault(prisma, unitId, project?.cc),
         debit: pCost.toFixed(2),
         credit: '0.00',
         projectId: projId,
@@ -257,16 +284,18 @@ export class TimesheetService {
     }
 
     glLines.push({
-      accountCode: '5113', // Labour Cost Absorbed
+      accountCode: '6101', // moved out of Salaries and Wages into direct labour
+      costCenterId: await costCenterOrDefault(prisma, unitId),
       debit: '0.00',
       credit: grandTotalCost.toFixed(2),
       narration: `Absorbed labour cost: ${String(ts.employeeName)} (${docDate})`,
     });
 
-    let journalId: string | null = null;
-    try {
-      // inside a transaction: the debit = credit check runs when the transaction ends
-      const posted = await prisma.$transaction((tx) => PostingService.postJournal(
+    // one transaction (the debit = credit check runs when it ends): no approval without its journal
+    await prisma.$transaction(async (tx) => {
+      const locked = (await query(tx, `SELECT status FROM timesheets WHERE id = $1::uuid FOR UPDATE`, id))[0];
+      if (locked?.status !== 'SUBMITTED') throw Errors.conflict('This timesheet was already decided.');
+      const posted = await PostingService.postJournal(
         tx,
         {
           unitId,
@@ -280,42 +309,42 @@ export class TimesheetService {
           lines: glLines,
         },
         { userId: caller.auth.userId },
-      ));
-      journalId = posted.id;
-    } catch (err: any) {
-      console.warn('Timesheet journal posting note:', err.message);
-    }
-
-    await exec(
-      prisma,
-      `UPDATE timesheets
-       SET status = 'APPROVED',
-           approver_id = $1::uuid,
-           approved_at = now(),
-           journal_id = $2::uuid,
-           updated_at = now()
-       WHERE id = $3::uuid`,
-      caller.auth.userId,
-      journalId,
-      id,
-    );
+      );
+      await exec(
+        tx,
+        `UPDATE timesheets
+            SET status = 'APPROVED', approver_id = $1::uuid, approved_at = now(), journal_id = $2::uuid, updated_at = now()
+          WHERE id = $3::uuid`,
+        caller.auth.userId,
+        posted.id,
+        id,
+      );
+    });
 
     return this.getTimesheet(caller, id);
   }
 
-  async rejectTimesheet(caller: Caller, id: string, reason?: string): Promise<Row> {
-    await exec(
+  async rejectTimesheet(caller: Caller, id: string, reason: string): Promise<Row> {
+    const changed = await query(
       prisma,
-      `UPDATE timesheets SET status = 'REJECTED', updated_at = now() WHERE id = $1::uuid`,
+      `UPDATE timesheets SET status = 'REJECTED', rejection_reason = $2, approver_id = $3::uuid, updated_at = now()
+        WHERE id = $1::uuid AND status = 'SUBMITTED' RETURNING id`,
       id,
+      reason,
+      caller.auth.userId,
     );
+    if (!changed[0]) {
+      const ts = await this.getTimesheet(caller, id);
+      throw Errors.conflict(`Only a submitted timesheet can be rejected. This one is ${String(ts.status)}.`);
+    }
     return this.getTimesheet(caller, id);
   }
 
   async getApprovalQueue(caller: Caller): Promise<Row[]> {
     const rows = await query(
       prisma,
-      `SELECT t.*, t.week_start AS week_start_date, e.emp_code, e.first_name || ' ' || e.last_name AS employee_name
+      `SELECT t.*, t.week_start AS week_start_date, e.emp_code, e.first_name || ' ' || e.last_name AS employee_name,
+             (SELECT COALESCE(SUM(l.billable_hours), 0)::float8 FROM timesheet_lines l WHERE l.timesheet_id = t.id) AS total_billable_hours
        FROM timesheets t
        JOIN employees e ON e.id = t.employee_id
        WHERE t.status = 'SUBMITTED'

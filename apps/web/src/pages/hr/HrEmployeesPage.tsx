@@ -15,6 +15,7 @@ import {
 } from '../../lib/hrApi';
 import { fetchDepartments } from '../users/usersApi';
 import { dmy, Empty, ErrorBox, PageHead, Pill } from '../finance/shared';
+import { EmployeeLogin } from './EmployeeLogin';
 
 interface OnboardFormState {
   firstName: string;
@@ -277,6 +278,8 @@ export function HrEmployeesPage() {
                   <span className="v8-sub">Biometric:</span> {selectedEmp.biometricCode || 'Not set'}
                 </div>
               </div>
+
+              <EmployeeLogin key={selectedEmp.id} employee={selectedEmp} onSaved={setSelectedEmp} />
 
               <div className="hr-vault">
                 <div className="hr-vault-title">

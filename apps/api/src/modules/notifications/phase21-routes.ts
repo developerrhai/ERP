@@ -13,6 +13,8 @@ import { ADMIN_LEVEL } from '../../core/rbac/role-rules';
 import { broadcastService } from './broadcast-service';
 import { resolveContext } from '../../core/context/resolve-context';
 import { accessUserOf, can } from '../../core/rbac/access';
+import { requireAnyPageAction } from '../../core/rbac/guards';
+import { pageInfo } from '../../core/registry';
 import { printSourceOf, renderPrint } from '../docsmail/print';
 import { callerOf } from '../inventory/routes-shared';
 import { emailAutomationService } from './email-automation-service';
@@ -143,9 +145,20 @@ function p(req: Request, key: string): string {
 const guard = [authenticate, requirePasswordChanged];
 
 /** E-mailing a page's record shows its contents, so it needs the View right on that page. */
+/** Older document type names the email service also accepts, and the page whose view right they need. */
+const DOC_TYPE_PAGE: Readonly<Record<string, string>> = {
+  SALES_INVOICE: 'sales-invoices',
+  SALES_ORDER: 'sales-orders',
+  PURCHASE_ORDER: 'scm-po',
+  PAYSLIP: 'pay-payslip',
+  PAYROLL_PAYSLIP: 'pay-payslip',
+};
+
+/** Emailing a document needs the right to see it. A document type nobody knows is refused, never sent. */
 async function requireDocumentView(req: Request): Promise<void> {
-  const pageId = req.params.docType ?? '';
-  if (!printSourceOf(pageId)) return;
+  const docType = req.params.docType ?? '';
+  const pageId = DOC_TYPE_PAGE[docType.toUpperCase()] ?? docType.toLowerCase();
+  if (!printSourceOf(pageId) && !pageInfo(pageId)) throw Errors.notFound('Unknown document type.');
   if (!(await can(accessUserOf(requireAuth(req)), pageId, 'view'))) throw Errors.forbidden();
 }
 
@@ -583,6 +596,7 @@ export function createPhase21Router(): Router {
   router.get(
     '/comm/messages',
     ...guard,
+    requireAnyPageAction(['comm-logs'], 'view'),
     asyncHandler(async (req: Request, res: Response) => {
       const channel = typeof req.query.channel === 'string' ? req.query.channel : undefined;
       const docId = typeof req.query.doc === 'string' ? req.query.doc : undefined;
@@ -593,6 +607,7 @@ export function createPhase21Router(): Router {
   router.post(
     '/comm/messages/:id/resend',
     ...guard,
+    requireAnyPageAction(['comm-logs', 'comm-email'], 'add'),
     validate({ body: resendEmailSchema }),
     asyncHandler(async (req: Request, res: Response) => {
       const body = validated(res, 'body', resendEmailSchema);

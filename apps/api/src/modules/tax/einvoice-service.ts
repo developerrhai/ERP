@@ -5,6 +5,7 @@ import { prisma } from '../../core/db/prisma';
 import { Errors } from '../../core/http/errors';
 import { D, S, ddmmyyyy, iso, money, num2, ruleNum, unitGst } from './common';
 import type { Row } from './common';
+import { istDate } from '../approvals/errors';
 
 type DocType = 'INV' | 'CRN';
 
@@ -58,7 +59,7 @@ export const einvoiceService = {
   async pending(unitId: string | null) {
     const ug = await unitGst(unitId);
     const limit = (
-      await ruleNum('EINV_REPORT_DAYS', new Date().toISOString().slice(0, 10))
+      await ruleNum('EINV_REPORT_DAYS', istDate())
     ).toNumber();
     const rows = await prisma.$queryRawUnsafe<Row[]>(
       `SELECT * FROM (
@@ -72,7 +73,7 @@ export const einvoiceService = {
        ORDER BY dt DESC LIMIT 500`,
       ug.unitId,
     );
-    const today = Date.parse(new Date().toISOString().slice(0, 10));
+    const today = Date.parse(istDate());
     return {
       enabled: ug.einvoiceEnabled,
       reportWithinDays: limit,
@@ -298,7 +299,7 @@ export const einvoiceService = {
       if (!e) throw Errors.notFound('E-invoice record not found.');
       if (S(e.status) !== 'Generated') throw Errors.conflict('This IRN is already cancelled.');
       const hours = (
-        await ruleNum('EINV_CANCEL_HOURS', new Date().toISOString().slice(0, 10))
+        await ruleNum('EINV_CANCEL_HOURS', istDate())
       ).toNumber();
       const since = (Date.now() - (e.ack_date as Date).getTime()) / 3_600_000;
       if (since > hours)
@@ -334,7 +335,7 @@ export const einvoiceService = {
 export const ewayService = {
   async pending(unitId: string | null) {
     const ug = await unitGst(unitId);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = istDate();
     const min = (await ruleNum('EWB_MIN_VALUE', today)).toNumber();
     const rows = await prisma.$queryRawUnsafe<Row[]>(
       `SELECT i.id::text, i.number, i.invoice_date, c.name AS cust, i.grand_total::text AS total
@@ -567,7 +568,7 @@ export const ewayService = {
       if (!e) throw Errors.notFound('E-way bill not found.');
       if (S(e.status) !== 'Active') throw Errors.conflict('The e-way bill is cancelled.');
       const hours = (
-        await ruleNum('EWB_EXTEND_HOURS', new Date().toISOString().slice(0, 10))
+        await ruleNum('EWB_EXTEND_HOURS', istDate())
       ).toNumber();
       const until = (e.valid_until as Date).getTime();
       const diffH = (Date.now() - until) / 3_600_000;

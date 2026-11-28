@@ -17,6 +17,7 @@ import PDFDocument from 'pdfkit';
 import { defaultStorage } from '../../core/storage';
 import { letterheadSchema } from './schemas';
 import type { Letterhead } from './schemas';
+import { istDate } from '../approvals/errors';
 
 export const SECURITY_POLICY_KEY = 'security_policy';
 
@@ -246,7 +247,7 @@ export const settingsService = {
           .font('Helvetica')
           .text('Reference No: PREV/TAL/2026-27/0001', 40, bodyY + 25);
         doc
-          .text(`Date: ${new Date().toISOString().slice(0, 10)}`, 40, bodyY + 38, { align: 'left' });
+          .text(`Date: ${istDate()}`, 40, bodyY + 38, { align: 'left' });
 
         doc
           .fillColor('#334155')

@@ -5,6 +5,7 @@ import { ApiError } from '../../lib/api';
 import { opsApi, type Task } from '../../lib/opsApi';
 import { useLoad } from '../../lib/useLoad';
 import { DateField } from '../../ui/components';
+import { todayIst } from '../../lib/ist';
 
 const errText = (e: unknown): string => {
   if (e instanceof ApiError) {
@@ -104,7 +105,7 @@ export function HandoverPage() {
   const toast = useToast();
   const list = useLoad(() => opsApi.handovers(), []);
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ department: '', handoverDate: new Date().toISOString().slice(0, 10), incomingUserId: '', issues: '', safetyNote: '', materialsShort: '' });
+  const [f, setF] = useState({ department: '', handoverDate: todayIst(), incomingUserId: '', issues: '', safetyNote: '', materialsShort: '' });
   async function run(fn: () => Promise<unknown>, ok: string) {
     try {
       await fn();
@@ -154,7 +155,7 @@ export function VisitorsPage() {
   const list = useLoad(() => opsApi.visitors({}), []);
   const inside = useLoad(() => (tab === 'inside' ? opsApi.inside() : Promise.resolve([])), [tab]);
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ visitorName: '', company: '', mobile: '', purpose: '', visitDate: new Date().toISOString().slice(0, 10), plannedOut: '', vehicleNo: '', idLast4: '' });
+  const [f, setF] = useState({ visitorName: '', company: '', mobile: '', purpose: '', visitDate: todayIst(), plannedOut: '', vehicleNo: '', idLast4: '' });
   const [qr, setQr] = useState<string | null>(null);
   async function run(fn: () => Promise<unknown>, ok: string) {
     try {

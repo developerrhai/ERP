@@ -2,8 +2,10 @@
 import { useEffect, useState, useRef } from 'react';
 import { PageHead, Pill } from '../finance/shared';
 import { serviceApi, type ServiceVisit } from '../../lib/serviceApi';
+import type { ActionSet } from '../../types';
 
-export function MobileVisitsPage() {
+export function MobileVisitsPage({ actions }: { actions?: ActionSet } = {}) {
+  const canEdit = actions?.edit ?? true;
   const [visits, setVisits] = useState<ServiceVisit[]>([]);
   const [activeVisit, setActiveVisit] = useState<ServiceVisit | null>(null);
   const [loading, setLoading] = useState(false);
@@ -166,7 +168,7 @@ export function MobileVisitsPage() {
               <div className="x-p-0_75rem x-bg-card2 x-r-6px">
                 <div className="x-fw-600 x-mb-0_25rem">Step 1: Travel & Navigation</div>
                 {activeVisit.status === 'SCHEDULED' ? (
-                  <button className="btn primary" onClick={() => handleStartTravel(activeVisit.id)}>
+                  <button className="btn primary" disabled={!canEdit} onClick={() => handleStartTravel(activeVisit.id)}>
                     🚗 Start Travel
                   </button>
                 ) : (
@@ -178,7 +180,7 @@ export function MobileVisitsPage() {
               <div className="x-p-0_75rem x-bg-card2 x-r-6px">
                 <div className="x-fw-600 x-mb-0_25rem">Step 2: Site Check-in (GPS)</div>
                 {activeVisit.status === 'EN_ROUTE' ? (
-                  <button className="btn primary" onClick={() => handleCheckIn(activeVisit.id)}>
+                  <button className="btn primary" disabled={!canEdit} onClick={() => handleCheckIn(activeVisit.id)}>
                     📍 GPS Check-In at Site
                   </button>
                 ) : activeVisit.check_in_at ? (
@@ -218,7 +220,7 @@ export function MobileVisitsPage() {
                       <button className="btn small" onClick={clearCanvas}>
                         Clear Signature
                       </button>
-                      <button className="btn primary" onClick={() => handleSign(activeVisit.id)}>
+                      <button className="btn primary" disabled={!canEdit} onClick={() => handleSign(activeVisit.id)}>
                         ✓ Sign & Complete Visit
                       </button>
                     </div>

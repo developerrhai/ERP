@@ -6,6 +6,8 @@ import { norm, query, exec, insertRow, fyOfCaller } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
 import { PostingService } from '../finance/posting-service';
+import { costCenterOrDefault } from '../finance/cost-center';
+import { istDate } from '../approvals/errors';
 
 export class VisitService {
   async listVisits(
@@ -235,12 +237,19 @@ export class VisitService {
     );
     if (!issueRows[0]) throw Errors.notFound('Spare issue not found');
     const issue = issueRows[0];
+    if (issue.status !== 'ISSUED') throw Errors.conflict('These spares were already settled.');
+    const unitId = caller.ctx.unitId;
+    if (!unitId) throw Errors.contextInvalid('Choose a plant first.');
 
+    // one transaction: the quantities, the status and the cost journal are saved together, or none of them is
+    return prisma.$transaction(async (tx) => {
+    const again = (await query(tx, `SELECT status FROM spare_issues WHERE id = $1::uuid FOR UPDATE`, issueId))[0];
+    if (again?.status !== 'ISSUED') throw Errors.conflict('These spares were already settled.');
     let usedTotalValue = 0;
 
     for (const l of input.lines) {
       const lineRows = await query(
-        prisma,
+        tx,
         `SELECT * FROM spare_issue_lines WHERE id = $1::uuid`,
         l.lineId,
       );
@@ -257,7 +266,7 @@ export class VisitService {
       }
 
       await exec(
-        prisma,
+        tx,
         `UPDATE spare_issue_lines
          SET used_qty = $1, returned_qty = $2
          WHERE id = $3::uuid`,
@@ -270,7 +279,7 @@ export class VisitService {
     }
 
     await exec(
-      prisma,
+      tx,
       `UPDATE spare_issues SET status = 'CONSUMED' WHERE id = $1::uuid`,
       issueId,
     );
@@ -280,22 +289,21 @@ export class VisitService {
     // AMC: Dr AMC Service Cost 5114 [with amc_contract_id] / Cr Inventory
     // Chargeable: Dr Cost of Service Spares 5115 / Cr Inventory
     if (usedTotalValue > 0) {
-      let expenseAccount = '5115'; // Cost of Service Spares
+      let expenseAccount = '5101'; // Cost of Goods Sold (chargeable spares)
       let amcContractId: string | undefined = undefined;
 
       if (issue.entitlement === 'WARRANTY') {
-        expenseAccount = '6218'; // Warranty Cost
+        expenseAccount = '6235'; // Warranty Expense
       } else if (issue.entitlement === 'AMC') {
-        expenseAccount = '5114'; // AMC Service Cost
+        expenseAccount = '5110'; // Materials Consumed (AMC)
         amcContractId = issue.amc_contract_id ? String(issue.amc_contract_id) : undefined;
       }
 
-      try {
         await PostingService.postJournal(
-          prisma,
+          tx,
           {
-            unitId: caller.ctx.unitId || '',
-            docDate: new Date().toISOString().slice(0, 10),
+            unitId,
+            docDate: istDate(),
             voucherType: 'Journal',
             source: 'EVENT',
             sourceDocType: 'SPARE_ISSUE',
@@ -308,10 +316,11 @@ export class VisitService {
                 debit: usedTotalValue.toFixed(2),
                 credit: '0.00',
                 amcContractId,
+                costCenterId: await costCenterOrDefault(tx, unitId),
                 narration: `Spares consumed on ${issue.issue_no}`,
               },
               {
-                accountCode: '1401', // Finished Goods / Spares Inventory
+                accountCode: '1305', // Spare Parts stock
                 debit: '0.00',
                 credit: usedTotalValue.toFixed(2),
                 narration: `Inventory reduction for ${issue.issue_no}`,
@@ -320,13 +329,11 @@ export class VisitService {
           },
           { userId: caller.auth.userId },
         );
-      } catch (err: any) {
-        console.warn('Spare consumption journal note:', err.message);
-      }
     }
 
-    const updated = await query(prisma, `SELECT * FROM spare_issues WHERE id = $1::uuid`, issueId);
+    const updated = await query(tx, `SELECT * FROM spare_issues WHERE id = $1::uuid`, issueId);
     return norm(updated[0]!);
+    });
   }
 
   async signAndComplete(
@@ -368,18 +375,18 @@ export class VisitService {
     const v = await this.getVisit(caller, id);
     // Returns visit report structure
     return {
-      visitNo: v.visit_no,
-      customerName: v.customer_name,
-      siteAddress: v.site_address,
-      technicianName: v.technician_name,
-      scheduledStart: v.scheduled_start,
-      scheduledEnd: v.scheduled_end,
-      checkInAt: v.check_in_at,
-      checkOutAt: v.check_out_at,
+      visitNo: v.visitNo,
+      customerName: v.customerName,
+      siteAddress: v.siteAddress,
+      technicianName: v.technicianName,
+      scheduledStart: v.scheduledStart,
+      scheduledEnd: v.scheduledEnd,
+      checkInAt: v.checkInAt,
+      checkOutAt: v.checkOutAt,
       findings: v.findings,
-      actionTaken: v.action_taken,
-      signatoryName: v.signatory_name,
-      signedAt: v.signed_at,
+      actionTaken: v.actionTaken,
+      signatoryName: v.signatoryName,
+      signedAt: v.signedAt,
       status: v.status,
     };
   }

@@ -78,6 +78,8 @@ export interface RequestDto {
   steps: StepDto[];
   timeline: TimelineDto[];
   can: { approve: boolean; reject: boolean; return: boolean; withdraw: boolean };
+  /** Why the Approve button is not offered to somebody who may still reject or return (null = nothing to explain). */
+  approveBlocked: string | null;
 }
 
 export const REQUEST_INCLUDE = {
@@ -87,6 +89,8 @@ export const REQUEST_INCLUDE = {
 
 interface Names {
   users: Map<string, string>;
+  /** Approval limit of each person (null = none set, which counts as 0). */
+  limits: Map<string, string | null>;
   roles: Map<string, string>;
   departments: Map<string, string>;
 }
@@ -111,7 +115,10 @@ async function loadNames(db: Db, requests: readonly RequestFull[]): Promise<Name
     }
   }
   const [users, roles, departments] = await Promise.all([
-    db.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, name: true } }),
+    db.user.findMany({
+      where: { id: { in: [...userIds] } },
+      select: { id: true, name: true, approvalLimit: true },
+    }),
     db.role.findMany({ where: { id: { in: [...roleIds] } }, select: { id: true, name: true } }),
     db.department.findMany({
       where: { id: { in: [...deptIds] } },
@@ -120,6 +127,7 @@ async function loadNames(db: Db, requests: readonly RequestFull[]): Promise<Name
   ]);
   return {
     users: new Map(users.map((u) => [u.id, u.name])),
+    limits: new Map(users.map((u) => [u.id, u.approvalLimit?.toString() ?? null])),
     roles: new Map(roles.map((r) => [r.id, r.name])),
     departments: new Map(departments.map((d) => [d.id, d.name])),
   };
@@ -186,6 +194,7 @@ export async function buildRequestDtos(
       r.status === 'PENDING' ? r.steps.find((s) => s.status === 'PENDING') : undefined;
 
     const can = { approve: false, reject: false, return: false, withdraw: false };
+    let approveBlocked: string | null = null;
     if (r.status === 'PENDING') {
       can.withdraw = r.requestedBy === callerId;
       const mine = current?.assignees.find((a) => a.userId === callerId);
@@ -209,6 +218,16 @@ export async function buildRequestDtos(
               ((a.actorId && actors.has(a.actorId)) || (a.onBehalfOf && actors.has(a.onBehalfOf))),
           );
           can.approve = !approvedBefore;
+          if (approvedBefore) approveBlocked = 'You already approved an earlier level of this request.';
+          // the last level also needs an approval limit that covers the amount (the same rule the service applies)
+          const last = r.steps[r.steps.length - 1];
+          if (can.approve && current.id === last?.id && r.amount !== null) {
+            const limit = names.limits.get(mine.onBehalfOf ?? callerId) ?? '0';
+            if (r.amount.greaterThan(limit)) {
+              can.approve = false;
+              approveBlocked = `This amount is above your approval limit of ₹${Number(limit).toLocaleString('en-IN')}. You may reject or return it.`;
+            }
+          }
         }
       }
     }
@@ -255,6 +274,7 @@ export async function buildRequestDtos(
         at: a.at.toISOString(),
       })),
       can,
+      approveBlocked,
     };
   });
 }

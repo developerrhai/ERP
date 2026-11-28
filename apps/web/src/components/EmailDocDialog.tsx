@@ -7,6 +7,7 @@ import { EMAIL_RE } from '../lib/validators';
 import { AttachDocs } from './AttachDocs';
 import { useToast } from './Toast';
 import { useFocusTrap } from './useFocusTrap';
+import { todayIst } from '../lib/ist';
 
 export type AttachFormat = 'pdf' | 'word' | 'excel';
 const FORMATS: { value: AttachFormat; label: string; ext: string }[] = [
@@ -39,7 +40,7 @@ export function recordSummary(docType: string, docId: string): string {
     '',
     `Record      : ${docId}`,
     `Module      : ${kind}`,
-    `Prepared on : ${new Date().toISOString().slice(0, 10)}`,
+    `Prepared on : ${todayIst()}`,
     '',
     'Kindly review and revert if any correction is required.',
     '',

@@ -3,6 +3,7 @@ import { alist, aget } from '../../lib/assetApi';
 import type { Option, Row } from '../../lib/assetApi';
 import { useLoad } from '../../lib/useLoad';
 import { OptionSelect, s } from '../mfg/Kit';
+import { todayIst } from '../../lib/ist';
 
 export { s };
 export { Act, Dialog, Grid, ReasonAct, addDays, hhmm, num } from '../mfg/Ui';
@@ -113,7 +114,7 @@ export function AssetSelect({
   );
 }
 
-export const todayIso = (): string => new Date().toISOString().slice(0, 10);
+export const todayIso = (): string => todayIst();
 export const isoNow = (): string => new Date().toISOString();
 /** A datetime-local value (no zone) as an ISO instant. */
 export const localToIso = (v: string): string => new Date(v).toISOString();

@@ -5,6 +5,8 @@ import { NumberingService } from '../../core/numbering';
 import { norm, query, exec, insertRow, fyOfCaller } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
+import { costCenterOrDefault } from '../finance/cost-center';
+import { recordAudit } from '../../core/audit/audit-service';
 import { computeAmcRevenueSchedule } from './service-calc';
 import { PostingService } from '../finance/posting-service';
 
@@ -174,16 +176,22 @@ export class AmcService {
   }
 
   async approveContract(caller: Caller, id: string): Promise<Row> {
+    const amc = await this.getContract(caller, id);
+    if (amc.approvalStatus === 'APPROVED') throw Errors.conflict('This contract is already approved.');
+    if (amc.status !== 'DRAFT') throw Errors.conflict('Only a draft contract can be approved.');
     await exec(
       prisma,
       `UPDATE amc_contracts SET approval_status = 'APPROVED', updated_at = now() WHERE id = $1::uuid`,
       id,
     );
+    await recordAudit({ action: 'RECORD_STATUS_CHANGED', actorId: caller.auth.userId, targetType: 'AmcContract', targetId: id, detail: { approvalStatus: 'APPROVED' } });
     return this.getContract(caller, id);
   }
 
   async activateContract(caller: Caller, id: string): Promise<Row> {
     const amc = await this.getContract(caller, id);
+    if (amc.approvalStatus !== 'APPROVED') throw Errors.conflict('Approve the contract before activating it.');
+    if (amc.status !== 'DRAFT') throw Errors.conflict(`This contract is already ${String(amc.status).toLowerCase()}.`);
 
     // 1. Generate Daily Straight-line Revenue Schedule per Ind AS 115 / AS 9
     const revSchedule = computeAmcRevenueSchedule(
@@ -278,17 +286,23 @@ export class AmcService {
     if (!revRows[0]) throw Errors.notFound(`Revenue schedule for period ${period} not found`);
     const rev = revRows[0];
     if (rev.status === 'RECOGNISED') return norm(rev);
+    if (amc.status !== 'ACTIVE') throw Errors.conflict('Activate the contract before booking its revenue.');
+    const unitId = caller.ctx.unitId;
+    if (!unitId) throw Errors.contextInvalid('Choose a plant first.');
 
     const amount = Number(rev.amount);
 
     // GL Journal: Monthly recognition
     // Dr AMC Deferred Revenue 2402 [amcContractId] / Cr AMC Service Revenue 4110 [amcContractId]
-    let journalId: string | null = null;
-    try {
+    // one transaction: the revenue journal and the schedule row are saved together, or neither is
+    await prisma.$transaction(async (tx) => {
+      const locked = (await query(tx, `SELECT status FROM amc_revenue_schedule WHERE id = $1::uuid FOR UPDATE`, rev.id))[0];
+      if (locked?.status === 'RECOGNISED') return;
+      const costCenterId = await costCenterOrDefault(tx, unitId);
       const posted = await PostingService.postJournal(
-        prisma,
+        tx,
         {
-          unitId: caller.ctx.unitId || '',
+          unitId,
           docDate: `${period}-01`,
           voucherType: 'Journal',
           source: 'EVENT',
@@ -306,6 +320,7 @@ export class AmcService {
             },
             {
               accountCode: '4110', // AMC Service Revenue
+              costCenterId,
               debit: '0.00',
               credit: amount.toFixed(2),
               amcContractId: amcId,
@@ -315,19 +330,13 @@ export class AmcService {
         },
         { userId: caller.auth.userId },
       );
-      journalId = posted.id;
-    } catch (err: any) {
-      console.warn('AMC revenue journal note:', err.message);
-    }
-
-    await exec(
-      prisma,
-      `UPDATE amc_revenue_schedule
-       SET status = 'RECOGNISED', journal_id = $1::uuid
-       WHERE id = $2::uuid`,
-      journalId,
-      rev.id,
-    );
+      await exec(
+        tx,
+        `UPDATE amc_revenue_schedule SET status = 'RECOGNISED', journal_id = $1::uuid WHERE id = $2::uuid`,
+        posted.id,
+        rev.id,
+      );
+    });
 
     const updated = await query(prisma, `SELECT * FROM amc_revenue_schedule WHERE id = $1::uuid`, rev.id);
     return norm(updated[0]!);

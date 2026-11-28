@@ -10,9 +10,10 @@ import { D, ZERO, num, round2, round3, str } from './money';
 import type { Dec } from './money';
 import { decide, eoq, reorderLevel, safetyStock, sampleSigma, zFor } from './reorder-calc';
 import { writeAudit } from './typed';
+import { istDate } from '../approvals/errors';
 
 const isoOf = (d: Date | null): string | null => (d ? d.toISOString().slice(0, 10) : null);
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => istDate();
 const daysBetween = (a: string, b: string): number =>
   Math.round(
     (new Date(`${a}T00:00:00Z`).getTime() - new Date(`${b}T00:00:00Z`).getTime()) / 86_400_000,

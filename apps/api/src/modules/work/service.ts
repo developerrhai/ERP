@@ -264,6 +264,17 @@ export const workService = {
           );
         }
       }
+      // only an approved package moves on: a document waiting for a decision, or refused, stays where it is
+      const decision = String(
+        (await query(tx, `SELECT status::text AS status FROM approval_requests WHERE doc_type = $1 AND doc_id = $2::uuid ORDER BY cycle DESC LIMIT 1`, input.docType, input.docId))[0]?.status ?? '',
+      );
+      if (decision === 'PENDING' || decision === 'REJECTED') {
+        throw Errors.conflict(
+          decision === 'PENDING'
+            ? 'This document is waiting for approval. Move it forward after it is approved.'
+            : 'This document was rejected. Correct it and get it approved before moving it forward.',
+        );
+      }
       const toDept = (await query(tx, `SELECT id::text AS id, name FROM departments WHERE id = $1::uuid`, input.toDepartmentId))[0];
       if (!toDept) throw Errors.validation({ toDepartmentId: 'Choose a department from the list.' });
       const targetUnit = input.toUnitId ?? unitId;

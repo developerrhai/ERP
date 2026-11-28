@@ -5,6 +5,7 @@ import { NumberingService } from '../../core/numbering/numbering-service';
 import { prisma } from '../../core/db/prisma';
 import { Errors } from '../../core/http/errors';
 import { accessUserOf, scopeFor } from '../../core/rbac/access';
+import { assertNotOwnRecord } from '../../core/rbac/guards';
 import { query } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
@@ -249,6 +250,8 @@ export const spineService = {
   },
   async approveSpec(caller: Caller, projectId: string, specId: string): Promise<Row> {
     assertPlant(caller, (await projectOf(prisma, projectId)).unit_id);
+    const made = (await query(prisma, `SELECT created_by_id::text AS by FROM project_specs WHERE id = $2::uuid AND project_id = $1::uuid`, projectId, specId))[0];
+    assertNotOwnRecord(caller.auth, [made?.by], 'specification');
     const r = await query(prisma, `UPDATE project_specs SET status = 'Approved' WHERE id = $2::uuid AND project_id = $1::uuid AND status = 'Draft' RETURNING *`, projectId, specId);
     if (!r[0]) throw Errors.conflict('Only a draft specification can be approved.');
     return r[0];
@@ -306,6 +309,8 @@ export const spineService = {
   },
   async approveDocument(caller: Caller, projectId: string, docId: string): Promise<Row> {
     assertPlant(caller, (await projectOf(prisma, projectId)).unit_id);
+    const made = (await query(prisma, `SELECT created_by_id::text AS by FROM project_documents WHERE id = $2::uuid AND project_id = $1::uuid`, projectId, docId))[0];
+    assertNotOwnRecord(caller.auth, [made?.by], 'project document');
     const r = await query(prisma, `UPDATE project_documents SET status = 'Approved' WHERE id = $2::uuid AND project_id = $1::uuid AND status = 'Draft' RETURNING *`, projectId, docId);
     if (!r[0]) throw Errors.conflict('Only a draft document can be approved.');
     return r[0];

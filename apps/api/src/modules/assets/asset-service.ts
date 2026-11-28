@@ -18,6 +18,7 @@ import {
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
 import { S, oneUnit } from '../mfg/master-service';
+import { istDate } from '../approvals/errors';
 
 export const ASSET_KINDS = [
   'MACHINE',
@@ -452,7 +453,7 @@ export const assetService = {
     )[0];
     if (!a) throw Errors.notFound('Asset not found.');
     const start = from ?? S(a.commission_date ?? a.created_at).slice(0, 10);
-    const end = to ?? new Date().toISOString().slice(0, 10);
+    const end = to ?? istDate();
     const r = (
       await query(
         prisma,

@@ -4,8 +4,9 @@ import { PageHead, Pill, inr, dmy } from '../finance/shared';
 import { serviceApi, type WarrantyCheck } from '../../lib/serviceApi';
 import { FormModal } from '../mfg/Kit';
 import { useToast } from '../../components/Toast';
+import type { ActionSet } from '../../types';
 
-export function WarrantyClaimsPage() {
+export function WarrantyClaimsPage({ actions }: { actions?: ActionSet } = {}) {
   const [serialQuery, setSerialQuery] = useState('SN-2026-001');
   const [checkResult, setCheckResult] = useState<WarrantyCheck | null>(null);
   const [claims, setClaims] = useState<any[]>([]);
@@ -60,9 +61,11 @@ export function WarrantyClaimsPage() {
       />
 
       <div className="x-mb-0_75rem">
-        <button type="button" className="btn" onClick={() => setAddingTerm(true)}>
-          + New warranty term
-        </button>
+        {(actions?.add ?? true) && (
+          <button type="button" className="btn" onClick={() => setAddingTerm(true)}>
+            + New warranty term
+          </button>
+        )}
       </div>
 
       {error && <div className="notice error">{error}</div>}
@@ -159,7 +162,7 @@ export function WarrantyClaimsPage() {
                   <td style={{ textAlign: 'right' }}>{inr(c.supplier_claim_amount)}</td>
                   <td><Pill tone={c.status === 'SETTLED' ? 'success' : 'warning'}>{c.status}</Pill></td>
                   <td>
-                    {c.status === 'CLAIMED_SUPPLIER' && (
+                    {c.status === 'CLAIMED_SUPPLIER' && (actions?.approve ?? true) && (
                       <button
                         className="btn small primary"
                         onClick={() => handleSettle(c.id, Number(c.supplier_claim_amount))}

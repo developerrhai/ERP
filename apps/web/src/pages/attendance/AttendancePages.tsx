@@ -4,6 +4,7 @@ import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { POLICY_TITLES, attApi, previewOf, type Policy } from '../../lib/attApi';
 import { useLoad } from '../../lib/useLoad';
+import { todayIst } from '../../lib/ist';
 
 const errText = (e: unknown): string => {
   if (e instanceof ApiError) {
@@ -99,7 +100,7 @@ export function PoliciesPage() {
   const policies = useLoad(() => attApi.policies(), []);
   const plants = usePlants();
   const [unit, setUnit] = useState('');
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(todayIst().slice(0, 7));
   const actions = useLoad(() => attApi.autoActions(month), [month]);
   const [edit, setEdit] = useState<Record<string, Record<string, string>>>({});
 

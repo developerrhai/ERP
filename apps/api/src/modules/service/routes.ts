@@ -17,6 +17,7 @@ import { technicianService } from './technician-service';
 import { z } from 'zod';
 import { validate, validated } from '../../core/http/validate';
 import { requirePageAction } from '../../core/rbac/access';
+import { requireAnyPageAction } from '../../core/rbac/guards';
 
 export const serviceRouter = Router();
 
@@ -29,6 +30,7 @@ serviceRouter.use(dataEnvelope);
 // ---------------------------------------------------------------------------- Tickets
 serviceRouter.get(
   '/tickets',
+  requireAnyPageAction(['service-tickets', 'service-requests'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { status, customerId, technicianId, priority, page, size } = req.query;
@@ -46,6 +48,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/tickets',
+  requireAnyPageAction(['service-tickets', 'service-requests'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await ticketService.createTicket(caller, req.body);
@@ -55,6 +58,7 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/tickets/:id',
+  requireAnyPageAction(['service-tickets', 'service-requests'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await ticketService.getTicket(caller, req.params.id!);
@@ -64,6 +68,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/tickets/:id/assign',
+  requireAnyPageAction(['service-tickets'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { technicianId } = req.body;
@@ -74,6 +79,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/tickets/:id/auto-assign',
+  requireAnyPageAction(['service-tickets'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await ticketService.autoAssignTicket(caller, req.params.id!);
@@ -83,6 +89,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/tickets/:id/respond',
+  requireAnyPageAction(['service-tickets'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await ticketService.respondTicket(caller, req.params.id!);
@@ -92,6 +99,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/tickets/:id/pause',
+  requireAnyPageAction(['service-tickets'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { pauseStatus, reason } = req.body;
@@ -102,6 +110,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/tickets/:id/resume',
+  requireAnyPageAction(['service-tickets'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await ticketService.resumeTicket(caller, req.params.id!);
@@ -111,6 +120,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/tickets/:id/resolve',
+  requireAnyPageAction(['service-tickets'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { notes } = req.body;
@@ -121,6 +131,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/tickets/:id/close',
+  requireAnyPageAction(['service-tickets'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { rating } = req.body;
@@ -131,15 +142,16 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/tickets/:id/entitlement',
+  requireAnyPageAction(['service-tickets', 'service-requests'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const t = await ticketService.getTicket(caller, req.params.id!);
     res.json({
       ticketId: t.id,
-      ticketNo: t.ticket_no,
+      ticketNo: t.ticketNo,
       entitlement: t.entitlement,
-      amcContractId: t.amc_contract_id,
-      warrantyId: t.warranty_id,
+      amcContractId: t.amcContractId,
+      warrantyId: t.warrantyId,
     });
   }),
 );
@@ -147,6 +159,7 @@ serviceRouter.get(
 // ---------------------------------------------------------------------------- Technicians & Board
 serviceRouter.get(
   '/technicians',
+  requireAnyPageAction(['service-technicians', 'service-tickets', 'service-visits'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const rows = await query(
       prisma,
@@ -169,6 +182,7 @@ serviceRouter.get(
 
 serviceRouter.get(
   '/technicians/board',
+  requireAnyPageAction(['service-technicians', 'service-tickets', 'service-visits'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const techRows = await query(
       prisma,
@@ -258,6 +272,7 @@ serviceRouter.delete(
 // ---------------------------------------------------------------------------- Visits
 serviceRouter.get(
   '/visits',
+  requireAnyPageAction(['service-visits'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { technicianId, date, status } = req.query;
@@ -272,6 +287,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/visits',
+  requireAnyPageAction(['service-visits'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await visitService.createVisit(caller, req.body);
@@ -281,6 +297,7 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/visits/:id',
+  requireAnyPageAction(['service-visits'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await visitService.getVisit(caller, req.params.id!);
@@ -290,6 +307,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/visits/:id/start-travel',
+  requireAnyPageAction(['service-visits'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await visitService.startTravel(caller, req.params.id!);
@@ -299,6 +317,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/visits/:id/check-in',
+  requireAnyPageAction(['service-visits'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await visitService.checkIn(caller, req.params.id!, req.body);
@@ -308,6 +327,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/visits/:id/checklist',
+  requireAnyPageAction(['service-visits'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await visitService.saveChecklist(caller, req.params.id!, req.body);
@@ -317,6 +337,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/visits/:id/spares',
+  requireAnyPageAction(['service-visits'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await visitService.issueSpares(caller, req.params.id!, req.body);
@@ -326,6 +347,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/visits/:id/consume-spares',
+  requireAnyPageAction(['service-visits'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { issueId, lines } = req.body;
@@ -336,6 +358,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/visits/:id/sign',
+  requireAnyPageAction(['service-visits'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await visitService.signAndComplete(caller, req.params.id!, req.body);
@@ -345,6 +368,7 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/visits/:id/report.pdf',
+  requireAnyPageAction(['service-visits'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await visitService.getReportPdf(caller, req.params.id!);
@@ -355,6 +379,7 @@ serviceRouter.get(
 // ---------------------------------------------------------------------------- AMC
 serviceRouter.get(
   '/amc-contracts',
+  requireAnyPageAction(['service-amc'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { customerId, status, page, size } = req.query;
@@ -370,6 +395,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/amc-contracts',
+  requireAnyPageAction(['service-amc'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await amcService.createContract(caller, req.body);
@@ -379,6 +405,7 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/amc-contracts/:id',
+  requireAnyPageAction(['service-amc'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await amcService.getContract(caller, req.params.id!);
@@ -388,6 +415,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/amc-contracts/:id/approve',
+  requireAnyPageAction(['service-amc'], 'approve'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await amcService.approveContract(caller, req.params.id!);
@@ -397,6 +425,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/amc-contracts/:id/activate',
+  requireAnyPageAction(['service-amc'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await amcService.activateContract(caller, req.params.id!);
@@ -406,6 +435,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/amc-contracts/:id/recognise-revenue',
+  requireAnyPageAction(['service-amc'], 'post'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { period } = req.body;
@@ -416,6 +446,7 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/amc-contracts/:id/profitability',
+  requireAnyPageAction(['service-amc'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await amcService.getProfitability(caller, req.params.id!);
@@ -426,6 +457,7 @@ serviceRouter.get(
 // ---------------------------------------------------------------------------- Warranties & Claims
 serviceRouter.get(
   '/warranties/check',
+  requireAnyPageAction(['service-warranty', 'service-claims', 'service-tickets'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { serial, date } = req.query;
@@ -440,6 +472,7 @@ serviceRouter.get(
 
 serviceRouter.get(
   '/warranties',
+  requireAnyPageAction(['service-warranty', 'service-claims'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { customerId, status, page, size } = req.query;
@@ -455,6 +488,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/warranties',
+  requireAnyPageAction(['service-warranty'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await warrantyService.registerWarranty(caller, req.body);
@@ -495,6 +529,7 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/warranty-claims',
+  requireAnyPageAction(['service-claims', 'service-warranty'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { customerId, status } = req.query;
@@ -508,6 +543,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/warranty-claims',
+  requireAnyPageAction(['service-claims', 'service-warranty'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await warrantyService.createClaim(caller, req.body);
@@ -517,6 +553,7 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/warranty-claims/:id',
+  requireAnyPageAction(['service-claims', 'service-warranty'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await warrantyService.getClaim(caller, req.params.id!);
@@ -526,6 +563,7 @@ serviceRouter.get(
 
 serviceRouter.post(
   '/warranty-claims/:id/inspect',
+  requireAnyPageAction(['service-claims', 'service-warranty'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await warrantyService.inspectClaim(caller, req.params.id!, req.body);
@@ -535,6 +573,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/warranty-claims/:id/claim-supplier',
+  requireAnyPageAction(['service-claims', 'service-warranty'], 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await warrantyService.claimSupplier(caller, req.params.id!, req.body);
@@ -544,6 +583,7 @@ serviceRouter.post(
 
 serviceRouter.post(
   '/warranty-claims/:id/settle',
+  requireAnyPageAction(['service-claims', 'service-warranty'], 'approve'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const result = await warrantyService.settleSupplierClaim(caller, req.params.id!, req.body);
@@ -553,6 +593,7 @@ serviceRouter.post(
 
 serviceRouter.get(
   '/service-history',
+  requireAnyPageAction(['service-history', 'service-tickets', 'service-warranty'], 'view'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
     const { serialNumberId, customerId } = req.query;

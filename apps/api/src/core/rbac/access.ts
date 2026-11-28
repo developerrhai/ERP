@@ -515,6 +515,10 @@ let moduleGate: ((pageId: string, req: Parameters<RequestHandler>[0]) => Promise
 export function setModuleGate(fn: (pageId: string, req: Parameters<RequestHandler>[0]) => Promise<void>): void {
   moduleGate = fn;
 }
+/** The same plant switch-off check for guards that live outside this file. */
+export async function runModuleGate(pageId: string, req: Parameters<RequestHandler>[0]): Promise<void> {
+  if (moduleGate) await moduleGate(pageId, req);
+}
 
 /** Route guard for page-level permissions. */
 export function requirePageAction(pageId: string, action: Action): RequestHandler {

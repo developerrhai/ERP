@@ -17,8 +17,9 @@ import { formatDate } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import { activeDepartmentNames } from '../admin/adminApi';
 import type { User } from '../../types';
+import { todayIst } from '../../lib/ist';
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => todayIst();
 
 export function DelegationsTab({ user }: { user: User }) {
   const toast = useToast();

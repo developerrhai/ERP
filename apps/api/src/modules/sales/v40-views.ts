@@ -9,6 +9,8 @@ import { prisma } from '../../core/db/prisma';
 import { scopeFor, accessUserOf } from '../../core/rbac/access';
 import type { Caller } from '../records/service';
 import { query } from '../procurement/core';
+import { withClientPo } from './client-po';
+import { billingPendingSql, deliveryPendingSql, paymentPendingSql } from './po-balance';
 import type { Row } from '../procurement/core';
 
 export type ColType = 'text' | 'date' | 'inr' | 'num' | 'pill' | 'docs' | 'actions' | 'time';
@@ -179,6 +181,9 @@ const ORDERS: PageDef = {
     'Customer PO': t('t.customer_po_no'),
     'Customer PO No': t('t.customer_po_no'),
     'PO Date': d('t.customer_po_date'),
+    'Delivery Pending %': n(deliveryPendingSql('t')),
+    'Billing Pending %': n(billingPendingSql('t')),
+    'Payment Pending %': n(paymentPendingSql('t')),
     'Dispatched Qty': n('ln.disp'),
     'Balance Qty': n('GREATEST(ln.qty - ln.disp - ln.closed, 0)'),
     'Invoiced Qty': n('ln.inv'),
@@ -213,6 +218,9 @@ const ORDERS: PageDef = {
     'Actions',
     'Total Amount',
     'Status',
+    'Delivery Pending %',
+    'Billing Pending %',
+    'Payment Pending %',
   ],
   compact: SO_COMPACT,
   views: [
@@ -2264,9 +2272,10 @@ export async function runV40View(
       ORDER BY ${order} LIMIT ${q.size} OFFSET ${(q.page - 1) * q.size}`,
     ...args,
   );
+  const listRows = rows.map((r) => ({ ...r }));
   const out: V40Result = {
-    columns,
-    rows: rows.map((r) => ({ ...r })),
+    columns: await withClientPo(pageId, columns, listRows),
+    rows: listRows,
     total,
     audit: Boolean(view?.audit),
     view: view?.labels === undefined ? (q.first ? 'register' : 'compact') : q.tab,

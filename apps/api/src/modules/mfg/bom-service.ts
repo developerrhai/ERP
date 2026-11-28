@@ -23,7 +23,9 @@ import type { Caller } from '../records/service';
 import { D, detectCycle, explode, lowLevelCodes, r2, r3 } from './calc';
 import type { BomIn, BomLineIn, Requirement } from './calc';
 import { ecnService } from './ecn-service';
+import { assertNotOwnRecord } from '../../core/rbac/guards';
 import { S, dateOf, oneUnit } from './master-service';
+import { istDate } from '../approvals/errors';
 
 export const mfgError = (
   code: ErrorCode,
@@ -546,6 +548,7 @@ export const bomService = {
       checkVersion(norm<Row>(cur), version);
       if (S(cur.status) !== 'PENDING_APPROVAL')
         throw Errors.conflict('Submit the BOM for approval first.');
+      assertNotOwnRecord(caller.auth, [cur.created_by_id, cur.submitted_by_id], 'bill of materials');
       const unitId = S(cur.unit_id);
       await assertNoCycle(tx, unitId, id);
       const standard = S(cur.bom_type) === 'STANDARD';
@@ -810,7 +813,7 @@ export const bomService = {
     const unitId = S(bom.unitId);
     const map = await releasedBoms(prisma, unitId, id);
     const baseQty = D(S(bom.baseQty));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = istDate();
     const detail: Row[] = [];
     let material = D(0);
     let labour = D(0);

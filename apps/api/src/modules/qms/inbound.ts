@@ -9,7 +9,7 @@ import { notificationService } from '../notifications/service';
 import { setQmsInboundPort } from '../procurement/qms-port';
 import type { GrnPostedEvent } from '../procurement/qms-port';
 import { exec, insertRow, pageRecipients, query, todayIst } from '../procurement/core';
-import { resolveTemplate, S, planPreview } from './inspection-service';
+import { decideLotFromReceipt, resolveTemplate, S, planPreview } from './inspection-service';
 import type { HeaderField } from './logic';
 
 /** Creates the Incoming inspection lot of one receipt line (idempotent: one live lot per line). */
@@ -124,4 +124,4 @@ async function onGrnPosted(tx: Db, e: GrnPostedEvent): Promise<void> {
   }
 }
 
-setQmsInboundPort({ onGrnPosted });
+setQmsInboundPort({ onGrnPosted, onReceiptDecision: decideLotFromReceipt });

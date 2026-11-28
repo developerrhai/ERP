@@ -14,13 +14,14 @@ import { NumberingService } from '../../core/numbering';
 import type { Caller } from '../records/service';
 import { D, num, round3, str } from './money';
 import { concreteUnit, writeAudit } from './typed';
+import { istDate } from '../approvals/errors';
 
 export type DocType = 'RECEIPT' | 'ISSUE' | 'RETURN';
 const PREFIX: Record<DocType, string> = { RECEIPT: 'CMR', ISSUE: 'CMI', RETURN: 'CMT' };
 const PAGE = 'inv-transactions';
 
 const isoOf = (d: Date | null): string | null => (d ? d.toISOString().slice(0, 10) : null);
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => istDate();
 const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 export interface ReceiptLineInput {

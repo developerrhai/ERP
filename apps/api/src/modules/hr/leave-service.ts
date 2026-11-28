@@ -185,6 +185,11 @@ export class LeaveService {
       const currentBalance = Number(balRow?.bal ?? 0);
       const daysToDeduct = Number(app.days_computed);
       const balanceAfter = currentBalance - daysToDeduct;
+      // the balance may have been used by another approval since the person applied
+      const type = (await query(tx, `SELECT code FROM leave_types WHERE id = $1::uuid`, app.leave_type_id))[0];
+      if (type?.code !== 'LOP' && balanceAfter < 0) {
+        throw Errors.conflict(`The leave balance is now ${currentBalance} days; this application needs ${daysToDeduct}. Reject it, or ask for Loss of Pay.`);
+      }
 
       await insertRow(tx, 'leave_ledger', {
         employeeId: app.employee_id,
@@ -201,8 +206,9 @@ export class LeaveService {
 
       await exec(
         tx,
-        `UPDATE leave_applications SET status = 'APPROVED', updated_at = now() WHERE id = $1::uuid`,
+        `UPDATE leave_applications SET status = 'APPROVED', decided_by_id = $2::uuid, decided_at = now(), updated_at = now() WHERE id = $1::uuid`,
         applicationId,
+        caller.auth.userId,
       );
 
       await recordAudit({
@@ -213,6 +219,67 @@ export class LeaveService {
         detail: { status: 'APPROVED' },
       }, tx);
     });
+  }
+
+  async reject(caller: Caller, applicationId: string, reason: string): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const app = (
+        await query(tx, `SELECT status FROM leave_applications WHERE id = $1::uuid FOR UPDATE`, applicationId)
+      )[0];
+      if (!app) throw Errors.notFound('Application not found.');
+      if (app.status !== 'PENDING_APPROVAL') {
+        throw Errors.conflict('Only pending applications can be rejected.');
+      }
+      await exec(
+        tx,
+        `UPDATE leave_applications SET status = 'REJECTED', decided_by_id = $2::uuid, decided_at = now(), decision_note = $3, updated_at = now() WHERE id = $1::uuid`,
+        applicationId,
+        caller.auth.userId,
+        reason,
+      );
+      await recordAudit({
+        action: 'RECORD_STATUS_CHANGED',
+        actorId: caller.auth.userId,
+        targetType: 'LeaveApplication',
+        targetId: applicationId,
+        detail: { status: 'REJECTED', reason },
+      }, tx);
+    });
+  }
+
+  /** Applications of one employee, or of everybody (HR) when no employee is given. */
+  async listApplications(filter: { employeeId?: string; status?: string }): Promise<Row[]> {
+    const rows = await query(
+      prisma,
+      `SELECT a.id, a.employee_id, a.start_date::text AS start_date, a.end_date::text AS end_date, a.days_computed::text AS days,
+              a.reason, a.status, a.decision_note, a.decided_at, du.name AS decided_by, a.created_at, a.created_by_id,
+              t.code AS leave_type_code, t.name AS leave_type_name,
+              e.emp_code, e.user_id AS employee_user_id, e.first_name || ' ' || e.last_name AS employee_name
+         FROM leave_applications a
+         JOIN leave_types t ON t.id = a.leave_type_id
+         JOIN employees e ON e.id = a.employee_id
+         LEFT JOIN users du ON du.id = a.decided_by_id
+        WHERE ($1::uuid IS NULL OR a.employee_id = $1::uuid) AND ($2::text IS NULL OR a.status = $2)
+        ORDER BY a.created_at DESC
+        LIMIT 300`,
+      filter.employeeId ?? null,
+      filter.status ?? null,
+    );
+    return rows.map(norm);
+  }
+
+  /** The people an application belongs to: the employee's login and whoever typed it in. */
+  async makersOf(applicationId: string): Promise<(string | null)[]> {
+    const row = (
+      await query(
+        prisma,
+        `SELECT a.created_by_id::text AS created_by, e.user_id::text AS employee_user
+           FROM leave_applications a JOIN employees e ON e.id = a.employee_id WHERE a.id = $1::uuid`,
+        applicationId,
+      )
+    )[0];
+    if (!row) throw Errors.notFound('Application not found.');
+    return [row.created_by as string | null, row.employee_user as string | null];
   }
 }
 

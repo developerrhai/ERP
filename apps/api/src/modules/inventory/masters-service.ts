@@ -9,6 +9,7 @@ import { escapeLike } from '../../core/http/query-safety';
 import type { Caller } from '../records/service';
 import { StockService } from './stock/stock-service';
 import { writeAudit } from './typed';
+import { istDate } from '../approvals/errors';
 
 const isoOf = (d: Date | null): string | null => (d ? d.toISOString().slice(0, 10) : null);
 const daysBetween = (a: string, b: string): number =>
@@ -92,7 +93,7 @@ export const batchService = {
       GROUP BY b.id, i.code, i.name ${having}
       ORDER BY b.expiry_date ASC NULLS LAST, b.created_at DESC
       LIMIT ${q.size} OFFSET ${(q.page - 1) * q.size}`;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = istDate();
     return {
       rows: rows.map((r) => {
         const exp = isoOf(r.expiry_date);

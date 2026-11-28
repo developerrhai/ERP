@@ -6,6 +6,19 @@ import { HrCrypto } from '../hr/hr-crypto';
 import { numberToIndianWords } from './payroll-calc';
 
 export class PayslipService {
+  /** True when the payslip is the caller's own and has been released to them. */
+  static async isOwnReleased(db: Db, runEmployeeId: string, userId: string): Promise<boolean> {
+    const rows = await db.$queryRaw<{ ok: number }[]>`
+      SELECT 1 AS ok
+        FROM "payroll_run_employees" pre
+        JOIN "employees" e ON e."id" = pre."employee_id"
+        JOIN "payslips" s ON s."run_employee_id" = pre."id" AND s."released_at" IS NOT NULL
+       WHERE pre."id" = ${runEmployeeId}::uuid AND e."user_id" = ${userId}::uuid
+       LIMIT 1
+    `;
+    return rows.length > 0;
+  }
+
   static async getPayslip(db: Db, runEmployeeId: string) {
     // unpaginated: whole-run/period build: a payroll run, bank file or statutory export needs every row of that run
     const rows = await db.$queryRaw<any[]>`
@@ -110,6 +123,12 @@ export class PayslipService {
   }
 
   static async releasePayslips(db: Db, runId: string, caller: Caller) {
+    const run = await db.$queryRaw<{ status: string }[]>`SELECT "status" FROM "payroll_runs" WHERE "id" = ${runId}::uuid LIMIT 1`;
+    if (!run[0]) throw Errors.notFound('Payroll run not found');
+    // a draft or only-calculated run can still change: employees must not see those figures
+    if (run[0].status !== 'LOCKED' && run[0].status !== 'POSTED') {
+      throw Errors.conflict(`Lock the payroll run before releasing payslips. Current: ${run[0].status}`);
+    }
     // unpaginated: whole-run/period build: a payroll run, bank file or statutory export needs every row of that run
     const runEmployees = await db.$queryRaw<any[]>`
       SELECT pre."id", pre."employee_id", r."period_id", r."run_no", e."emp_code"

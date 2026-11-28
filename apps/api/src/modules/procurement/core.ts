@@ -68,6 +68,8 @@ export async function scopeSql(
   caller: Caller,
   pageId: string,
   alias = 't',
+  /** true = a department work queue: "own records only" does not hide other people's work from it. */
+  opts: { sharedQueue?: boolean } = {},
 ): Promise<{ sql: string; args: unknown[] }> {
   const parts: string[] = [`${alias}.deleted_at IS NULL`];
   const args: unknown[] = [];
@@ -76,7 +78,7 @@ export async function scopeSql(
     parts.push(`${alias}.unit_id = $${args.length}::uuid`);
   } else if (!caller.ctx.allUnits) parts.push('false');
   const scope = await scopeFor(accessUserOf(caller.auth.user), pageId);
-  if (scope === 'OWN') {
+  if (scope === 'OWN' && !opts.sharedQueue) {
     args.push(caller.auth.userId);
     parts.push(`${alias}.created_by_id = $${args.length}::uuid`);
   }

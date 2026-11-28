@@ -15,8 +15,9 @@ import type { EventLine } from '../finance/posting-service';
 import { D, ZERO, round2, str } from './money';
 import { expiry, integrity, reorderService } from './reports-service';
 import { reservationService } from './reservations-service';
+import { istDate } from '../approvals/errors';
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => istDate();
 
 // ---------------------------------------------------------------------------------------------
 // Pre-flight
