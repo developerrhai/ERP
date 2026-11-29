@@ -616,7 +616,8 @@ export const crmActions = {
         )[0];
         if (!q)
           throw Errors.validation({
-            stage: 'Make a quotation for this opportunity before Negotiation.',
+            stage:
+              'Make a quotation for this opportunity before Negotiation. If you already made one, open that quotation, choose this opportunity in the Opportunity box and Save.',
           });
       }
       if (body.stage === 'Won') {
@@ -629,7 +630,8 @@ export const crmActions = {
         )[0];
         if (!q)
           throw Errors.validation({
-            stage: 'An accepted quotation is needed before the opportunity is Won.',
+            stage:
+              'An accepted quotation is needed before Won. Open the approved quotation for this opportunity, press “Customer accepted”, then move the card again.',
           });
       }
       const closed = body.stage === 'Won' || body.stage === 'Lost';

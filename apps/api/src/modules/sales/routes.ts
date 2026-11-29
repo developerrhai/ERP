@@ -369,7 +369,12 @@ export function createSalesRouter(): Router {
         leadId: uuid.nullish(),
         title: z.string().trim().min(2).max(200),
         amount: dec.optional(),
-        probability: z.number().int().min(0).max(100).optional(),
+        probability: z
+          .number()
+          .int('Probability % must be a whole number from 0 to 100.')
+          .min(0, 'Probability % must be between 0 and 100.')
+          .max(100, 'Probability % must be between 0 and 100.')
+          .optional(),
         expectedClose: ymd.nullish(),
         ownerId: uuid.nullish(),
         primaryContact: z.string().trim().max(150).nullish(),
