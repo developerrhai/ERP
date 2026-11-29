@@ -793,6 +793,13 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
                 </option>
               ))}
             </select>
+            {disp.data && (disp.data.rows ?? []).length === 0 ? (
+              <small className="muted">
+                An invoice is made after the goods leave. 1) Sales Order approved. 2) Dispatch: New Dispatch from that order,
+                then Submit. 3) Approve it (this takes the stock out and marks it Posted). Only a Posted dispatch appears here.
+                A dispatch that cannot be approved for lack of stock needs the stock received or produced first.
+              </small>
+            ) : null}
           </div>
           <div className="form-grid">
             <div className="field">

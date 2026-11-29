@@ -376,6 +376,14 @@ export async function postDispatch(tx: Db, id: string, actor: Actor): Promise<vo
       ...(ol.reservation_id && D(S(ol.reserved_qty)).gt(0)
         ? { reservationId: S(ol.reservation_id) }
         : {}),
+    }).catch(async (err: unknown) => {
+      if (!(err instanceof AppError) || err.code !== 'INSUFFICIENT_STOCK') throw err;
+      // the stock engine does not know the names: say which item, which warehouse, and what to do
+      const it = await prisma.item.findUnique({ where: { id: S(l.item_id) }, select: { code: true, name: true } });
+      const wh = await prisma.warehouse.findUnique({ where: { id: S(d.warehouse_id) }, select: { code: true, name: true } });
+      throw Errors.insufficientStock(
+        `${it?.code ?? 'Item'} ${it?.name ?? ''} in warehouse ${wh?.name ?? wh?.code ?? ''}: ${err.message} Receive or produce the stock (or send from the warehouse that has it), then approve again.`,
+      );
     });
     const value = res.entries.reduce((a, e) => a.plus(e.value), ZERO);
     total = total.plus(value);
