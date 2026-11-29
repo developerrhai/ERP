@@ -72,7 +72,7 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
     p(x.name, { bold: true }),
     ...x.address.map((a) => p(a)),
     ...(x.gstin ? [p(`GSTIN: ${x.gstin}`, { bold: true })] : []),
-    p([x.state ? `State: ${x.state}` : '', x.stateCode ? `Code: ${x.stateCode}` : '', x.vendorCode ? `Vendor code: ${x.vendorCode}` : ''].filter(Boolean).join(' | ')),
+    p([x.state ? (standard ? `State: ${x.state}` : x.state) : '', x.stateCode ? `${standard ? 'Code' : 'State code'}: ${x.stateCode}` : '', x.vendorCode ? `Vendor code: ${x.vendorCode}` : ''].filter(Boolean).join(' | ')),
   ];
   const half = Math.floor(WIDTH / 2);
   const parties = () =>
@@ -91,12 +91,12 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
 
   const body: any[] = [];
   const meta = [
-    table([2000, 2300], [
-      row([cell([p('INVOICE NO.', { size: 7, color: muted })], 2000), cell([p(d.number, { size: 12, bold: true })], 2300)]),
-      row([cell([p(standard ? 'INVOICE DATE' : 'DATE', { size: 7, color: muted })], 2000), cell([p(d.date, { size: 10.5, bold: true })], 2300)]),
+    table([1700, 2600], [
+      row([cell([p(d.numberLabel.toUpperCase(), { size: 7, color: muted })], 1700), cell([p(d.number, { size: d.number.length > 14 ? 10 : 12, bold: true })], 2600)]),
+      row([cell([p(standard ? d.dateLabel.toUpperCase() : 'DATE', { size: 7, color: muted })], 1700), cell([p(d.date, { size: 10.5, bold: true })], 2600)]),
     ]),
   ];
-  const titleCell = [p('TAX INVOICE', { size: standard ? 23 : 20, bold: true }), ...(d.copy ? [p(d.copy, { size: 7.5, color: muted })] : [])];
+  const titleCell = [p(d.title, { size: standard ? 23 : 20, bold: true }), ...(d.copy ? [p(d.copy, { size: 7.5, color: muted })] : [])];
   const stampPara = d.stamp ? [p(d.stamp, { size: 16, bold: true, color: 'C81E1E', align: 'center', after: 80 })] : [];
   if (standard) {
     body.push(...stampPara, table([WIDTH - 4500, 4500], [row([cell(titleCell, WIDTH - 4500), cell(meta, 4500)])]), hr());
@@ -122,14 +122,20 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
       p([s.email ? `Email: ${s.email}` : '', d.lut ? `LUT / Bond No.: ${d.lut.number}` : ''].filter(Boolean).join('  |  '), { size: 8.2 }),
       hr(),
       table([WIDTH - 4500, 4500], [row([cell(titleCell, WIDTH - 4500), cell(meta, 4500)])]),
-      p(d.exportStatement, { bold: true, before: 80, after: 120 }),
+      ...(d.exportStatement ? [p(d.exportStatement, { bold: true, before: 80, after: 120 })] : [gap(120)]),
     );
     const refCells = [
-      p(d.einvoice ? 'E-INVOICE & ORDER REFERENCES' : 'ORDER REFERENCES', { bold: true, after: 60 }),
+      p(d.einvoice ? 'E-INVOICE & ORDER REFERENCES' : d.kind === 'QUOTATION' ? 'QUOTATION REFERENCES' : 'ORDER REFERENCES', { bold: true, after: 60 }),
       ...einvoice,
       ...d.references.map((r) => p(`${r.label}: ${r.value}`, { size: 7.8 })),
     ];
-    body.push(table([WIDTH - 2200, 2200], [row([cell(refCells, WIDTH - 2200, { borders: 'box' }), cell(qr, 2200, { borders: 'box' })])]), gap(120), parties());
+    body.push(
+      qr.length
+        ? table([WIDTH - 2200, 2200], [row([cell(refCells, WIDTH - 2200, { borders: 'box' }), cell(qr, 2200, { borders: 'box' })])])
+        : table([WIDTH], [row([cell(refCells, WIDTH, { borders: 'box' })])]),
+      gap(120),
+      parties(),
+    );
     if (d.lut)
       body.push(
         gap(120),
@@ -185,9 +191,9 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
     p(`Total quantity: ${d.totalQuantity}`, { bold: true }),
     p('Amount in words', { size: 9, bold: true, before: 160 }),
     p(d.amountInWords),
-    ...(standard && d.totalTax ? [p(`Total tax: ${d.totalTax}`, { bold: true, before: 140 }), p(`Tax in words: ${d.taxInWords}`, { size: 7.8 })] : []),
   ];
   body.push(table([wordsW, totalsW], [row([cell(words, wordsW), cell([table([2300, totalsW - 200 - 2300], totalRows), p('')], totalsW, standard ? {} : { borders: 'box' })])]));
+  if (standard && d.totalTax) body.push(p(`Total tax: ${d.totalTax}`, { bold: true, before: 100 }), p(`Tax in words: ${d.taxInWords}`, { size: 7.8, after: 40 }));
   if (!standard || !d.totalTax) body.push(hr(), p(`Tax amount in words: ${d.taxInWords}`, { bold: true }));
 
   // ---- declaration and signature
@@ -198,9 +204,8 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
     p('Authorised Signatory', { size: 7.8, align: 'center' }),
   ];
   const decl = [
-    p('Declaration', { size: 8, bold: true }),
-    p(d.declaration, { size: 7.8 }),
-    p(`Tax payable on reverse charge: ${d.reverseCharge}`, { size: 7.8, before: 80 }),
+    ...(d.declaration ? [p('Declaration', { size: 8, bold: true }), p(d.declaration, { size: 7.8 })] : []),
+    ...(d.reverseCharge ? [p(`Tax payable on reverse charge: ${d.reverseCharge}`, { size: 7.8, before: 80 })] : []),
     ...(d.notes ? [p(`Notes: ${d.notes}`, { size: 7.8, before: 80 })] : []),
   ];
   body.push(hr(), table([WIDTH - 4000, 4000], [row([cell(decl, WIDTH - 4000), cell(signCells, 4000)])]));
@@ -215,7 +220,7 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
 
   const footer = new Footer({
     children: [
-      p('Computer Generated Invoice  |  E. & O.E.', { size: 7, color: muted }),
+      p(`${d.generated}  |  E. & O.E.`, { size: 7, color: muted }),
       new Paragraph({
         children: [new TextRun({ children: [`${d.printedOn}   |   Page `, PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 14, color: muted, font: 'Noto Sans' })],
       }),
@@ -223,7 +228,7 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
   });
   const doc = new Document({
     creator: d.seller.name,
-    title: `Tax Invoice ${d.number}`,
+    title: `${d.kind === 'QUOTATION' ? 'Quotation' : 'Tax Invoice'} ${d.number}`,
     sections: [
       {
         properties: { page: { size: { width: PAGE.width, height: PAGE.height }, margin: { top: 520, bottom: 640, left: PAGE.margin, right: PAGE.margin, footer: 300 } } },

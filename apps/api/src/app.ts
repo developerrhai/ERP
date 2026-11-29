@@ -164,7 +164,7 @@ export function createApp(options: AppOptions = {}): Express {
         'X-FY-Id',
         'X-Activity',
       ],
-      exposedHeaders: ['X-Request-Id', 'Retry-After', 'ETag'],
+      exposedHeaders: ['X-Request-Id', 'Retry-After', 'ETag', 'Content-Disposition'],
     }),
   );
   app.use('/api/v1/webhooks/inbound', createInboundHooksRouter()); // Phase 34: signed hooks need the raw body, so they come before the JSON parser

@@ -119,6 +119,8 @@ export interface WorkRule {
 export interface Dept {
   id: string;
   name: string;
+  /** false: the user may send to this department but not open its inbox */
+  canOpen?: boolean;
 }
 
 export interface ForwardBody {

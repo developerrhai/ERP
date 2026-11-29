@@ -44,11 +44,17 @@ export function DocumentMovementCenterPage({ department }: { department?: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  // why the attachment lists are empty: said on screen, an empty list alone told the user nothing
+  const [catalogError, setCatalogError] = useState('');
+  const [recordsError, setRecordsError] = useState('');
+  // the user's own departments (every department for Owner / Admin): the only inboxes this user may open
+  const openable = useMemo(() => depts.filter((d) => d.canOpen !== false), [depts]);
 
   useEffect(() => {
     void workApi.departments().then((d) => {
       setDepts(d);
-      const mine = d.find((x) => x.name === department) ?? d[0];
+      const own = d.filter((x) => x.canOpen !== false);
+      const mine = own.find((x) => x.name === department) ?? own[0] ?? d[0];
       if (mine) setFrom(mine.id);
       const other = d.find((x) => x.id !== mine?.id);
       if (other) setTo(other.id);
@@ -56,7 +62,14 @@ export function DocumentMovementCenterPage({ department }: { department?: string
     void docsMailApi.catalog().then((c) => {
       setCatalog(c);
       if (c[0]) setDocType(c[0].pageId);
-    }, () => setCatalog([]));
+    }, (e: unknown) => {
+      setCatalog([]);
+      setCatalogError(
+        e instanceof ApiError && e.status === 403
+          ? 'You cannot attach documents yet. Ask the administrator to give you View access to the “Document Center” page in Permission Master.'
+          : 'The document types could not be loaded. Refresh the page.',
+      );
+    });
   }, [department]);
 
   useEffect(() => {
@@ -71,23 +84,31 @@ export function DocumentMovementCenterPage({ department }: { department?: string
   useEffect(() => {
     if (!docType) return;
     setRecordId('');
+    setRecordsError('');
     void docsMailApi.records(docType, '').then((r) => {
       setRecords(r);
       if (r[0]) setRecordId(r[0].id);
-    }, () => setRecords([]));
+    }, (e: unknown) => {
+      setRecords([]);
+      setRecordsError(
+        e instanceof ApiError && e.status === 403
+          ? 'You do not have View access to this document type. Choose another one, or ask the administrator for access.'
+          : 'The records could not be loaded. Choose the document type again.',
+      );
+    });
   }, [docType]);
 
   // one tile per department: pending actions (needs action) of that inbox; recent messages = my sent mail
   useEffect(() => {
     let alive = true;
-    for (const d of depts) {
+    for (const d of openable) {
       void workApi.counts(d.id).then((c) => alive && setCounts((cur) => ({ ...cur, [d.id]: c.needsAction + c.work })), () => undefined);
     }
     void docsMailApi.sent().then((m) => alive && setRecent(m.slice(0, 5)), () => undefined);
     return () => {
       alive = false;
     };
-  }, [depts, tick]);
+  }, [openable, tick]);
 
   const entry = useMemo(() => catalog.find((c) => c.pageId === docType), [catalog, docType]);
 
@@ -160,7 +181,7 @@ export function DocumentMovementCenterPage({ department }: { department?: string
             <label>
               From Department
               <select value={from} onChange={(e) => setFrom(e.target.value)}>
-                {depts.map((d) => (
+                {(openable.length ? openable : depts).map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>
@@ -244,6 +265,11 @@ export function DocumentMovementCenterPage({ department }: { department?: string
                 </select>
               </label>
             </div>
+            {catalogError || recordsError ? (
+              <p className="work-note card" role="note">
+                {catalogError || recordsError}
+              </p>
+            ) : null}
             <div className="actions">
               <button type="button" className="btn" disabled={!recordId} onClick={add}>
                 + Add Attachment
@@ -277,8 +303,11 @@ export function DocumentMovementCenterPage({ department }: { department?: string
           <section className="card" aria-label="Department Inboxes">
             <h3>Department Inboxes</h3>
             <p className="muted">Every department uses the same inbox structure. Admin/Administration inbox is identical; Super User may additionally open other departments for oversight.</p>
+            {depts.length > 0 && openable.length === 0 ? (
+              <p className="work-note card">No department is set on your login, so there is no inbox to show. Ask the administrator to set it in User Master.</p>
+            ) : null}
             <div className="inbox-tiles">
-              {depts.map((d) => (
+              {openable.map((d) => (
                 <Link key={d.id} className="btn card inbox-tile" to={`/m/dept-inbox-${slug(d)}`}>
                   <small>{counts[d.id] ?? 0} pending actions</small>
                   <b>{d.name} Inbox</b>

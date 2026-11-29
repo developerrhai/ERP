@@ -1,8 +1,10 @@
-// The GST tax invoice in every format it is shared in. The caller has already checked access to the invoice.
+// The GST tax invoice and the quotation in every format they are shared in. The caller has already checked access.
 import { invoiceDoc } from './data';
 import { invoiceWord } from './docx';
 import { invoiceHtml } from './html';
 import { invoicePdf } from './pdf';
+import type { InvoiceDoc, Pair } from './model';
+import { quotationDoc } from './quotation';
 
 export type InvoiceFormat = 'html' | 'pdf' | 'word';
 export interface InvoiceFile {
@@ -13,8 +15,16 @@ export interface InvoiceFile {
 }
 
 export async function invoiceFile(invoiceId: string, format: InvoiceFormat, copy: string): Promise<InvoiceFile> {
-  const doc = await invoiceDoc(invoiceId, copy);
-  const base = `Tax-Invoice-${doc.number.replace(/[^A-Za-z0-9]+/g, '-')}`;
+  return fileOf(await invoiceDoc(invoiceId, copy), 'Tax-Invoice', format);
+}
+
+/** The quotation in the same design. `extra` are the custom fields switched on for its printed copy. */
+export async function quotationFile(quotationId: string, format: InvoiceFormat, extra: Pair[] = []): Promise<InvoiceFile> {
+  return fileOf(await quotationDoc(quotationId, extra), 'Quotation', format);
+}
+
+async function fileOf(doc: InvoiceDoc, prefix: string, format: InvoiceFormat): Promise<InvoiceFile> {
+  const base = `${prefix}-${doc.number.replace(/[^A-Za-z0-9]+/g, '-')}`;
   if (format === 'html')
     return { buffer: Buffer.from(invoiceHtml(doc), 'utf8'), contentType: 'text/html; charset=utf-8', filename: `${base}.html`, number: doc.number };
   if (format === 'word')

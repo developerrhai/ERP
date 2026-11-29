@@ -15,7 +15,7 @@ import { Errors } from '../../core/http/errors';
 import { openHolders } from './holder-filter';
 import { callerOf } from '../inventory/routes-shared';
 import { plantFlowService } from './plantflow';
-import { workService } from './service';
+import { isElevated, workService } from './service';
 // --- movements-ext begin
 import { registerMovementRoutes } from './movements-ext';
 // --- movements-ext end
@@ -102,8 +102,13 @@ export function createWorkRouter(): Router {
   const r = Router();
   r.use(authenticate, requirePasswordChanged, resolveContext);
 
-  r.get('/departments', asyncHandler(async (_req: Request, res: Response) => {
-    ok(res, await workService.departments());
+  // canOpen: may this user open that department's inbox and counters (own departments; Owner / Admin: all)
+  r.get('/departments', asyncHandler(async (req: Request, res: Response) => {
+    const caller = callerOf(req);
+    const all = isElevated(caller);
+    const mine = accessUserOf(caller.auth.user).departments;
+    const rows = await workService.departments();
+    ok(res, rows.map((d) => ({ ...d, canOpen: all || mine.includes(String(d.name)) })));
   }));
   r.get('/managers', asyncHandler(async (req: Request, res: Response) => {
     const dept = z.string().uuid().parse(req.query.dept);

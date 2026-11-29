@@ -38,7 +38,7 @@ interface Column {
 }
 
 export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
-  const doc = newPdf({ title: `Tax Invoice ${d.number}`, author: d.seller.name, margin: LEFT });
+  const doc = newPdf({ title: `${d.kind === 'QUOTATION' ? 'Quotation' : 'Tax Invoice'} ${d.number}`, author: d.seller.name, margin: LEFT });
   // pages are broken by hand, so text near the foot must never open a page by itself
   doc.page.margins.bottom = 0;
   doc.on('pageAdded', () => {
@@ -79,7 +79,7 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
     return at + h;
   };
   /** an IRN is one long word: break it into two printed lines */
-  const irnLines = (irn: string): string[] => (irn.length > 44 ? [`IRN: ${irn.slice(0, 44)}-`, `        ${irn.slice(44)}`] : [`IRN: ${irn}`]);
+  const irnLines = (irn: string): string[] => (irn.length > 44 ? [`IRN: ${irn.slice(0, 44)}-`, irn.slice(44)] : [`IRN: ${irn}`]);
   const ensure = (height: number): boolean => {
     if (y + height <= BOTTOM) return false;
     doc.addPage();
@@ -93,8 +93,10 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
     if (p.gstin) h += step(p.gstin, 8.5);
     return h + paraHeight(stateLine(p), w);
   };
-  const stateLine = (p: InvoiceParty): string =>
-    [p.state ? `State: ${p.state}` : '', p.stateCode ? `Code: ${p.stateCode}` : '', p.vendorCode ? `Vendor code: ${p.vendorCode}` : ''].filter(Boolean).join(' | ');
+  const stateLine = (p: InvoiceParty): string => {
+    const exp = d.layout === 'EXPORT';
+    return [p.state ? (exp ? p.state : `State: ${p.state}`) : '', p.stateCode ? `${exp ? 'State code' : 'Code'}: ${p.stateCode}` : '', p.vendorCode ? `Vendor code: ${p.vendorCode}` : ''].filter(Boolean).join(' | ');
+  };
   const party = (title: string, p: InvoiceParty, x: number, at: number, w: number): number => {
     let cy = line(title, x, at, { size: 9, bold: true }) + 5;
     cy = para(p.name, x, cy, w, { bold: true });
@@ -107,7 +109,10 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
     const e = d.einvoice;
     if (!e) return at;
     let cy = at;
-    for (const l of irnLines(e.irn)) cy = para(l, x, cy, w, { size: 7.6 });
+    const indent = textWidth(doc, 'IRN: ', style({ size: 7.6 }));
+    irnLines(e.irn).forEach((l, i) => {
+      cy = para(l, x + (i ? indent : 0), cy, w - (i ? indent : 0), { size: 7.6 });
+    });
     const ack = [e.ackNo ? `Ack. No.: ${e.ackNo}` : '', e.ackDate ? `Ack. Date: ${e.ackDate}` : ''].filter(Boolean).join('   |   ');
     return ack ? para(ack, x, cy + 1, w, { size: 7.6 }) : cy;
   };
@@ -115,11 +120,11 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   // ------------------------------------------------------------------------------------------------ head
   const s = d.seller;
   if (d.layout === 'STANDARD') {
-    line('TAX INVOICE', LEFT, y, { size: 23, bold: true });
+    line(d.title, LEFT, y, { size: 23, bold: true });
     if (d.copy) line(d.copy, LEFT, y + 31, { size: 7.5, color: theme.muted });
-    line('INVOICE NO.', 388, y + 8, { size: 7.2, color: theme.muted });
+    line(d.numberLabel.toUpperCase(), 388, y + 8, { size: 7.2, color: theme.muted });
     line(d.number, 466, y + 5, { size: d.number.length > 16 ? 9.5 : 12, bold: true });
-    line('INVOICE DATE', 388, y + 27, { size: 7.2, color: theme.muted });
+    line(d.dateLabel.toUpperCase(), 388, y + 27, { size: 7.2, color: theme.muted });
     line(d.date, 466, y + 25, { size: 10.5, bold: true });
     y += 44;
     rule(y);
@@ -166,19 +171,20 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
     y += 7;
     rule(y);
     y += 5;
-    line('TAX INVOICE', LEFT, y, { size: 19.5, bold: true });
+    line(d.title, LEFT, y, { size: 19.5, bold: true });
     if (d.copy) line(d.copy, LEFT, y + 27, { size: 7.5, color: theme.muted });
-    line('INVOICE NO.', 336, y + 4, { size: 7, color: theme.muted });
+    line(d.numberLabel.toUpperCase(), 336, y + 4, { size: 7, color: theme.muted });
     line(d.number, 336, y + 16, { size: d.number.length > 18 ? 9.5 : 11, bold: true });
     line('DATE', 475, y + 4, { size: 7, color: theme.muted });
     line(d.date, 475, y + 16, { size: 10, bold: true });
     y += d.copy ? 40 : 33;
-    y = para(d.exportStatement, LEFT, y, WIDTH, { size: 8.4, bold: true }) + 8;
+    if (d.exportStatement) y = para(d.exportStatement, LEFT, y, WIDTH, { size: 8.4, bold: true }) + 8;
+    else y += 9;
     // references box with the QR code
     const qrSize = d.einvoice?.qr ? 86 : 0;
     const inner = WIDTH - 22 - qrSize - 10;
     const top = y;
-    let cy = line(d.einvoice ? 'E-INVOICE & ORDER REFERENCES' : 'ORDER REFERENCES', LEFT + 11, y + 8, { size: 8.6, bold: true }) + 4;
+    let cy = line(d.einvoice ? 'E-INVOICE & ORDER REFERENCES' : d.kind === 'QUOTATION' ? 'QUOTATION REFERENCES' : 'ORDER REFERENCES', LEFT + 11, y + 8, { size: 8.6, bold: true }) + 4;
     cy = einvoice(LEFT + 11, cy, inner) + 3;
     const halfRef = (inner - 10) / 2;
     for (let i = 0; i < d.references.length; i += 2) {
@@ -249,19 +255,20 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   d.lines.forEach((item, index) => {
     const itemWidth = columns[1]!.width - PAD * 2;
     const detailHeight = item.details.reduce((n, t) => n + paraHeight(t, itemWidth, { size: 7.4, bold: t.endsWith(':') }), 0);
-    const height = Math.max(22, paraHeight(item.title, itemWidth, { size: 8, bold: true }) + detailHeight + 6);
+    const pad = standard ? 3.6 : 3;
+    const height = Math.max(22, paraHeight(item.title, itemWidth, { size: 8, bold: true }) + detailHeight + pad * 2);
     if (ensure(height)) tableHead();
     if (theme.zebra && index % 2 === 1) fill(LEFT, y, WIDTH, height, theme.zebra);
     let x = LEFT;
     for (const c of columns) {
       if (c.key === 'item') {
-        let cy = para(item.title, x + PAD, y + 3, itemWidth, { size: 8, bold: true });
+        let cy = para(item.title, x + PAD, y + pad, itemWidth, { size: 8, bold: true });
         for (const t of item.details) cy = para(t, x + PAD, cy, itemWidth, { size: 7.4, bold: t.endsWith(':') });
       } else {
         const value =
           c.key === 'qty' && !standard ? `${item.qty} ${item.unit}` : c.key === 'discount' ? item.discount || '—' : String(item[c.key as 'no' | 'hsn' | 'qty' | 'unit' | 'rate' | 'amount']);
         const small = textWidth(doc, value, style({ size: 7.8 })) > c.width - PAD * 2 ? 6.8 : 7.8;
-        line(value, x + PAD, y + 4, { size: small, align: c.right ? 'right' : 'left' }, c.width - PAD * 2);
+        line(value, x + PAD, y + pad + 1, { size: small, align: c.right ? 'right' : 'left' }, c.width - PAD * 2);
       }
       x += c.width;
     }
@@ -275,16 +282,13 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   const totalsW = 215;
   const wordsW = WIDTH - totalsW - 18;
   const totalsH = d.totals.length * 15 + 38;
-  const wordsH = 40 + paraHeight(d.amountInWords, wordsW) + (standard && d.totalTax ? 22 + paraHeight(`Tax in words: ${d.taxInWords}`, wordsW, { size: 7.8 }) : 0);
-  ensure(Math.max(totalsH, wordsH) + 8);
+  const wordsH = 40 + paraHeight(d.amountInWords, wordsW);
+  const taxH = standard && d.totalTax ? 22 + paraHeight(`Tax in words: ${d.taxInWords}`, WIDTH, { size: 7.8 }) : 0;
+  ensure(Math.max(totalsH, wordsH) + taxH + 8);
   const top = y;
   let wy = line(`Total quantity: ${d.totalQuantity}`, LEFT, top + 2, { size: 8.6, bold: true });
   wy = line('Amount in words', LEFT, wy + 5, { size: 8.8, bold: true });
   wy = para(d.amountInWords, LEFT, wy + 1, wordsW);
-  if (standard && d.totalTax) {
-    wy = line(`Total tax: ${d.totalTax}`, LEFT, wy + 5, { size: 8.6, bold: true });
-    wy = para(`Tax in words: ${d.taxInWords}`, LEFT, wy + 1, wordsW, { size: 7.8 });
-  }
   const tx = RIGHT - totalsW;
   let ty = top + 4;
   for (const t of d.totals) {
@@ -300,6 +304,10 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   ty += 28;
   if (!standard) box(tx, top, totalsW, ty - top + 2);
   y = Math.max(wy, ty) + 8;
+  if (standard && d.totalTax) {
+    y = line(`Total tax: ${d.totalTax}`, LEFT, y, { size: 8.6, bold: true });
+    y = para(`Tax in words: ${d.taxInWords}`, LEFT, y + 1, WIDTH, { size: 7.8 }) + 6;
+  }
   if (!standard || !d.totalTax) {
     ensure(26);
     rule(y);
@@ -311,14 +319,17 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   const declW = WIDTH - signW - 18;
   // the declaration and the signature stay together: measure the taller of the two before placing them
   const signH = paraHeight(`For ${d.seller.name}`, signW, { size: 8, bold: true }) + 52 + (d.signatory ? 22 : 11);
-  const declH = 28 + paraHeight(d.declaration, declW, { size: 7.8 }) + (d.notes ? 5 + paraHeight(`Notes: ${d.notes}`, declW, { size: 7.8 }) : 0);
+  const declH = (d.declaration ? 28 + paraHeight(d.declaration, declW, { size: 7.8 }) : 0) + (d.notes ? 5 + paraHeight(`Notes: ${d.notes}`, declW, { size: 7.8 }) : 0);
   ensure(Math.max(signH, declH) + 8);
   rule(y);
   y += 6;
-  let dy = line('Declaration', LEFT, y, { size: 8, bold: true });
-  dy = para(d.declaration, LEFT, dy + 1, declW, { size: 7.8 });
-  dy = line(`Tax payable on reverse charge: ${d.reverseCharge}`, LEFT, dy + 5, { size: 7.8 });
-  if (d.notes) dy = para(`Notes: ${d.notes}`, LEFT, dy + 5, declW, { size: 7.8 });
+  let dy = y;
+  if (d.declaration) {
+    dy = line('Declaration', LEFT, dy, { size: 8, bold: true });
+    dy = para(d.declaration, LEFT, dy + 1, declW, { size: 7.8 }) + 5;
+  }
+  if (d.reverseCharge) dy = line(`Tax payable on reverse charge: ${d.reverseCharge}`, LEFT, dy, { size: 7.8 }) + 5;
+  if (d.notes) dy = para(`Notes: ${d.notes}`, LEFT, dy, declW, { size: 7.8 });
   const sx = RIGHT - signW;
   let sy = para(`For ${d.seller.name}`, sx, y, signW, { size: 8, bold: true, align: 'center' });
   if (d.signature) picture(d.signature, sx + 30, sy + 3, signW - 60, 46, true);
@@ -350,7 +361,7 @@ export async function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
     doc.switchToPage(range.start + i);
     const fy = PAGE_H - 40;
     rule(fy - 6);
-    line('Computer Generated Invoice', LEFT, fy, { size: 7, color: theme.muted });
+    line(d.generated, LEFT, fy, { size: 7, color: theme.muted });
     line(d.printedOn, LEFT, fy + 11, { size: 7, color: theme.muted });
     line(`E. & O.E.${range.count > 1 ? `  |  Page ${i + 1} of ${range.count}` : ''}`, LEFT, fy + 11, { size: 7, color: theme.muted, align: 'right' }, WIDTH);
     if (d.stamp) {

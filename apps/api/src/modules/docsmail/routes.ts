@@ -14,6 +14,7 @@ import { mailAutomation } from './automation';
 import { certificatesService, lettersService } from './letters';
 import { mailService27 } from './mail';
 import { CATALOG, PRINT_KINDS, catalogCounts, catalogRecords, renderPrint } from './print';
+import { QUOTATION_TEMPLATES } from './quotation-excel';
 import type { PrintKind } from './print';
 
 const ok = (res: Response, data: unknown, status = 200) => res.status(status).json({ data });
@@ -28,11 +29,11 @@ export function createDocsMailRouter(): Router {
 
   // ---- print
   const pp = z.object({ pageId: z.string().min(1).max(80), id: z.string().uuid() }).strict();
-  const pq = z.object({ kind: z.enum(['standard', 'letterhead', 'commercial', 'word', 'excel', 'html']).default('standard'), copy: z.enum(['original', 'duplicate']).optional() }).strict();
+  const pq = z.object({ kind: z.enum(['standard', 'letterhead', 'commercial', 'word', 'excel', 'html']).default('standard'), copy: z.enum(['original', 'duplicate']).optional(), template: z.enum(QUOTATION_TEMPLATES).optional() }).strict();
   r.get('/print/:pageId/:id', validate({ params: pp, query: pq }), h(async (req, res) => {
     const p = validated(res, 'params', pp);
     const q = validated(res, 'query', pq);
-    const out = await renderPrint(callerOf(req), p.pageId, p.id, q.kind as PrintKind, q.copy);
+    const out = await renderPrint(callerOf(req), p.pageId, p.id, q.kind as PrintKind, q.copy, q.template);
     res.setHeader('Content-Type', out.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
     res.setHeader('Cache-Control', 'no-store');

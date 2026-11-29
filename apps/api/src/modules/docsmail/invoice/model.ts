@@ -1,4 +1,5 @@
-// The GST tax invoice as one model, drawn three ways (HTML view, PDF, Word) so that every copy says the same thing.
+// The GST tax invoice (and the quotation, which shares its design) as one model, drawn three ways (HTML view, PDF,
+// Word) so that every copy says the same thing.
 // Two layouts: STANDARD (navy, domestic supply) and EXPORT (black and white, SEZ / export under LUT without IGST).
 
 export type InvoiceLayout = 'STANDARD' | 'EXPORT';
@@ -42,13 +43,20 @@ export interface Pair {
 }
 
 export interface InvoiceDoc {
+  kind: 'INVOICE' | 'QUOTATION';
+  /** the large heading and the words beside it */
+  title: string;
+  numberLabel: string;
+  dateLabel: string;
+  /** "Computer Generated Invoice" in the foot of every page */
+  generated: string;
   layout: InvoiceLayout;
   number: string;
   date: string;
   /** "Original for Recipient" / "Duplicate" */
   copy: string;
   /** a document that is not final says so across the page */
-  stamp: '' | 'DRAFT - NOT A TAX INVOICE' | 'CANCELLED';
+  stamp: '' | 'DRAFT - NOT A TAX INVOICE' | 'DRAFT - NOT APPROVED' | 'CANCELLED';
   seller: {
     name: string;
     address: string[];

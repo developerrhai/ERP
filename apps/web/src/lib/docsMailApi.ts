@@ -1,4 +1,5 @@
 // Phase 27 client: print in 5 formats, Document Center, department mail, mail automation, letters, quality certificates.
+import { chooseQuotationTemplate } from '../components/QuotationTemplateDialog';
 import { api, download } from './api';
 
 type Row = Record<string, unknown>;
@@ -34,7 +35,11 @@ const qs = (o: Record<string, string | undefined>): string => {
 };
 
 export const docsMailApi = {
-  print: (pageId: string, id: string, kind: PrintKind) => download(`/print/${pageId}/${id}?kind=${kind}`),
+  print: async (pageId: string, id: string, kind: PrintKind) => {
+    // a quotation in Excel comes in the customers' own formats: the person picks one first
+    const template = pageId === 'sales-quotations' && kind === 'excel' ? await chooseQuotationTemplate() : 'standard';
+    return download(`/print/${pageId}/${id}?kind=${kind}${template === 'standard' ? '' : `&template=${template}`}`);
+  },
   catalog: () => api<CatalogEntry[]>('/doc-center/catalog'),
   records: (pageId: string, q: string) => api<CatalogRecord[]>(`/doc-center/catalog/${pageId}/records${qs({ q })}`),
   sendToDept: (b: { pageId: string; recordId: string; docNo?: string; toDepartmentId: string; note?: string; fromDepartmentId?: string | null }) => api<Row>('/doc-center/send', { method: 'POST', body: b }),

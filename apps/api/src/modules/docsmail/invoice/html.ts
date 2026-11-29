@@ -64,11 +64,11 @@ tr{page-break-inside:avoid}
 @media print{@page{size:A4;margin:0}body{background:#fff}.page{margin:0;box-shadow:none;width:210mm;min-height:297mm;page-break-after:always}.page:last-child{page-break-after:auto}}
 `;
 
-function party(title: string, p: InvoiceParty): string {
+function party(title: string, p: InvoiceParty, exp: boolean): string {
   return `<div class="party"><div class="h">${title}</div>
     <div class="strong">${esc(p.name)}</div>${lines(p.address)}
     ${when(p.gstin, `<div class="strong">GSTIN: ${esc(p.gstin)}</div>`)}
-    <div>${[when(p.state, `State: ${esc(p.state)}`), when(p.stateCode, `Code: ${esc(p.stateCode)}`), when(p.vendorCode, `Vendor code: ${esc(p.vendorCode)}`)].filter(Boolean).join(' | ')}</div></div>`;
+    <div>${[when(p.state, `${exp ? '' : 'State: '}${esc(p.state)}`), when(p.stateCode, `${exp ? 'State code' : 'Code'}: ${esc(p.stateCode)}`), when(p.vendorCode, `Vendor code: ${esc(p.vendorCode)}`)].filter(Boolean).join(' | ')}</div></div>`;
 }
 
 function qrImage(d: InvoiceDoc): string {
@@ -114,8 +114,8 @@ function totalsAndWords(d: InvoiceDoc): string {
 
 function signature(d: InvoiceDoc): string {
   return `<hr class="rule"><div class="sign"><div>
-      <div class="strong small">Declaration</div><div class="small">${esc(d.declaration)}</div>
-      <div class="small" style="margin-top:6px">Tax payable on reverse charge: ${esc(d.reverseCharge)}</div>
+      ${when(d.declaration, `<div class="strong small">Declaration</div><div class="small">${esc(d.declaration)}</div>`)}
+      ${when(d.reverseCharge, `<div class="small" style="margin-top:6px">Tax payable on reverse charge: ${esc(d.reverseCharge)}</div>`)}
       ${when(d.notes, `<div class="small" style="margin-top:6px">Notes: ${esc(d.notes)}</div>`)}
     </div><div class="signbox"><div class="strong small">For ${esc(d.seller.name)}</div>
       ${d.signature ? `<img alt="Signature and stamp" src="${src(d.signature)}">` : '<div class="signspace"></div>'}
@@ -123,12 +123,12 @@ function signature(d: InvoiceDoc): string {
 }
 
 const foot = (d: InvoiceDoc, page: string): string =>
-  `<div class="foot"><div><div>Computer Generated Invoice</div><div>${esc(d.printedOn)}</div></div><div>E. &amp; O.E.${page ? ` | ${page}` : ''}</div></div>`;
+  `<div class="foot"><div><div>${esc(d.generated)}</div><div>${esc(d.printedOn)}</div></div><div>E. &amp; O.E.${page ? ` | ${page}` : ''}</div></div>`;
 
 function standardBody(d: InvoiceDoc): string {
   const s = d.seller;
-  return `<div class="row"><div><div class="title">TAX INVOICE</div>${when(d.copy, `<div class="small">${esc(d.copy)}</div>`)}</div>
-      <div class="meta"><span class="label">Invoice no.</span><span class="big">${esc(d.number)}</span><span class="label">Invoice date</span><span class="big">${esc(d.date)}</span></div></div>
+  return `<div class="row"><div><div class="title">${esc(d.title)}</div>${when(d.copy, `<div class="small">${esc(d.copy)}</div>`)}</div>
+      <div class="meta"><span class="label">${esc(d.numberLabel)}</span><span class="big">${esc(d.number)}</span><span class="label">${esc(d.dateLabel)}</span><span class="big">${esc(d.date)}</span></div></div>
     <hr class="rule">
     <div class="row"><div>
       ${d.logo ? `<img class="logo" alt="Company logo" src="${src(d.logo)}">` : ''}
@@ -139,7 +139,7 @@ function standardBody(d: InvoiceDoc): string {
     </div>${qrImage(d)}</div>
     ${when(d.exportStatement, `<div class="statement">${esc(d.exportStatement)}</div>`)}
     <hr class="rule">
-    <div class="two">${party('BILL TO', d.buyer)}${party('SHIP TO', d.shipTo)}</div>
+    <div class="two">${party('BILL TO', d.buyer, false)}${party('SHIP TO', d.shipTo, false)}</div>
     <hr class="rule">
     <div class="refs">${d.references.map((r, i) => `<div class="${i === 0 ? 'strong' : ''}">${esc(r.label)}: ${esc(r.value)}</div>`).join('')}</div>`;
 }
@@ -152,14 +152,14 @@ function exportBody(d: InvoiceDoc): string {
     <div class="small">${[when(s.gstin, `GSTIN: ${esc(s.gstin)}`), when(s.pan, `PAN: ${esc(s.pan)}`), `${esc(s.state)}, Code: ${esc(s.stateCode)}`].filter(Boolean).join(' | ')}</div>
     <div class="small">${[when(s.email, `Email: ${esc(s.email)}`), when(d.lut, `LUT / Bond No.: ${esc(d.lut?.number ?? '')}`)].filter(Boolean).join(' | ')}</div>
     <hr class="rule">
-    <div class="row"><div><div class="title">TAX INVOICE</div>${when(d.copy, `<div class="small">${esc(d.copy)}</div>`)}</div>
-      <div class="meta"><span class="label">Invoice no.</span><span class="big">${esc(d.number)}</span><span class="label">Date</span><span class="big">${esc(d.date)}</span></div></div>
-    <div class="statement">${esc(d.exportStatement)}</div>
+    <div class="row"><div><div class="title">${esc(d.title)}</div>${when(d.copy, `<div class="small">${esc(d.copy)}</div>`)}</div>
+      <div class="meta"><span class="label">${esc(d.numberLabel)}</span><span class="big">${esc(d.number)}</span><span class="label">Date</span><span class="big">${esc(d.date)}</span></div></div>
+    ${when(d.exportStatement, `<div class="statement">${esc(d.exportStatement)}</div>`)}
     <div class="box"><div class="row"><div>
-      <div class="h">${d.einvoice ? 'E-INVOICE &amp; ORDER REFERENCES' : 'ORDER REFERENCES'}</div>${einvoiceText(d)}
+      <div class="h">${d.einvoice ? 'E-INVOICE &amp; ORDER REFERENCES' : d.kind === 'QUOTATION' ? 'QUOTATION REFERENCES' : 'ORDER REFERENCES'}</div>${einvoiceText(d)}
       <div class="refs small" style="margin-top:6px">${d.references.map((r) => `<div>${esc(r.label)}: ${esc(r.value)}</div>`).join('')}</div>
     </div>${qrImage(d)}</div></div>
-    <div class="two">${party('BILL TO', d.buyer)}${party('SHIP TO', d.shipTo)}</div>
+    <div class="two">${party('BILL TO', d.buyer, true)}${party('SHIP TO', d.shipTo, true)}</div>
     ${d.lut ? `<div class="box"><div class="refs small">
       <div class="strong" style="font-size:13px">LUT / Bond No.: ${esc(d.lut.number)}</div><div>${when(d.lut.period, `Period: ${esc(d.lut.period)}`)}</div>
       <div>Reference: ${esc(d.lut.reference)}</div><div>${when(d.lut.forgone, `${esc(d.lut.forgoneLabel)}: ${esc(d.lut.forgone)}`)}</div></div></div>` : ''}`;
@@ -173,7 +173,7 @@ export function invoiceHtml(d: InvoiceDoc): string {
         <table class="annex"><tbody>${d.eway.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.value)}</td></tr>`).join('')}</tbody></table>${foot(d, `Page 2 of ${pages}`)}</section>`
     : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tax Invoice ${esc(d.number)}</title><style>${CSS}</style></head><body><main class="inv${d.layout === 'EXPORT' ? ' export' : ''}">
+<title>${d.kind === 'QUOTATION' ? 'Quotation' : 'Tax Invoice'} ${esc(d.number)}</title><style>${CSS}</style></head><body><main class="inv${d.layout === 'EXPORT' ? ' export' : ''}">
 <section class="page">${stamp}${d.layout === 'EXPORT' ? exportBody(d) : standardBody(d)}${itemsTable(d)}${totalsAndWords(d)}${signature(d)}${foot(d, pages > 1 ? `Page 1 of ${pages}` : '')}</section>
 ${annex}</main></body></html>`;
 }

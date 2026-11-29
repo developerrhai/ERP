@@ -14,7 +14,9 @@ import { typedSchema } from '../inventory/definitions';
 import { getPrintDataBuilder } from '../../kit/print';
 import type { PrintDto } from '../../kit/print';
 import { letterheadFor, recordPdfService } from '../records/pdf';
-import { invoiceFile } from './invoice';
+import { invoiceFile, quotationFile } from './invoice';
+import { quotationWorkbook } from './quotation-excel';
+import type { QuotationTemplate } from './quotation-excel';
 import type { Caller } from '../records/service';
 import { stripHtml } from './letters';
 import { salesCopyMark, salesPrint } from './sales-print';
@@ -504,7 +506,7 @@ export async function excelOf(dto: PrintDto, copy: string): Promise<Buffer> {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-export async function renderPrint(caller: Caller, pageId: string, id: string, kind: PrintKind, copyParam?: string): Promise<{ buffer: Buffer; contentType: string; filename: string }> {
+export async function renderPrint(caller: Caller, pageId: string, id: string, kind: PrintKind, copyParam?: string, template?: QuotationTemplate): Promise<{ buffer: Buffer; contentType: string; filename: string }> {
   // reading the record first applies the caller's page and plant rights to every format
   const { dto, status } = await buildPrintDto(caller, pageId, id);
   if (kind === 'html' && pageId !== 'sales-invoices') throw Errors.validation({ kind: 'The on-screen view is only for sales invoices.' });
@@ -514,6 +516,22 @@ export async function renderPrint(caller: Caller, pageId: string, id: string, ki
     const file = await invoiceFile(id, kind === 'html' ? 'html' : kind === 'word' ? 'word' : 'pdf', label);
     // looking at the view does not use up the "Original" copy
     const copy = kind === 'html' ? 'Preview' : label;
+    await recordAudit({ action: 'PRINT_RENDERED', actorId: caller.auth.userId, targetType: 'record', targetId: id, meta: caller.meta, detail: { pageId, code: file.number, kind, copy, ...(caller.ctx.unitId ? { unitId: caller.ctx.unitId } : {}) } });
+    return { buffer: file.buffer, contentType: file.contentType, filename: file.filename };
+  }
+  if (template && (pageId !== 'sales-quotations' || kind !== 'excel')) throw Errors.validation({ template: 'Excel formats are only for quotations.' });
+  // a quotation in one of the customers' own Excel formats
+  if (template) {
+    const copy = await copyLabel(id, pageId, status, copyParam);
+    const file = await quotationWorkbook(id, template);
+    await recordAudit({ action: 'PRINT_RENDERED', actorId: caller.auth.userId, targetType: 'record', targetId: id, meta: caller.meta, detail: { pageId, code: file.number, kind, template, copy, ...(caller.ctx.unitId ? { unitId: caller.ctx.unitId } : {}) } });
+    return { buffer: file.buffer, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename: file.filename };
+  }
+  // the quotation is printed in the same design as the invoice (PDF and Word); the plain Excel stays a data copy
+  if (pageId === 'sales-quotations' && kind !== 'excel') {
+    const copy = await copyLabel(id, pageId, status, copyParam);
+    const extra = await controlService.printFacts(pageId, id, 'pdf');
+    const file = await quotationFile(id, kind === 'word' ? 'word' : 'pdf', extra);
     await recordAudit({ action: 'PRINT_RENDERED', actorId: caller.auth.userId, targetType: 'record', targetId: id, meta: caller.meta, detail: { pageId, code: file.number, kind, copy, ...(caller.ctx.unitId ? { unitId: caller.ctx.unitId } : {}) } });
     return { buffer: file.buffer, contentType: file.contentType, filename: file.filename };
   }

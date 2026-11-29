@@ -13,14 +13,14 @@ import { settingsService } from '../../settings/service';
 import { DECLARATION, longDate, totalQuantityOf } from './model';
 import type { InvoiceDoc, InvoiceImage, InvoiceParty, Pair } from './model';
 
-const S = (v: unknown): string => (v === null || v === undefined ? '' : String(v as string | number).trim());
-const N = (v: unknown): number => Number(S(v) || '0');
-const money = (v: number): string => groupIndian(v, 2);
-const qtyText = (v: number): string => String(Math.round(v * 1000) / 1000);
-const words = (amount: number): string => rupeesInWords(amount).replace(/^Rupees/, 'INR');
-const lines = (...parts: unknown[]): string[] => parts.map(S).filter(Boolean);
-const pairs = (list: [string, unknown][]): Pair[] => list.map(([label, value]) => ({ label, value: S(value) })).filter((p) => p.value !== '');
-const one = async (sql: string, ...args: unknown[]): Promise<Row | undefined> => (await query(prisma, sql, ...args))[0];
+export const S = (v: unknown): string => (v === null || v === undefined ? '' : String(v as string | number).trim());
+export const N = (v: unknown): number => Number(S(v) || '0');
+export const money = (v: number): string => groupIndian(v, 2);
+export const qtyText = (v: number): string => String(Math.round(v * 1000) / 1000);
+export const words = (amount: number): string => rupeesInWords(amount).replace(/^Rupees/, 'INR');
+export const lines = (...parts: unknown[]): string[] => parts.map(S).filter(Boolean);
+export const pairs = (list: [string, unknown][]): Pair[] => list.map(([label, value]) => ({ label, value: S(value) })).filter((p) => p.value !== '');
+export const one = async (sql: string, ...args: unknown[]): Promise<Row | undefined> => (await query(prisma, sql, ...args))[0];
 
 /** A PNG or JPEG stored in the ERP with its pixel size; anything else cannot be drawn and is left out. */
 export function imageOf(data: Buffer | null | undefined): InvoiceImage | null {
@@ -44,8 +44,11 @@ const storedImage = async (fileId: unknown): Promise<InvoiceImage | null> => {
   return imageOf(file?.buffer);
 };
 
+/** a description may hold several specification lines: new lines, or " | " where only one line can be typed */
+export const detailLines = (text: string): string[] => text.split(/\r?\n|\s\|\s/).map((x) => x.trim()).filter(Boolean);
+
 /** The address of a customer of one kind (billing / shipping), else the default one, else any. */
-async function addressOf(customerId: string, kind: 'BILL' | 'SHIP'): Promise<Row | undefined> {
+export async function addressOf(customerId: string, kind: 'BILL' | 'SHIP'): Promise<Row | undefined> {
   return one(
     `SELECT line1, line2, city, district, pincode, state_code, country, gstin FROM customer_addresses WHERE customer_id = $1::uuid
       ORDER BY (upper(type) LIKE $2) DESC, is_default DESC, label NULLS LAST, id LIMIT 1`,
@@ -54,7 +57,7 @@ async function addressOf(customerId: string, kind: 'BILL' | 'SHIP'): Promise<Row
   );
 }
 
-function partyOf(customer: Row, address: Row | undefined, stateName: (code: string) => string): InvoiceParty {
+export function partyOf(customer: Row, address: Row | undefined, stateName: (code: string) => string): InvoiceParty {
   const code = S(address?.state_code) || S(customer.state_code);
   const cityLine = [S(address?.city), S(address?.district) !== S(address?.city) ? S(address?.district) : ''].filter(Boolean).join(', ');
   return {
@@ -67,18 +70,53 @@ function partyOf(customer: Row, address: Row | undefined, stateName: (code: stri
   };
 }
 
-const istNow = (): { date: string; time: string } => {
+export const istNow = (): { date: string; time: string } => {
   const iso = new Date(Date.now() + 19_800_000).toISOString();
   return { date: longDate(iso.slice(0, 10)), time: iso.slice(11, 16) };
 };
 
+/** The head of the document: who issues it (plant, company and letterhead settings), with the logo. */
+export async function issuerOf(unitId: string) {
+  const [unit, company, letterhead] = await Promise.all([
+    one(`SELECT * FROM units WHERE id = $1::uuid`, unitId),
+    one(`SELECT * FROM companies ORDER BY created_at LIMIT 1`),
+    settingsService.getLetterhead(),
+  ]);
+  const lh = letterhead.value;
+  // unpaginated: the fixed list of GST state codes
+  const states = new Map((await query(prisma, `SELECT code, name FROM gst_states ORDER BY code LIMIT 100`)).map((x) => [S(x.code), S(x.name)]));
+  const stateName = (code: string): string => states.get(code) ?? '';
+  const gstin = S(unit?.gstin) || S(company?.gstin) || lh.gstin;
+  const sellerState = S(unit?.state_code) || gstin.slice(0, 2);
+  const unitAddress = lines(unit?.address, [S(unit?.city), S(unit?.pincode)].filter(Boolean).join(' - '), [stateName(sellerState), 'India'].filter(Boolean).join(', '));
+  const seller: InvoiceDoc['seller'] = {
+    name: (lh.legalName || S(company?.legal_name) || lh.companyName).toUpperCase(),
+    // the set-up screen's placeholder text is never printed as an address
+    address: unitAddress.length > 1 || /^configure /i.test(lh.address) || !lh.address ? unitAddress : lines(lh.address),
+    gstin,
+    pan: lh.pan || S(company?.pan) || gstin.slice(2, 12),
+    state: stateName(sellerState),
+    stateCode: sellerState,
+    email: S(unit?.email) || lh.email,
+    phone: S(unit?.phone) || lh.phone,
+  };
+  return {
+    lh,
+    seller,
+    unitAddress,
+    stateName,
+    logo: await storedImage(lh.logoFileId),
+    signatureImage: () => storedImage(lh.signatureFileId),
+    // the line "Authorised Signatory" is always printed; only a person's name or title is added above it
+    signatory: /^authori[sz]ed signatory$/i.test(lh.signatory.trim()) ? '' : lh.signatory,
+  };
+}
+
 export async function invoiceDoc(invoiceId: string, copyName: string): Promise<InvoiceDoc> {
   const inv = await one(`SELECT * FROM sales_invoices WHERE id = $1::uuid AND deleted_at IS NULL`, invoiceId);
   if (!inv) throw Errors.notFound('Invoice not found.');
-  const [unit, company, letterhead, customer, order] = await Promise.all([
-    one(`SELECT * FROM units WHERE id = $1::uuid`, S(inv.unit_id)),
-    one(`SELECT * FROM companies ORDER BY created_at LIMIT 1`),
-    settingsService.getLetterhead(),
+  const [issuer, customer, order] = await Promise.all([
+    issuerOf(S(inv.unit_id)),
     one(`SELECT * FROM customers WHERE id = $1::uuid`, S(inv.customer_id)),
     one(
       `SELECT o.customer_po_no, o.customer_po_date, o.ship_to, o.number, p.name AS terms
@@ -87,13 +125,8 @@ export async function invoiceDoc(invoiceId: string, copyName: string): Promise<I
     ),
   ]);
   if (!customer) throw Errors.notFound('Customer not found.');
-  const lh = letterhead.value;
-  // unpaginated: the fixed list of GST state codes
-  const states = new Map((await query(prisma, `SELECT code, name FROM gst_states ORDER BY code LIMIT 100`)).map((x) => [S(x.code), S(x.name)]));
-  const stateName = (code: string): string => states.get(code) ?? '';
-  const gstin = S(unit?.gstin) || S(company?.gstin) || lh.gstin;
-  const sellerState = S(unit?.state_code) || gstin.slice(0, 2);
-  const unitAddress = lines(unit?.address, [S(unit?.city), S(unit?.pincode)].filter(Boolean).join(' - '), [stateName(sellerState), 'India'].filter(Boolean).join(', '));
+  const { lh, seller, unitAddress, stateName } = issuer;
+  const gstin = seller.gstin;
 
   // unpaginated: the lines of one invoice
   const rows = await query(
@@ -120,8 +153,6 @@ export async function invoiceDoc(invoiceId: string, copyName: string): Promise<I
   const number = S(inv.number);
   const date = longDate(inv.invoice_date);
 
-  // a description may hold several specification lines: new lines, or " | " where only one line can be typed
-  const detailLines = (text: string): string[] => text.split(/\r?\n|\s\|\s/).map((x) => x.trim()).filter(Boolean);
   const printed = rows.map((l, i) => {
     const name = S(l.item_name);
     const description = detailLines(S(l.description));
@@ -227,26 +258,21 @@ export async function invoiceDoc(invoiceId: string, copyName: string): Promise<I
 
   const now = istNow();
   return {
+    kind: 'INVOICE',
+    title: 'TAX INVOICE',
+    numberLabel: 'Invoice no.',
+    dateLabel: 'Invoice date',
+    generated: 'Computer Generated Invoice',
     layout,
     number,
     date,
-    copy: posted ? (copyName === 'Original' ? 'Original for Recipient' : copyName) : '',
+    // an e-invoice (with an IRN) carries no Original / Duplicate marking under its heading
+    copy: posted && !irn ? (copyName === 'Original' ? 'Original for Recipient' : copyName) : '',
     stamp: cancelled ? 'CANCELLED' : posted ? '' : 'DRAFT - NOT A TAX INVOICE',
-    seller: {
-      name: (lh.legalName || S(company?.legal_name) || lh.companyName).toUpperCase(),
-      // the set-up screen's placeholder text is never printed as an address
-      address: unitAddress.length > 1 || /^configure /i.test(lh.address) || !lh.address ? unitAddress : lines(lh.address),
-      gstin,
-      pan: lh.pan || S(company?.pan) || gstin.slice(2, 12),
-      state: stateName(sellerState),
-      stateCode: sellerState,
-      email: S(unit?.email) || lh.email,
-      phone: S(unit?.phone) || lh.phone,
-    },
-    logo: await storedImage(lh.logoFileId),
-    signature: posted ? await storedImage(lh.signatureFileId) : null,
-    // the line "Authorised Signatory" is always printed; only a person's name or title is added above it
-    signatory: /^authori[sz]ed signatory$/i.test(lh.signatory.trim()) ? '' : lh.signatory,
+    seller,
+    logo: issuer.logo,
+    signature: posted ? await issuer.signatureImage() : null,
+    signatory: issuer.signatory,
     einvoice,
     buyer,
     shipTo,
