@@ -564,6 +564,7 @@ function V40Body({
     if (!cfg.path) return;
     setMsg('');
     let done = 0;
+    let refused = '';
     for (const id of ids) {
       try {
         const d = await getDoc(cfg.path, id);
@@ -571,10 +572,12 @@ function V40Body({
         await verb(cfg.path, id, 'submit', {}, d.version);
         done += 1;
       } catch (e) {
-        setMsg(toUiMessage(e));
+        refused = toUiMessage(e);
+        setMsg(refused);
       }
     }
-    toast(`${done} submitted`);
+    // when nothing went through, the pop-up says why: "0 submitted" alone hid the reason
+    toast(!done && refused ? refused : `${done} submitted`);
     setPicked(new Set());
     reload();
   }

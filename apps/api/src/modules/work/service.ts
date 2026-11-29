@@ -168,7 +168,8 @@ async function notifyDept(
     type,
     title,
     body,
-    link: '/m/dept-inbox',
+    // every department can open its Approval Inbox; /m/dept-inbox is for administrators only
+    link: '/m/my-approvals',
     entityType: 'work_movement',
     entityId: movementId,
     dedupeKey: dedupe,

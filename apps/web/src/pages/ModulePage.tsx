@@ -266,7 +266,12 @@ function GuardedPage({ user, page, sub }: { user: User; page: PageLookup; sub?: 
   if (perms.error) {
     return <NotFoundPage title="Could not open this page" message={perms.error} />;
   }
-  if (!perms.actions.view) return <AccessDenied />;
+  if (!perms.actions.view) {
+    // the all-department inbox and work center are for administrators; older notices and dashboard figures still
+    // point there, so everybody else is taken to their own department's inbox
+    if (pageId === 'dept-inbox' || pageId === 'dept-work') return <Navigate to="/m/my-approvals" replace />;
+    return <AccessDenied />;
+  }
 
   return (
     <>

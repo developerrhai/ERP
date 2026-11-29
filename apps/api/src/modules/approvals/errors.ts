@@ -56,6 +56,13 @@ export const ApprovalErrors = {
       'NO_ELIGIBLE_APPROVER',
       `Nobody other than you can approve level ${level} (${role}). Ask the administrator to assign an approver.`,
     ),
+  /** People hold the last level, but none of them may approve an amount this large. */
+  approverLimitTooLow: (level: number, role: string, amount: string | number) =>
+    new AppError(
+      422,
+      'NO_ELIGIBLE_APPROVER',
+      `Nobody other than you who can approve level ${level} (${role}) has an approval limit of ${formatInr(amount)} or more. Ask the administrator to raise the limit in User Master.`,
+    ),
   alreadyPending: () => new AppError(409, 'ALREADY_PENDING', 'Already pending approval.'),
   notSubmittable: (status: string) =>
     new AppError(

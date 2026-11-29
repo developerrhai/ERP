@@ -405,7 +405,12 @@ export const approvalService = {
               ? pool.filter((p) => (p.approvalLimit ?? new Prisma.Decimal(0)).gte(amount))
               : pool;
           if (usable.length === 0) {
-            throw ApprovalErrors.noEligibleApprover(rule.level, await approverLabel(tx, rule));
+            const label = await approverLabel(tx, rule);
+            // say which of the two is wrong: no such person at all, or only people whose limit is too small
+            if (pool.length > 0 && amount !== null) {
+              throw ApprovalErrors.approverLimitTooLow(rule.level, label, amount.toString());
+            }
+            throw ApprovalErrors.noEligibleApprover(rule.level, label);
           }
         }
         const request = await tx.approvalRequest.create({
