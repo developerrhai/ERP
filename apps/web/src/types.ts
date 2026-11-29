@@ -234,6 +234,12 @@ export interface Letterhead {
   showGstin?: boolean;
   showPan?: boolean;
   showCin?: boolean;
+  /** picture of the signature / stamp printed on posted tax invoices */
+  signatureFileId?: string | null;
+  /** Letter of Undertaking for zero-rated supplies, dates as YYYY-MM-DD */
+  lutNumber?: string;
+  lutValidFrom?: string;
+  lutValidTo?: string;
 }
 
 export interface AuditLog {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Field } from '../../components/Field';
+import { StoredImage } from '../../components/StoredImage';
 import { useToast } from '../../components/Toast';
 import { toUiError } from '../../lib/errors';
 import { useUnsavedGuard } from '../../lib/unsaved';
@@ -45,6 +46,10 @@ export const LETTERHEAD_LABELS: Record<keyof Letterhead, string> = {
   showGstin: 'Show GSTIN',
   showPan: 'Show PAN',
   showCin: 'Show CIN',
+  signatureFileId: 'Signature / Stamp File',
+  lutNumber: 'LUT / Bond No.',
+  lutValidFrom: 'LUT valid from',
+  lutValidTo: 'LUT valid to',
 };
 
 const MAX: Partial<Record<keyof Letterhead, number>> = {
@@ -98,6 +103,7 @@ export function LetterheadPage({ actions }: { actions: ActionSet }) {
   const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadingSignature, setUploadingSignature] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const inFlight = useRef(false);
   const canEdit = actions.controls;
@@ -118,6 +124,8 @@ export function LetterheadPage({ actions }: { actions: ActionSet }) {
     if (value.showGstin !== baseline.showGstin) return true;
     if (value.showPan !== baseline.showPan) return true;
     if (value.showCin !== baseline.showCin) return true;
+    if ((value.signatureFileId ?? null) !== (baseline.signatureFileId ?? null)) return true;
+    if ((['lutNumber', 'lutValidFrom', 'lutValidTo'] as const).some((k) => (value[k] ?? '') !== (baseline[k] ?? ''))) return true;
     return false;
   };
 
@@ -142,6 +150,22 @@ export function LetterheadPage({ actions }: { actions: ActionSet }) {
   const onRemoveLogo = (): void => {
     if (!value) return;
     setValue({ ...value, logoFileId: null });
+  };
+
+  const onSignatureSelected = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = e.target.files?.[0];
+    if (!file || !value) return;
+    setUploadingSignature(true);
+    try {
+      const res = await uploadFile(file);
+      setValue({ ...value, signatureFileId: res.id });
+      toast(`Signature uploaded: ${file.name}. Save the letterhead to use it.`);
+    } catch {
+      toast('Failed to upload the signature.');
+    } finally {
+      setUploadingSignature(false);
+      e.target.value = '';
+    }
   };
 
   const onTestPdf = async (): Promise<void> => {
@@ -233,8 +257,8 @@ export function LetterheadPage({ actions }: { actions: ActionSet }) {
                 <label htmlFor="logo-upload">Company Logo</label>
                 {value.logoFileId ? (
                   <div className="x-d-flex x-ai-center x-gap-12px x-mt-4px">
-                    <img
-                      src={`/api/v1/files/${value.logoFileId}`}
+                    <StoredImage
+                      fileId={value.logoFileId}
                       alt="Logo preview"
                       className="x-h-44px x-object-fit-contain x-bd-1px-solid-line x-r-6px x-p-4px"
                     />
@@ -333,6 +357,53 @@ export function LetterheadPage({ actions }: { actions: ActionSet }) {
                 </label>
               </div>
             </div>
+            <fieldset className="x-mt-8px">
+              <legend>Tax invoice</legend>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="signature-upload">Signature / stamp (PNG or JPG)</label>
+                  {value.signatureFileId ? (
+                    <div className="x-d-flex x-ai-center x-gap-12px x-mt-4px">
+                      <StoredImage
+                        fileId={value.signatureFileId}
+                        alt="Signature preview"
+                        className="x-h-44px x-object-fit-contain x-bd-1px-solid-line x-r-6px x-p-4px"
+                      />
+                      {canEdit ? (
+                        <button type="button" className="btn sm danger" onClick={() => setValue({ ...value, signatureFileId: null })}>
+                          Remove Signature
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : canEdit ? (
+                    <input
+                      id="signature-upload"
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      disabled={uploadingSignature}
+                      onChange={(e) => void onSignatureSelected(e)}
+                    />
+                  ) : (
+                    <span className="v8-sub">No signature configured</span>
+                  )}
+                  <small>Printed on posted invoices only, never on a draft.</small>
+                </div>
+                {(['lutNumber', 'lutValidFrom', 'lutValidTo'] as const).map((k) => (
+                  <Field
+                    key={k}
+                    label={LETTERHEAD_LABELS[k]}
+                    name={k}
+                    value={value[k] ?? ''}
+                    readOnly={!canEdit}
+                    type={k === 'lutNumber' ? 'text' : 'date'}
+                    autoComplete="off"
+                    error={fieldErrors[k]}
+                    onChange={(e) => setValue({ ...value, [k]: k === 'lutNumber' ? e.target.value.toUpperCase() : e.target.value })}
+                  />
+                ))}
+              </div>
+              <p className="v8-sub">The LUT details are printed on SEZ and export invoices raised without IGST.</p>
+            </fieldset>
             <div className="actions letterhead-actions">
               {canEdit ? (
                 <button type="submit" className="btn primary" disabled={pending}>
@@ -372,8 +443,8 @@ export function LetterheadPreview({ value }: { value: Letterhead }) {
       <div className="v92-payslip-preview letterhead-preview" data-testid="letterhead-preview">
         <div className="ph" style={{ borderTop: `4px solid ${value.primaryColor || '#1B365D'}` }}>
           {value.logoFileId ? (
-            <img
-              src={`/api/v1/files/${value.logoFileId}`}
+            <StoredImage
+              fileId={value.logoFileId}
               alt="Letterhead Logo"
               className="x-maxh-44px x-object-fit-contain x-mb-8px"
             />

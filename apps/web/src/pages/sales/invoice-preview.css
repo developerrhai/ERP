@@ -1,0 +1,12 @@
+/* the tax invoice preview: wide enough for an A4 page, scrolling inside its own frame */
+.invoice-frame {
+  width: 100%;
+  height: 68vh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #eef1f4;
+}
+.modal:has(.invoice-frame) {
+  width: min(96vw, 940px);
+  max-width: min(96vw, 940px);
+}

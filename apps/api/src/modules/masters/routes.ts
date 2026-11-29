@@ -265,8 +265,19 @@ export function createMastersRouter(): Router {
     }),
   );
 
+  const addressBody = z
+    .object({
+      line1: z.string().trim().max(200),
+      line2: z.string().trim().max(200).nullish(),
+      city: z.string().trim().max(100),
+      pincode: z.string().trim().regex(/^(\d{6})?$/, 'A PIN code has 6 digits.').nullish(),
+    })
+    .strict();
   const customerUpdate = z
     .object({
+      vendorCode: z.string().trim().max(30).nullish(),
+      billingAddress: addressBody.optional(),
+      shippingAddress: addressBody.optional(),
       name: z.string().trim().min(2).max(150).optional(),
       legalName: z.string().trim().max(200).nullish(),
       groupId: uuid.nullish(),

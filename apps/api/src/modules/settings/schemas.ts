@@ -51,6 +51,11 @@ export const letterheadSchema = z
     showGstin: z.boolean().default(true),
     showPan: z.boolean().default(true),
     showCin: z.boolean().default(true),
+    // printed on tax invoices; left out of the setting until someone fills them
+    signatureFileId: z.string().uuid('Invalid signature file id.').nullable().optional(),
+    lutNumber: text(40).optional(),
+    lutValidFrom: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Choose a date.').optional(),
+    lutValidTo: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Choose a date.').optional(),
   })
   .strict();
 export type Letterhead = z.output<typeof letterheadSchema>;

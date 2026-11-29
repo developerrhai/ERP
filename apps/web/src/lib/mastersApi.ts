@@ -72,7 +72,18 @@ export interface PartyBase {
   version: number;
 }
 
+export interface PartyAddress {
+  line1: string;
+  line2?: string | null;
+  city: string;
+  pincode?: string | null;
+}
+
 export interface Customer extends PartyBase {
+  /** our vendor code in the customer's books, printed on invoices */
+  vendorCode?: string | null;
+  /** sent by GET /customers/:id */
+  addresses?: (PartyAddress & { type: 'BILLING' | 'SHIPPING' })[];
   creditLimit: string | null;
   creditDays: number | null;
   tier: 'A' | 'B' | 'C' | 'D';
@@ -138,6 +149,10 @@ export interface CustomerEdit {
   legalName?: string | null;
   tier?: 'A' | 'B' | 'C' | 'D';
   status?: 'ACTIVE' | 'INACTIVE';
+  vendorCode?: string | null;
+  /** an empty first line removes the address */
+  billingAddress?: PartyAddress;
+  shippingAddress?: PartyAddress;
 }
 /** Everyday details only: GSTIN / PAN / credit limit have their own controlled paths. */
 export const updateCustomer = (id: string, version: number, body: CustomerEdit) =>

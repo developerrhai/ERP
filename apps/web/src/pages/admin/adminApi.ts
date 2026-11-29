@@ -252,7 +252,7 @@ export async function uploadFile(
     method: 'POST',
     body: {
       filename: file.name,
-      contentType: file.type || 'application/octet-stream',
+      mimeType: file.type || 'application/octet-stream',
       dataBase64: base64,
     },
   });

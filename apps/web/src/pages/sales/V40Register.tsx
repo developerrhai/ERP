@@ -7,6 +7,7 @@ import { HolderNote, useHolders } from '../../components/HolderNote';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { InvoicePreview } from './InvoicePreview';
 import { EmailDocDialog } from '../../components/EmailDocDialog';
 import { Modal } from '../../components/Modal';
 import { MoveForwardDialog } from '../../components/MoveForward';
@@ -447,6 +448,8 @@ function V40Body({
   const [reviewMany, setReviewMany] = useState<V40Row[] | null>(null);
   const detailBox = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState<string | null>(null);
+  /** the sales invoice shown as it will be shared */
+  const [preview, setPreview] = useState<{ id: string; number: string } | null>(null);
   const [askDelete, setAskDelete] = useState<string[] | null>(null);
   const [moving, setMoving] = useState<V40Row | null>(null);
   const [tick, setTick] = useState(0);
@@ -675,6 +678,11 @@ function V40Body({
       ) : null}
       {cfg.print && !noRecord(r) ? (
         <>
+          {pageId === 'sales-invoices' ? (
+            <button type="button" className="btn sm" onClick={() => setPreview({ id: recordOf(r), number: r.number ?? '' })}>
+              Preview
+            </button>
+          ) : null}
           <button type="button" className="btn sm" onClick={() => setEmail(recordOf(r))}>
             Email
           </button>
@@ -1162,6 +1170,7 @@ function V40Body({
       {email ? (
         <EmailDocDialog docType={recPage} docId={email} onClose={() => setEmail(null)} />
       ) : null}
+      {preview ? <InvoicePreview invoiceId={preview.id} number={preview.number} onClose={() => setPreview(null)} /> : null}
       {detail ? (
         <Modal
           title={detail.number || cfg.noun}

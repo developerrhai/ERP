@@ -28,7 +28,7 @@ export function createDocsMailRouter(): Router {
 
   // ---- print
   const pp = z.object({ pageId: z.string().min(1).max(80), id: z.string().uuid() }).strict();
-  const pq = z.object({ kind: z.enum(['standard', 'letterhead', 'commercial', 'word', 'excel']).default('standard'), copy: z.enum(['original', 'duplicate']).optional() }).strict();
+  const pq = z.object({ kind: z.enum(['standard', 'letterhead', 'commercial', 'word', 'excel', 'html']).default('standard'), copy: z.enum(['original', 'duplicate']).optional() }).strict();
   r.get('/print/:pageId/:id', validate({ params: pp, query: pq }), h(async (req, res) => {
     const p = validated(res, 'params', pp);
     const q = validated(res, 'query', pq);

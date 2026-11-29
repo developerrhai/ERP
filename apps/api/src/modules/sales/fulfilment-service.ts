@@ -668,11 +668,12 @@ async function saveInvoice(
     const cust = (
       await query(
         tx,
-        `SELECT state_code, credit_days, name FROM customers WHERE id=$1::uuid`,
+        `SELECT state_code, credit_days, name, gst_registration_type FROM customers WHERE id=$1::uuid`,
         d.customer_id,
       )
     )[0]!;
-    const intra = S(cust.state_code) === (await unitState(tx, unitId));
+    // supplies to a SEZ or abroad are inter-state whatever the customer's state (IGST Act s.7(5))
+    const intra = S(cust.state_code) === (await unitState(tx, unitId)) && !['SEZ', 'OVERSEAS'].includes(S(cust.gst_registration_type));
     const dl = await query(
       tx,
       `SELECT l.*, o.rate::text AS o_rate, o.discount_pct::text AS o_disc, o.gst_pct::text AS o_gst, o.hsn_sac AS o_hsn, COALESCE(o.description, '') AS o_desc FROM sales_dispatch_lines l JOIN sales_order_lines o ON o.id=l.order_line_id WHERE l.dispatch_id=$1::uuid ORDER BY l.line_no`,

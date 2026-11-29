@@ -35,6 +35,7 @@ import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { dmy, Empty, ErrorBox, inr, PageHead, Pill, todayIso } from '../finance/shared';
 import { useFrame } from '../frame/V40TabFrame';
+import { InvoicePreview } from '../sales/InvoicePreview';
 import { PoBalance } from '../sales/PoBalance';
 import { V40Register } from '../sales/V40Register';
 import { ReviewDialog } from '../sales/SalesRegisterParts';
@@ -1164,7 +1165,7 @@ export function RecordBar({ doc, canEdit, pageId: forPage }: { doc: Doc; canEdit
   const { pageId: routePage = '' } = useParams();
   const pageId = forPage ?? routePage;
   const toast = useToast();
-  const [dlg, setDlg] = useState<'move' | 'email' | 'history' | 'docs' | null>(null);
+  const [dlg, setDlg] = useState<'move' | 'email' | 'history' | 'docs' | 'preview' | null>(null);
   const docNo = s(doc.number);
   async function download(kind: 'standard' | 'word' | 'excel', ext: string) {
     try {
@@ -1178,6 +1179,11 @@ export function RecordBar({ doc, canEdit, pageId: forPage }: { doc: Doc; canEdit
       <button type="button" className="btn" onClick={() => setDlg('move')}>
         Move Forward
       </button>
+      {pageId === 'sales-invoices' ? (
+        <button type="button" className="btn" onClick={() => setDlg('preview')}>
+          Preview invoice
+        </button>
+      ) : null}
       <button type="button" className="btn" onClick={() => void download('standard', 'pdf')}>
         Industry PDF
       </button>
@@ -1196,6 +1202,7 @@ export function RecordBar({ doc, canEdit, pageId: forPage }: { doc: Doc; canEdit
       <button type="button" className="btn" onClick={() => setDlg('docs')}>
         Documents
       </button>
+      {dlg === 'preview' ? <InvoicePreview invoiceId={doc.id} number={docNo} onClose={() => setDlg(null)} /> : null}
       {dlg === 'docs' ? (
         <Modal
           title={`Documents · ${docNo}`}

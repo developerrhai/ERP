@@ -3,7 +3,7 @@ import { api, download } from './api';
 
 type Row = Record<string, unknown>;
 
-export type PrintKind = 'standard' | 'letterhead' | 'commercial' | 'word' | 'excel';
+export type PrintKind = 'standard' | 'letterhead' | 'commercial' | 'word' | 'excel' | 'html';
 export const PRINT_CHOICES: { kind: PrintKind; label: string }[] = [
   { kind: 'standard', label: 'Standard PDF' },
   { kind: 'letterhead', label: 'Letterhead PDF' },

@@ -13,6 +13,7 @@ import {
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import PDFDocument from 'pdfkit';
+import { invoiceFile } from '../docsmail/invoice';
 import { env } from '../../config/env';
 import { recordAudit } from '../../core/audit/audit-service';
 import { prisma, type Db } from '../../core/db/prisma';
@@ -1133,7 +1134,22 @@ export const emailAutomationService = {
     let shareLinkId: string | null = null;
 
     const wantFormat = opts.attachFormat && opts.attachFormat !== 'pdf' && !isPayslip ? opts.attachFormat : null;
-    if (attachmentKind !== 'NONE' && wantFormat) {
+    // a sales invoice is always sent as the designed tax invoice, from the screen or by a mail rule
+    const isInvoice = ctx.docType === 'SALES_INVOICE' && isUuid(ctx.docId) && !opts.overridePdfBuffer && wantFormat !== 'excel';
+    if (attachmentKind !== 'NONE' && isInvoice) {
+      const f = await invoiceFile(ctx.docId, wantFormat === 'word' ? 'word' : 'pdf', 'Original');
+      const meta = { filename: f.filename, sha256: createHash('sha256').update(f.buffer).digest('hex'), sizeBytes: f.buffer.length };
+      if (f.buffer.length > MAX_ATTACH_BYTES && attachMode !== 'ATTACH') {
+        const link = await createShareLink30Days(ctx, { ...meta, buffer: f.buffer }, caller.userId);
+        shareLinkId = link.shareLinkId;
+        html += `<p><a href="${link.shareUrl}">Download ${f.filename}</a> (valid for 30 days)</p>`;
+        text += `\n\nDownload ${f.filename} (valid 30 days): ${link.shareUrl}`;
+        attachmentsMeta.push({ ...meta, mode: 'LINK', shareLinkId: link.shareLinkId });
+      } else {
+        mimeAttachments.push({ filename: f.filename, content: f.buffer, contentType: f.contentType });
+        attachmentsMeta.push({ ...meta, mode: 'ATTACH' });
+      }
+    } else if (attachmentKind !== 'NONE' && wantFormat) {
       const f = opts.render && ctx.ownRecord ? await opts.render(wantFormat) : await buildFormatFile(ctx, wantFormat);
       mimeAttachments.push({ filename: f.filename, content: f.buffer, contentType: f.contentType });
       attachmentsMeta.push({ filename: f.filename, sha256: createHash('sha256').update(f.buffer).digest('hex'), sizeBytes: f.buffer.length, mode: 'ATTACH' });

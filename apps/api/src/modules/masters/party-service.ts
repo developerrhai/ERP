@@ -151,6 +151,30 @@ export interface CustomerUpdateInput {
   paymentTermId?: string | null | undefined;
   tier?: 'A' | 'B' | 'C' | 'D' | undefined;
   status?: 'ACTIVE' | 'INACTIVE' | undefined;
+  vendorCode?: string | null | undefined;
+  billingAddress?: AddressInput | undefined;
+  shippingAddress?: AddressInput | undefined;
+}
+
+export interface AddressInput {
+  line1: string;
+  line2?: string | null | undefined;
+  city: string;
+  pincode?: string | null | undefined;
+}
+
+/** Sets the customer's billing or shipping address; an empty first line removes it. The state is the customer's own. */
+async function saveAddress(tx: Prisma.TransactionClient, customerId: string, stateCode: string, type: 'BILLING' | 'SHIPPING', a: AddressInput): Promise<void> {
+  const field = type === 'BILLING' ? 'billingAddress' : 'shippingAddress';
+  const current = await tx.customerAddress.findFirst({ where: { customerId, type }, orderBy: [{ isDefault: 'desc' }, { id: 'asc' }] });
+  if (!a.line1) {
+    if (current) await tx.customerAddress.delete({ where: { id: current.id } });
+    return;
+  }
+  if (!a.city) throw Errors.validation({ [`${field}.city`]: 'Enter the city.' });
+  const data = { line1: a.line1, line2: a.line2 || null, city: a.city, pincode: a.pincode || null };
+  if (current) await tx.customerAddress.update({ where: { id: current.id }, data });
+  else await tx.customerAddress.create({ data: { ...data, customerId, type, stateCode, isDefault: type === 'BILLING' } });
 }
 
 export const partyService = {
@@ -187,6 +211,9 @@ export const partyService = {
       if (input.paymentTermId !== undefined) data.paymentTermId = input.paymentTermId;
       if (input.tier !== undefined) data.tier = input.tier;
       if (input.status !== undefined) data.status = input.status;
+      if (input.vendorCode !== undefined) data.vendorCode = input.vendorCode || null;
+      if (input.billingAddress) await saveAddress(tx, id, cur.stateCode, 'BILLING', input.billingAddress);
+      if (input.shippingAddress) await saveAddress(tx, id, cur.stateCode, 'SHIPPING', input.shippingAddress);
       const updated = await tx.customer.update({ where: { id }, data });
       await recordAudit(
         {

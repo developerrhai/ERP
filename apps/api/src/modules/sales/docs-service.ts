@@ -169,12 +169,13 @@ async function priceLines(
   const cust = (
     await query(
       tx,
-      `SELECT state_code, status, approval_status FROM customers WHERE id=$1::uuid AND deleted_at IS NULL`,
+      `SELECT state_code, status, approval_status, gst_registration_type FROM customers WHERE id=$1::uuid AND deleted_at IS NULL`,
       customerId,
     )
   )[0];
   if (!cust) throw Errors.validation({ customerId: 'Choose a customer.' });
-  const intra = S(cust.state_code) === (await unitState(tx, unitId));
+  // supplies to a SEZ or abroad are inter-state whatever the customer's state (IGST Act s.7(5))
+  const intra = S(cust.state_code) === (await unitState(tx, unitId)) && !['SEZ', 'OVERSEAS'].includes(S(cust.gst_registration_type));
   const out: Row[] = [];
   const taxes: LineTax[] = [];
   for (let i = 0; i < lines.length; i += 1) {

@@ -3,7 +3,7 @@
 // "GSTIN format OK — not checked on portal". Possible duplicates show inline; "This is a different party"
 // must be ticked to continue past a warning. A new supplier is "Pending approval" until it is submitted and
 // approved; a credit-limit increase goes to approval, a decrease applies at once.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { hasV40Register, V40Register } from '../sales/V40Register';
 import { useFrame } from '../frame/V40TabFrame';
@@ -441,6 +441,33 @@ function CustomerViewDialog({ customer: c, onClose }: { customer: Customer; onCl
   );
 }
 
+type AddressForm = { line1: string; line2: string; city: string; pincode: string };
+const NO_ADDRESS: AddressForm = { line1: '', line2: '', city: '', pincode: '' };
+const addressOf = (c: Customer, type: 'BILLING' | 'SHIPPING'): AddressForm => {
+  const a = c.addresses?.find((x) => x.type === type);
+  return a ? { line1: a.line1, line2: a.line2 ?? '', city: a.city, pincode: a.pincode ?? '' } : NO_ADDRESS;
+};
+
+function AddressFields({ id, title, value, disabled, onChange }: { id: string; title: string; value: AddressForm; disabled: boolean; onChange: (next: AddressForm) => void }) {
+  const box = (key: keyof AddressForm, label: string, max: number) => (
+    <div className="field">
+      <label htmlFor={`${id}-${key}`}>{label}</label>
+      <input id={`${id}-${key}`} value={value[key]} maxLength={max} disabled={disabled} onChange={(e) => onChange({ ...value, [key]: e.target.value })} />
+    </div>
+  );
+  return (
+    <fieldset>
+      <legend>{title}</legend>
+      <div className="form-grid">
+        {box('line1', 'Address line 1', 200)}
+        {box('line2', 'Address line 2', 200)}
+        {box('city', 'City', 100)}
+        {box('pincode', 'PIN code', 6)}
+      </div>
+    </fieldset>
+  );
+}
+
 function CustomerEditDialog({
   customer: c,
   onClose,
@@ -456,11 +483,39 @@ function CustomerEditDialog({
   const [status, setStatus] = useState<Customer['status']>(c.status);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // vendor code and addresses come with the full customer record
+  const full = useLoad(() => getCustomer(c.id), [c.id]);
+  const saved = full.data?.id === c.id ? full.data : null;
+  const [vendorCode, setVendorCode] = useState('');
+  const [billing, setBilling] = useState<AddressForm>(NO_ADDRESS);
+  const [shipping, setShipping] = useState<AddressForm>(NO_ADDRESS);
+  useEffect(() => {
+    if (!saved) return;
+    setVendorCode(saved.vendorCode ?? '');
+    setBilling(addressOf(saved, 'BILLING'));
+    setShipping(addressOf(saved, 'SHIPPING'));
+  }, [saved]);
   const save = (): void => {
     setError('');
     if (name.trim().length < 2) return setError('Enter the customer name (at least 2 letters).');
+    const changed = (now: AddressForm, before: AddressForm): boolean => (Object.keys(now) as (keyof AddressForm)[]).some((k) => now[k].trim() !== before[k].trim());
+    for (const [label, a] of [['billing', billing], ['shipping', shipping]] as const) {
+      if (a.line1.trim() && !a.city.trim()) return setError(`Enter the city of the ${label} address.`);
+      if (!a.line1.trim() && (a.line2.trim() || a.city.trim() || a.pincode.trim())) return setError(`Enter the first line of the ${label} address, or empty all its boxes.`);
+      if (a.pincode.trim() && !/^\d{6}$/.test(a.pincode.trim())) return setError('A PIN code has 6 digits.');
+    }
+    const clean = (a: AddressForm) => ({ line1: a.line1.trim(), line2: a.line2.trim() || null, city: a.city.trim(), pincode: a.pincode.trim() || null });
     setBusy(true);
-    updateCustomer(c.id, c.version, { name: name.trim(), legalName: legalName.trim() || null, tier, status })
+    updateCustomer(c.id, c.version, {
+      name: name.trim(),
+      legalName: legalName.trim() || null,
+      tier,
+      status,
+      // only what was changed here is sent, so details that did not load are never overwritten
+      ...(saved && vendorCode.trim() !== (saved.vendorCode ?? '') ? { vendorCode: vendorCode.trim() || null } : {}),
+      ...(saved && changed(billing, addressOf(saved, 'BILLING')) ? { billingAddress: clean(billing) } : {}),
+      ...(saved && changed(shipping, addressOf(saved, 'SHIPPING')) ? { shippingAddress: clean(shipping) } : {}),
+    })
       .then(() => onDone(`${c.code} saved.`))
       .catch((e: unknown) => setError(toUiMessage(e)))
       .finally(() => setBusy(false));
@@ -507,7 +562,14 @@ function CustomerEditDialog({
             <option value="INACTIVE">Inactive</option>
           </select>
         </div>
+        <div className="field">
+          <label htmlFor="ce-vendor">Vendor code (our code with this customer)</label>
+          <input id="ce-vendor" value={vendorCode} maxLength={30} disabled={!saved} onChange={(e) => setVendorCode(e.target.value)} />
+        </div>
       </div>
+      <AddressFields id="ce-bill" title="Billing address (Bill To on invoices)" value={billing} disabled={!saved} onChange={setBilling} />
+      <AddressFields id="ce-ship" title="Shipping address (Ship To, when different)" value={shipping} disabled={!saved} onChange={setShipping} />
+      {full.error ? <p role="status" className="muted">Vendor code and addresses could not be loaded: {full.error}</p> : null}
       <p className="muted">GSTIN, PAN and the credit limit are changed through their own controlled steps (Credit button).</p>
     </Modal>
   );

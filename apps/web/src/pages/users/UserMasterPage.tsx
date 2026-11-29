@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
+import { inr } from '../../lib/approvalsApi';
 import { useAppContext } from '../../lib/context';
 import { formatDateTime } from '../../lib/format';
 import type { ActionSet, RoleCode, RoleMeta, User, UserStatus } from '../../types';
@@ -21,17 +22,6 @@ import {
 } from './usersApi';
 
 const PAGE_SIZE = 20;
-
-function approvalLimitForRole(roleCode?: string, roleLabel?: string): string {
-  const text = `${roleCode ?? ''} ${roleLabel ?? ''}`.toUpperCase();
-  if (text.includes('SUPER') || text.includes('OWNER')) return 'Unlimited';
-  if (text.includes('DIRECTOR') || text.includes('CFO') || text.includes('CEO')) return '₹ 50,00,000';
-  if (text.includes('GM') || text.includes('GENERAL')) return '₹ 25,00,000';
-  if (text.includes('HEAD') || text.includes('HOD')) return '₹ 10,00,000';
-  if (text.includes('MANAGER')) return '₹ 5,00,000';
-  if (text.includes('SUPERVISOR')) return '₹ 1,00,000';
-  return '₹ 25,000';
-}
 
 type Dialog =
   | { kind: 'add' }
@@ -239,7 +229,7 @@ export function UserMasterPage({ currentUser, actions = { add: true, edit: true 
                     <td>{u.department ?? '—'}</td>
                     <td>{u.roleLabel}</td>
                     <td>
-                      <strong style={{ color: '#1e40af' }}>{approvalLimitForRole(u.role, u.roleLabel)}</strong>
+                      <strong style={{ color: '#1e40af' }}>{u.approvalLimit ? inr(u.approvalLimit) : 'Not set'}</strong>
                     </td>
                     <td>{unitsLabel(u, units, roles)}</td>
                     <td>

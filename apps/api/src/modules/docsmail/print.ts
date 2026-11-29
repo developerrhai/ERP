@@ -14,6 +14,7 @@ import { typedSchema } from '../inventory/definitions';
 import { getPrintDataBuilder } from '../../kit/print';
 import type { PrintDto } from '../../kit/print';
 import { letterheadFor, recordPdfService } from '../records/pdf';
+import { invoiceFile } from './invoice';
 import type { Caller } from '../records/service';
 import { stripHtml } from './letters';
 import { salesCopyMark, salesPrint } from './sales-print';
@@ -21,7 +22,7 @@ import { query } from '../procurement/core';
 import { comparisonRows } from '../procurement/sourcing-service';
 import type { Row } from '../procurement/core';
 
-export type PrintKind = 'standard' | 'letterhead' | 'commercial' | 'word' | 'excel';
+export type PrintKind = 'standard' | 'letterhead' | 'commercial' | 'word' | 'excel' | 'html';
 export const PRINT_KINDS: readonly PrintKind[] = ['standard', 'letterhead', 'commercial', 'word', 'excel'];
 
 export interface CatalogDoc {
@@ -504,7 +505,18 @@ export async function excelOf(dto: PrintDto, copy: string): Promise<Buffer> {
 }
 
 export async function renderPrint(caller: Caller, pageId: string, id: string, kind: PrintKind, copyParam?: string): Promise<{ buffer: Buffer; contentType: string; filename: string }> {
+  // reading the record first applies the caller's page and plant rights to every format
   const { dto, status } = await buildPrintDto(caller, pageId, id);
+  if (kind === 'html' && pageId !== 'sales-invoices') throw Errors.validation({ kind: 'The on-screen view is only for sales invoices.' });
+  // the sales invoice has its own designed layout for the view, PDF and Word; Excel stays a data copy
+  if (pageId === 'sales-invoices' && kind !== 'excel') {
+    const label = await copyLabel(id, pageId, status, copyParam);
+    const file = await invoiceFile(id, kind === 'html' ? 'html' : kind === 'word' ? 'word' : 'pdf', label);
+    // looking at the view does not use up the "Original" copy
+    const copy = kind === 'html' ? 'Preview' : label;
+    await recordAudit({ action: 'PRINT_RENDERED', actorId: caller.auth.userId, targetType: 'record', targetId: id, meta: caller.meta, detail: { pageId, code: file.number, kind, copy, ...(caller.ctx.unitId ? { unitId: caller.ctx.unitId } : {}) } });
+    return { buffer: file.buffer, contentType: file.contentType, filename: file.filename };
+  }
   // Phase 31: the custom fields switched on for PDF / Excel
   dto.facts = [...dto.facts, ...(await controlService.printFacts(pageId, id, kind === 'excel' ? 'excel' : 'pdf'))];
   const copy = await copyLabel(id, pageId, status, copyParam);
