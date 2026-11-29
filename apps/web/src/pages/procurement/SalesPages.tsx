@@ -67,7 +67,10 @@ export function PipelinePage({ actions }: { actions: ActionSet }) {
       toast(`Moved to ${stage}`);
       board.reload();
     } catch (e) {
-      setMsg(toUiMessage(e));
+      // also as a pop-up: the message box sits above the board and is easy to miss from a card further down
+      const why = toUiMessage(e);
+      setMsg(why);
+      toast(why);
     }
   }
   return (

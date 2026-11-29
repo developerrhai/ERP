@@ -1,11 +1,13 @@
-// Route table for /lookups: items (`view` on inv-items) and warehouses (`view` on wms-warehouses, or a form that picks one),
-// both after the unit / FY context is resolved. Strict query schemas; limit 1-50 (default 20).
+// Route table for /lookups: items (`view` on inv-items), warehouses (`view` on wms-warehouses, or a form that picks one)
+// and payment terms (names only, for the sales forms). All
+// after the unit / FY context is resolved. Strict query schemas; limit 1-50 (default 20).
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { authenticate, requirePasswordChanged } from '../../../core/auth/authenticate';
 import { requestMeta, requireAuth } from '../../../core/auth/auth-context';
 import { resolveContext } from '../../../core/context/resolve-context';
+import { prisma } from '../../../core/db/prisma';
 import { asyncHandler } from '../../../core/http/async-handler';
 import { Errors } from '../../../core/http/errors';
 import { validate, validated } from '../../../core/http/validate';
@@ -61,6 +63,20 @@ const canPickWarehouses = asyncHandler(async (req: Request, res: Response, next)
   throw Errors.forbidden();
 });
 
+/** Sales forms that pick payment terms: their users need the code and name, not the System Setup pages. */
+const TERM_PICKER_PAGES = ['sales-quotations', 'sales-orders'] as const;
+
+const canPickTerms = asyncHandler(async (req: Request, _res: Response, next) => {
+  if (!req.auth) throw Errors.unauthenticated();
+  const user = accessUserOf(req.auth);
+  if (await can(user, 'admin-settings', 'view')) return next();
+  for (const page of TERM_PICKER_PAGES) {
+    if ((await can(user, page, 'add')) || (await can(user, page, 'edit'))) return next();
+  }
+  throw Errors.forbidden();
+});
+const termsQuery = z.object({ page: z.coerce.number().int().min(1).default(1), size: z.coerce.number().int().min(1).max(100).default(100) }).strict();
+
 export function createLookupsRouter(): Router {
   const router = Router();
   router.use(authenticate, requirePasswordChanged, resolveContext);
@@ -72,6 +88,23 @@ export function createLookupsRouter(): Router {
     asyncHandler(async (_req: Request, res: Response) => {
       const query = validated(res, 'query', itemLinesQuery);
       res.json({ data: await lookupService.items(query) });
+    }),
+  );
+
+  router.get(
+    '/payment-terms',
+    canPickTerms,
+    validate({ query: termsQuery }),
+    asyncHandler(async (_req: Request, res: Response) => {
+      const q = validated(res, 'query', termsQuery);
+      const rows = await prisma.paymentTerm.findMany({
+        where: { deletedAt: null },
+        select: { id: true, code: true, name: true },
+        orderBy: { code: 'asc' },
+        skip: (q.page - 1) * q.size,
+        take: q.size,
+      });
+      res.json({ data: rows });
     }),
   );
 

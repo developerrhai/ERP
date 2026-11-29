@@ -391,6 +391,15 @@ export const SQ_CFG: DocCfg = {
   header: [
     { key: 'number', label: 'Quotation number', type: 'text', readOnly: true, placeholder: 'Given automatically when saved', section: 'Customer and source' },
     { key: 'customerId', label: 'Customer', type: 'customer', required: true },
+    // the pipeline moves an opportunity to Negotiation or Won only when a quotation is linked to it
+    {
+      key: 'opportunityId',
+      label: 'Opportunity (needed for Negotiation / Won)',
+      type: 'ref',
+      refPath: '/crm/opportunities',
+      refLabel: ['number', 'title', 'customerName'],
+      clearable: true,
+    },
     { key: 'customerRef', label: 'Customer reference / enquiry no.', type: 'text', clearable: true },
     { key: 'status', label: 'Status', type: 'text', readOnly: true, def: 'Draft' },
     { key: 'revisionNo', label: 'Revision', type: 'text', readOnly: true, def: '0' },
@@ -402,7 +411,7 @@ export const SQ_CFG: DocCfg = {
       key: 'paymentTermId',
       label: 'Payment terms',
       type: 'ref',
-      refPath: '/payment-terms',
+      refPath: '/lookups/payment-terms',
       refLabel: ['code', 'name'],
       clearable: true,
     },
@@ -487,7 +496,7 @@ export const SO_CFG: DocCfg = {
     { key: 'orderDate', label: 'Order date', type: 'date' },
     { key: 'deliveryDate', label: 'Deliver by', type: 'date' },
     { key: 'shipTo', label: 'Ship to', type: 'text' },
-    { key: 'paymentTermId', label: 'Payment terms', type: 'ref', refPath: '/payment-terms', refLabel: ['code', 'name'], clearable: true },
+    { key: 'paymentTermId', label: 'Payment terms', type: 'ref', refPath: '/lookups/payment-terms', refLabel: ['code', 'name'], clearable: true },
     { key: 'notes', label: 'Notes', type: 'text' },
   ],
   lines: [

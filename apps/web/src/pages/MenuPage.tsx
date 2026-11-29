@@ -65,6 +65,11 @@ export function MenuPage() {
           <h1>Menu</h1>
           <p className="muted">All the modules you can open. Press Ctrl+K to search from anywhere.</p>
         </div>
+        <div className="actions">
+          <Link className="btn primary" to="/approvals">
+            Approval Center
+          </Link>
+        </div>
       </div>
       <input
         ref={search}

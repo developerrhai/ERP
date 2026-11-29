@@ -12,6 +12,8 @@ interface SidebarProps {
   onNavigate: () => void;
 }
 
+const APPROVAL_CENTER = 'approval-center';
+
 export function Sidebar({ user, open, onNavigate }: SidebarProps) {
   const [filter, setFilter] = useState('');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -58,7 +60,20 @@ export function Sidebar({ user, open, onNavigate }: SidebarProps) {
     }
     return labeled;
   }, [menu.families]);
-  const visible = useMemo(() => filterMenu(families, filter), [families, filter]);
+  // The Approval Center (where documents are approved) is not a module page, so the server's menu does not list it.
+  // It sits next to the Approval Inbox, where people look for it, and the menu search finds it.
+  const withCenter = useMemo(
+    () =>
+      families.map((f: RegistryFamily) => {
+        const at = f.items.findIndex((i) => i.id === 'my-approvals');
+        if (at < 0) return f;
+        const items = [...f.items];
+        items.splice(at, 0, { id: APPROVAL_CENTER, title: 'Approval Center (Approve)' });
+        return { ...f, items };
+      }),
+    [families],
+  );
+  const visible = useMemo(() => filterMenu(withCenter, filter), [withCenter, filter]);
 
   const toggle = (name: string): void => {
     setCollapsed((prev) => {
@@ -112,7 +127,7 @@ export function Sidebar({ user, open, onNavigate }: SidebarProps) {
                 {fam.items.map((item) => (
                   <NavLink
                     key={item.id}
-                    to={`/m/${item.id}`}
+                    to={item.id === APPROVAL_CENTER ? '/approvals' : `/m/${item.id}`}
                     className={({ isActive }) => (isActive ? 'menu-item active' : 'menu-item')}
                     onClick={onNavigate}
                   >

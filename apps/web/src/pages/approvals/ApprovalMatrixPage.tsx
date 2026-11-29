@@ -592,6 +592,11 @@ function SetDialog({
             })}
           </tbody>
         </table>
+        <p className="v8-sub">
+          Level 1 always starts at ₹0. Every next level needs a higher “From amount” than the level above it. A document goes
+          through each level whose amount it reaches, and the last of those approvers needs an approval limit (User Master) that
+          covers the document.
+        </p>
         {rows.length < 10 ? (
           <button
             type="button"

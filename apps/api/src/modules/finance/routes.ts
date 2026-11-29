@@ -938,9 +938,21 @@ export function createFinanceRouter(): Router {
     .strict();
   r.get(
     '/bank-accounts',
-    requirePageAction('fin-bankbook', 'view'),
     asyncHandler(async (req, res) => {
-      res.json({ data: await cashBankService.listBankAccounts({ unitId: ctxUnit(req) }) });
+      const u = accessUserOf(requireAuth(req));
+      if (await can(u, 'fin-bankbook', 'view')) {
+        res.json({ data: await cashBankService.listBankAccounts({ unitId: ctxUnit(req) }) });
+        return;
+      }
+      // someone who records customer receipts must say where the money came in: names only, active books of their plants
+      if (!(await can(u, 'sales-collections', 'add'))) throw Errors.forbidden();
+      const mine = req.ctx?.unitIds ?? [];
+      const books = await cashBankService.listBankAccounts({ unitId: ctxUnit(req) });
+      res.json({
+        data: books
+          .filter((b) => b.status === 'Active' && mine.includes(b.unitId))
+          .map((b) => ({ id: b.id, name: b.name, kind: b.kind })),
+      });
     }),
   );
   r.post(

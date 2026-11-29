@@ -71,6 +71,11 @@ const dec = z
   .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/, 'Enter a number.')])
   .transform((v) => String(v));
 const pos = dec.refine((v) => Number(v) > 0, 'Enter a number greater than 0.');
+/** A line's quantity: left empty it would otherwise answer only "Invalid input". */
+const lineQty = z
+  .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/, 'Enter the quantity on every line.')], { errorMap: () => ({ message: 'Enter the quantity on every line.' }) })
+  .transform((v) => String(v))
+  .refine((v) => Number(v) > 0, 'Enter a number greater than 0.');
 const ymd = isoDate;
 const ts = z
   .string()
@@ -606,7 +611,7 @@ export function createSalesRouter(): Router {
       itemId: uuid.nullish(),
       description: z.string().max(300).nullish(),
       partNo: z.string().max(60).nullish(),
-      qty: pos,
+      qty: lineQty,
       uom: z.string().max(20).optional(),
       targetRate: dec.nullish(),
     })
@@ -661,7 +666,7 @@ export function createSalesRouter(): Router {
       description: z.string().max(300).nullish(),
       partNo: z.string().max(60).nullish(),
       hsnSac: z.string().max(8).nullish(),
-      qty: pos,
+      qty: lineQty,
       uom: z.string().max(20).optional(),
       rate: dec.optional(),
       discountPct: dec.optional(),
@@ -750,7 +755,7 @@ export function createSalesRouter(): Router {
       partNo: z.string().max(60).nullish(),
       colour: z.string().max(60).nullish(),
       hsnSac: z.string().max(8).nullish(),
-      qty: pos,
+      qty: lineQty,
       uom: z.string().max(20).optional(),
       rate: dec.optional(),
       discountPct: dec.optional(),
@@ -830,7 +835,7 @@ export function createSalesRouter(): Router {
     .object({
       id: uuid.optional(), // the edit form sends a saved line's id back; lines are rewritten, so it is accepted and ignored
       orderLineId: uuid,
-      qty: pos,
+      qty: lineQty,
       batchNo: z.string().max(60).nullish(),
       serialNos: z.array(z.string().max(60)).max(5000).nullish(),
       inspectionSerial: z.string().max(60).nullish(),
@@ -1126,7 +1131,7 @@ export function createSalesRouter(): Router {
       lines: z
         .array(
           z
-            .object({ invoiceLineId: uuid, qty: pos, reason: z.string().max(200).nullish() })
+            .object({ invoiceLineId: uuid, qty: lineQty, reason: z.string().max(200).nullish() })
             .strict(),
         )
         .min(1)
