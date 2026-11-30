@@ -21,7 +21,7 @@ export function BillingBranch({ branch }: { branch: Branch | null | undefined })
       <div className="v8-sub">GSTIN: {branch.gstin || 'not set'}</div>
       {branch.missing.length > 0 ? (
         <div className="msg error show static" role="alert">
-          {branch.name} has no {branch.missing.join(', ')} in Unit Master, so the invoice will print without it.{' '}
+          {branch.name} has no {branch.missing.join(', ')} in Unit Master. A blank address line is left out of the invoice; a blank GSTIN takes the company&apos;s.{' '}
           <Link to="/m/admin-branches">Open Unit Master</Link> and press Edit, or ask the administrator.
         </div>
       ) : null}

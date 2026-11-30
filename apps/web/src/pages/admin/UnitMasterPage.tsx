@@ -501,7 +501,7 @@ function UnitFormModal({ unit, onReload, onClose, onSaved }: FormProps) {
                 .filter(Boolean)
                 .join(', ')}
             </div>
-            <div className="v8-sub">GSTIN: {gstin.trim() || 'not filled'}</div>
+            <div className="v8-sub">GSTIN: {gstin.trim() || 'not filled (the company GSTIN is printed)'}</div>
           </div>
           {unit ? (
             <SelectField
