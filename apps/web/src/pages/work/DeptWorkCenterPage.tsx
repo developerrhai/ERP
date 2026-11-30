@@ -54,6 +54,7 @@ export function DeptWorkCenterPage({ pageId }: { pageId: string }) {
   const [rows, setRows] = useState<Movement[]>([]);
   const [counts, setCounts] = useState<InboxCounts | null>(null);
   const [rules, setRules] = useState<WorkRule[]>([]);
+  const [rulesHidden, setRulesHidden] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
@@ -65,8 +66,11 @@ export function DeptWorkCenterPage({ pageId }: { pageId: string }) {
 
   useEffect(() => {
     void workApi.departments().then(setDepts, () => setDepts([]));
-    // the Workflow Matrix is readable only with its page permission: without it the rules block just stays empty
-    void workApi.rules().then(setRules, () => setRules([]));
+    // the Workflow Matrix is readable only with its page permission: without it the rules block says so
+    void workApi.rules().then(setRules, (e: unknown) => {
+      setRules([]);
+      setRulesHidden(e instanceof ApiError && e.status === 403);
+    });
   }, []);
   const dept = useMemo(() => deptFromPage(pageId, depts), [pageId, depts]);
 
@@ -353,7 +357,11 @@ export function DeptWorkCenterPage({ pageId }: { pageId: string }) {
               </small>
             </div>
           ))}
-          {mine.length === 0 ? <p className="muted">No Workflow Matrix rule names {name} yet.</p> : null}
+          {mine.length === 0 ? (
+            <p className="muted">
+              {rulesHidden ? 'You do not have permission to see the Workflow Matrix. Ask the administrator if you need it.' : `No Workflow Matrix rule names ${name} yet.`}
+            </p>
+          ) : null}
         </div>
       </section>
 

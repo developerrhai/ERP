@@ -4,7 +4,7 @@
 import { useRef, useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Modal } from '../../components/Modal';
-import { toUiError } from '../../lib/errors';
+import { toUiMessage } from '../../lib/errors';
 import { decideRequest, inr, type ApprovalRequest, type Verb } from '../../lib/approvalsApi';
 
 const TITLE: Record<Verb, string> = {
@@ -131,7 +131,8 @@ function DecisionDialog({
     try {
       onDone(await decideRequest(request, verb, comment.trim(), key.current));
     } catch (err) {
-      setError(toUiError(err).message);
+      // this dialog has no fields to highlight, so a refusal from the document's own posting must be spelled out
+      setError(toUiMessage(err));
     } finally {
       inFlight.current = false;
       setPending(false);

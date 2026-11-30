@@ -34,7 +34,11 @@ const warehousesQuery = z
   .strict();
 
 /** Pages whose forms pick an item on a line: their users need the item list (code, name, unit only) even without the Inventory pages (WF-04). */
-const ITEM_PICKER_PAGES = ['sales-quotations', 'sales-orders', 'sales-enquiries', 'sales-dispatch', 'sales-invoices'] as const;
+const ITEM_PICKER_PAGES = [
+  'sales-quotations', 'sales-orders', 'sales-enquiries', 'sales-dispatch', 'sales-invoices',
+  // Quality: inspection plans, inspection sheets and NCRs name the item they are about
+  'qms-plans', 'qms-incoming', 'qms-process', 'qms-final', 'qms-supplier', 'qms-inspections', 'qms-ncr',
+] as const;
 
 const canPickItems = asyncHandler(async (req: Request, _res: Response, next) => {
   if (!req.auth) throw Errors.unauthenticated();

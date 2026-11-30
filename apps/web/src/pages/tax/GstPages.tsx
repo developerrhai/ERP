@@ -799,7 +799,6 @@ function SettleTab({
 export function EinvoicePage({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const { node: askNode, ask } = useAsk();
-  const [tab, setTab] = useState<'pending' | 'done'>('pending');
   const pend = useLoad(() => getJson<Row>('/tax/einvoice/pending'), []);
   const recs = useLoad(() => getJson<Row[]>('/tax/einvoice/records'), []);
   const [entering, setEntering] = useState<Row | null>(null);
@@ -826,151 +825,133 @@ export function EinvoicePage({ actions }: { actions: ActionSet }) {
         title="E-Invoice"
         sub="Make the IRP request file, upload it on the e-invoice portal, then type the IRN and acknowledgement here. The app does not connect to the portal."
       />
+      <ErrorBox message={msg || pend.error || recs.error} />
+      <h3>Waiting for an IRN</h3>
+      {pend.data && !pend.data.enabled ? (
+        <p>E-invoice is not switched on for this unit's GST registration (GST Setup).</p>
+      ) : null}
+      <div className="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Document</th>
+              <th>Date</th>
+              <th>Customer</th>
+              <th>Value</th>
+              <th>Age (days)</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {((pend.data?.rows as Row[]) ?? []).length === 0 && !pend.loading ? (
+              <Empty cols={6}>No B2B document is waiting.</Empty>
+            ) : null}
+            {((pend.data?.rows as Row[]) ?? []).map((r) => (
+              <tr key={s(r.id)} className={r.late ? 'row-red' : undefined}>
+                <td>
+                  {s(r.docType)} {s(r.docNo)}
+                </td>
+                <td>{dmy(s(r.date))}</td>
+                <td>{s(r.customer)}</td>
+                <td>{inr(s(r.total))}</td>
+                <td>
+                  {s(r.ageDays)}
+                  {r.late ? ' (late)' : ''}
+                </td>
+                <td>
+                  <button type="button" className="btn sm" onClick={() => void json(r)}>
+                    Download request JSON
+                  </button>{' '}
+                  {actions.add ? (
+                    <button type="button" className="btn sm primary" onClick={() => setEntering(r)}>
+                      Enter IRN
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <FinV40
         pageId="tax-einvoice"
         actions={actions}
         fallback={
-          <>
-            <Tabs
-              value={tab}
-              onChange={setTab}
-              tabs={[
-                ['pending', 'Waiting for an IRN'],
-                ['done', 'Recorded'],
-              ]}
-            />
-            <ErrorBox message={msg || pend.error || recs.error} />
-            {tab === 'pending' ? (
-              <>
-                {pend.data && !pend.data.enabled ? (
-                  <p>E-invoice is not switched on for this unit's GST registration (GST Setup).</p>
+          <div className="card table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>IRN</th>
+                  <th>Ack no.</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {(recs.data ?? []).length === 0 && !recs.loading ? (
+                  <Empty cols={5}>No IRN recorded yet.</Empty>
                 ) : null}
-                <div className="card table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Document</th>
-                        <th>Date</th>
-                        <th>Customer</th>
-                        <th>Value</th>
-                        <th>Age (days)</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {((pend.data?.rows as Row[]) ?? []).length === 0 && !pend.loading ? (
-                        <Empty cols={6}>No B2B document is waiting.</Empty>
+                {(recs.data ?? []).map((r) => (
+                  <tr key={s(r.id)}>
+                    <td>
+                      {s(r.docType)} {s(r.docNo)}
+                    </td>
+                    <td title={s(r.irn)}>{s(r.irn).slice(0, 16)}…</td>
+                    <td>{s(r.ackNo)}</td>
+                    <td>
+                      <Pill>{s(r.status)}</Pill>
+                      {r.lateReported ? ' late' : ''}
+                    </td>
+                    <td>
+                      {actions.cancel && s(r.status) === 'Generated' ? (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() =>
+                            ask(
+                              'Cancel IRN',
+                              [
+                                {
+                                  key: 'reason',
+                                  label: 'Why is this IRN cancelled? (5+ letters)',
+                                },
+                              ],
+                              (v) => {
+                                post(`/tax/einvoice/${s(r.id)}/cancel`, { reason: v.reason })
+                                  .then(() => {
+                                    toast('IRN cancelled');
+                                    recs.reload();
+                                  })
+                                  .catch((e: unknown) => setMsg(toUiError(e).message));
+                              },
+                            )
+                          }
+                        >
+                          Cancel IRN
+                        </button>
                       ) : null}
-                      {((pend.data?.rows as Row[]) ?? []).map((r) => (
-                        <tr key={s(r.id)} className={r.late ? 'row-red' : undefined}>
-                          <td>
-                            {s(r.docType)} {s(r.docNo)}
-                          </td>
-                          <td>{dmy(s(r.date))}</td>
-                          <td>{s(r.customer)}</td>
-                          <td>{inr(s(r.total))}</td>
-                          <td>
-                            {s(r.ageDays)}
-                            {r.late ? ' (late)' : ''}
-                          </td>
-                          <td>
-                            <button type="button" className="btn sm" onClick={() => void json(r)}>
-                              Download request JSON
-                            </button>{' '}
-                            {actions.add ? (
-                              <button
-                                type="button"
-                                className="btn sm primary"
-                                onClick={() => setEntering(r)}
-                              >
-                                Enter IRN
-                              </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ) : (
-              <div className="card table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Document</th>
-                      <th>IRN</th>
-                      <th>Ack no.</th>
-                      <th>Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(recs.data ?? []).length === 0 && !recs.loading ? (
-                      <Empty cols={5}>No IRN recorded yet.</Empty>
-                    ) : null}
-                    {(recs.data ?? []).map((r) => (
-                      <tr key={s(r.id)}>
-                        <td>
-                          {s(r.docType)} {s(r.docNo)}
-                        </td>
-                        <td title={s(r.irn)}>{s(r.irn).slice(0, 16)}…</td>
-                        <td>{s(r.ackNo)}</td>
-                        <td>
-                          <Pill>{s(r.status)}</Pill>
-                          {r.lateReported ? ' late' : ''}
-                        </td>
-                        <td>
-                          {actions.cancel && s(r.status) === 'Generated' ? (
-                            <button
-                              type="button"
-                              className="btn sm"
-                              onClick={() =>
-                                ask(
-                                  'Cancel IRN',
-                                  [
-                                    {
-                                      key: 'reason',
-                                      label: 'Why is this IRN cancelled? (5+ letters)',
-                                    },
-                                  ],
-                                  (v) => {
-                                    post(`/tax/einvoice/${s(r.id)}/cancel`, { reason: v.reason })
-                                      .then(() => {
-                                        toast('IRN cancelled');
-                                        recs.reload();
-                                      })
-                                      .catch((e: unknown) => setMsg(toUiError(e).message));
-                                  },
-                                )
-                              }
-                            >
-                              Cancel IRN
-                            </button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {askNode}
-            {entering ? (
-              <IrnDialog
-                row={entering}
-                onClose={() => setEntering(null)}
-                onDone={() => {
-                  setEntering(null);
-                  toast('IRN recorded');
-                  pend.reload();
-                  recs.reload();
-                }}
-              />
-            ) : null}
-          </>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         }
       />
+      {askNode}
+      {entering ? (
+        <IrnDialog
+          row={entering}
+          onClose={() => setEntering(null)}
+          onDone={() => {
+            setEntering(null);
+            toast('IRN recorded');
+            pend.reload();
+            recs.reload();
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -987,6 +968,7 @@ function IrnDialog({
   const [irn, setIrn] = useState('');
   const [ack, setAck] = useState('');
   const [when, setWhen] = useState(localNow());
+  const [qr, setQr] = useState('');
   const [msg, setMsg] = useState('');
   return (
     <Modal
@@ -1007,6 +989,7 @@ function IrnDialog({
               irn: irn.trim(),
               ackNo: ack.trim(),
               ackDate: new Date(when).toISOString(),
+              ...(qr.trim() ? { signedQr: qr.trim() } : {}),
             })
               .then(onDone)
               .catch((e: unknown) => setMsg(toUiError(e).message));
@@ -1034,6 +1017,20 @@ function IrnDialog({
           onChange={(e) => setWhen(e.target.value)}
         />
       </div>
+      <div className="field">
+        <label htmlFor="irn-qr">Signed QR code text (needed to print the QR code)</label>
+        <textarea
+          id="irn-qr"
+          rows={3}
+          maxLength={5000}
+          value={qr}
+          onChange={(e) => setQr(e.target.value)}
+        />
+        <span className="v8-sub">
+          Paste the SignedQRCode text from the portal&apos;s response. Without it the invoice prints
+          the IRN but no QR code.
+        </span>
+      </div>
     </Modal>
   );
 }
@@ -1042,7 +1039,6 @@ function IrnDialog({
 export function EwayPage({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const { node: askNode, ask } = useAsk();
-  const [tab, setTab] = useState<'pending' | 'done'>('pending');
   const pend = useLoad(() => getJson<Row>('/tax/eway/pending'), []);
   const list = useLoad(() => getJson<Row[]>('/tax/eway'), []);
   const [entering, setEntering] = useState<Row | null>(null);
@@ -1066,151 +1062,135 @@ export function EwayPage({ actions }: { actions: ActionSet }) {
         title="E-Way Bill"
         sub="Make the Part-A / Part-B file for the e-way bill portal, then type the e-way bill number here. The app does not connect to the portal."
       />
+      <ErrorBox message={msg || pend.error || list.error} />
+      <h3>Invoices without an e-way bill</h3>
+      <div className="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Invoice</th>
+              <th>Date</th>
+              <th>Customer</th>
+              <th>Value</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {((pend.data?.rows as Row[]) ?? []).length === 0 && !pend.loading ? (
+              <Empty cols={5}>
+                Every invoice above {inr(s(pend.data?.minValue))} has an e-way bill.
+              </Empty>
+            ) : null}
+            {((pend.data?.rows as Row[]) ?? []).map((r) => (
+              <tr key={s(r.id)}>
+                <td>{s(r.docNo)}</td>
+                <td>{dmy(s(r.date))}</td>
+                <td>{s(r.customer)}</td>
+                <td>{inr(s(r.total))}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() =>
+                      ask(
+                        'Distance',
+                        [{ key: 'km', label: 'Distance in kilometres', type: 'number' }],
+                        (v) => void json(r, v.km ?? ''),
+                      )
+                    }
+                  >
+                    Download request JSON
+                  </button>{' '}
+                  {actions.add ? (
+                    <button type="button" className="btn sm primary" onClick={() => setEntering(r)}>
+                      Enter e-way bill
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <FinV40
         pageId="tax-eway"
         actions={actions}
         fallback={
-          <>
-            <Tabs
-              value={tab}
-              onChange={setTab}
-              tabs={[
-                ['pending', 'Invoices without a bill'],
-                ['done', 'E-way bills'],
-              ]}
-            />
-            <ErrorBox message={msg || pend.error || list.error} />
-            {tab === 'pending' ? (
-              <div className="card table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Invoice</th>
-                      <th>Date</th>
-                      <th>Customer</th>
-                      <th>Value</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {((pend.data?.rows as Row[]) ?? []).length === 0 && !pend.loading ? (
-                      <Empty cols={5}>
-                        Every invoice above {inr(s(pend.data?.minValue))} has an e-way bill.
-                      </Empty>
-                    ) : null}
-                    {((pend.data?.rows as Row[]) ?? []).map((r) => (
-                      <tr key={s(r.id)}>
-                        <td>{s(r.docNo)}</td>
-                        <td>{dmy(s(r.date))}</td>
-                        <td>{s(r.customer)}</td>
-                        <td>{inr(s(r.total))}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn sm"
-                            onClick={() =>
-                              ask(
-                                'Distance',
-                                [{ key: 'km', label: 'Distance in kilometres', type: 'number' }],
-                                (v) => void json(r, v.km ?? ''),
-                              )
-                            }
-                          >
-                            Download request JSON
-                          </button>{' '}
-                          {actions.add ? (
-                            <button
-                              type="button"
-                              className="btn sm primary"
-                              onClick={() => setEntering(r)}
-                            >
-                              Enter e-way bill
-                            </button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="card table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Invoice</th>
-                      <th>E-way bill</th>
-                      <th>Km</th>
-                      <th>Valid until</th>
-                      <th>Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(list.data ?? []).length === 0 && !list.loading ? (
-                      <Empty cols={6}>No e-way bill recorded.</Empty>
-                    ) : null}
-                    {(list.data ?? []).map((r) => (
-                      <tr key={s(r.id)} className={r.expired ? 'row-red' : undefined}>
-                        <td>{s(r.docNo)}</td>
-                        <td>{s(r.ewbNo)}</td>
-                        <td>{s(r.distanceKm)}</td>
-                        <td>{new Date(s(r.validUntil)).toLocaleString('en-IN')}</td>
-                        <td>
-                          <Pill>{r.expired ? 'Expired' : s(r.status)}</Pill>
-                        </td>
-                        <td>
-                          {actions.edit && s(r.status) === 'Active' ? (
-                            <button
-                              type="button"
-                              className="btn sm"
-                              onClick={() =>
-                                ask(
-                                  'Extend e-way bill',
-                                  [
-                                    { key: 'km', label: 'Remaining distance (km)', type: 'number' },
-                                    { key: 'reason', label: 'Reason for the extension' },
-                                  ],
-                                  (v) => {
-                                    post(`/tax/eway/${s(r.id)}/extend`, {
-                                      remainingKm: Number(v.km),
-                                      reason: v.reason,
-                                    })
-                                      .then(() => {
-                                        toast('Validity extended');
-                                        list.reload();
-                                      })
-                                      .catch((e: unknown) => setMsg(toUiError(e).message));
-                                  },
-                                )
-                              }
-                            >
-                              Extend
-                            </button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {askNode}
-            {entering ? (
-              <EwbDialog
-                row={entering}
-                onClose={() => setEntering(null)}
-                onDone={() => {
-                  setEntering(null);
-                  toast('E-way bill recorded');
-                  pend.reload();
-                  list.reload();
-                }}
-              />
-            ) : null}
-          </>
+          <div className="card table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Invoice</th>
+                  <th>E-way bill</th>
+                  <th>Km</th>
+                  <th>Valid until</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {(list.data ?? []).length === 0 && !list.loading ? (
+                  <Empty cols={6}>No e-way bill recorded.</Empty>
+                ) : null}
+                {(list.data ?? []).map((r) => (
+                  <tr key={s(r.id)} className={r.expired ? 'row-red' : undefined}>
+                    <td>{s(r.docNo)}</td>
+                    <td>{s(r.ewbNo)}</td>
+                    <td>{s(r.distanceKm)}</td>
+                    <td>{new Date(s(r.validUntil)).toLocaleString('en-IN')}</td>
+                    <td>
+                      <Pill>{r.expired ? 'Expired' : s(r.status)}</Pill>
+                    </td>
+                    <td>
+                      {actions.edit && s(r.status) === 'Active' ? (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() =>
+                            ask(
+                              'Extend e-way bill',
+                              [
+                                { key: 'km', label: 'Remaining distance (km)', type: 'number' },
+                                { key: 'reason', label: 'Reason for the extension' },
+                              ],
+                              (v) => {
+                                post(`/tax/eway/${s(r.id)}/extend`, {
+                                  remainingKm: Number(v.km),
+                                  reason: v.reason,
+                                })
+                                  .then(() => {
+                                    toast('Validity extended');
+                                    list.reload();
+                                  })
+                                  .catch((e: unknown) => setMsg(toUiError(e).message));
+                              },
+                            )
+                          }
+                        >
+                          Extend
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         }
       />
+      {askNode}
+      {entering ? (
+        <EwbDialog
+          row={entering}
+          onClose={() => setEntering(null)}
+          onDone={() => {
+            setEntering(null);
+            toast('E-way bill recorded');
+            pend.reload();
+            list.reload();
+          }}
+        />
+      ) : null}
     </>
   );
 }

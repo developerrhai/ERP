@@ -7,7 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Modal } from '../../components/Modal';
 import { Pager } from '../../components/Pager';
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
+import { toUiError, toUiMessage } from '../../lib/errors';
 import {
   createVoucher,
   deleteVoucher,
@@ -149,7 +149,7 @@ function VouchersList({
       toast(msg);
       list.reload();
     } catch (e) {
-      setErr(toUiError(e).message);
+      setErr(toUiMessage(e));
     }
   };
 
@@ -492,7 +492,7 @@ export function CancelDialog({
                 try {
                   await onDone(reason, date);
                 } catch (e) {
-                  setErr(toUiError(e).message);
+                  setErr(toUiMessage(e));
                 }
               })();
             }}
@@ -612,7 +612,9 @@ export function VoucherForm({
       onSaved(saved.number);
     } catch (e) {
       const u = toUiError(e);
-      setMsg(u.message);
+      // a field this form highlights is explained under it; any other refusal is spelled out in the banner
+      const shown = (k: string): boolean => /^(lines(\.\d+\..+)?|postingDate|warehouseId|toWarehouseId)$/.test(k);
+      setMsg(Object.keys(u.fields).every(shown) ? u.message : toUiMessage(e));
       setFields(u.fields);
     } finally {
       setBusy(false);

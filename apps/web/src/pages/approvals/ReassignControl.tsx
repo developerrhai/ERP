@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Modal } from '../../components/Modal';
 import { UserPicker, type PickedUser } from '../../components/UserPicker';
-import { toUiError } from '../../lib/errors';
+import { toUiMessage } from '../../lib/errors';
 import { reassignStep, type ApprovalRequest } from '../../lib/approvalsApi';
 
 export function ReassignControl({
@@ -38,7 +38,7 @@ export function ReassignControl({
       setOpen(false);
       onDone(updated);
     } catch (err) {
-      setError(toUiError(err).message);
+      setError(toUiMessage(err));
     } finally {
       setPending(false);
     }

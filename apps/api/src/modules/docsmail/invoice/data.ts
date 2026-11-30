@@ -209,6 +209,9 @@ export async function invoiceDoc(invoiceId: string, copyName: string): Promise<I
   const references = pairs([
     ['Buyer order', order?.customer_po_no],
     ['Order date', longDate(order?.customer_po_date)],
+    // the client's invoice quotes its own number and date as the reference; the export layout shows them in the LUT box
+    ['Reference', layout === 'STANDARD' ? number : ''],
+    ['Reference date', layout === 'STANDARD' && number ? date : ''],
     ['Delivery challan', challans.map((c) => S(c.challan_no)).join(', ')],
     ['Challan date', longDate(challans[0]?.dispatch_date)],
     ['e-Way bill', ewbNo],
@@ -287,7 +290,8 @@ export async function invoiceDoc(invoiceId: string, copyName: string): Promise<I
     amountInWords: words(N(inv.grand_total)),
     totalTax: tax ? `INR ${money(tax)}` : '',
     taxInWords: tax ? words(tax) : 'NIL',
-    reverseCharge: 'No',
+    // sales invoices carry no reverse charge; as on the client's own invoice, nothing is printed about it
+    reverseCharge: '',
     notes: S(inv.notes),
     declaration: DECLARATION,
     printedOn: `${posted ? copyName || 'Copy' : 'Draft'} printed on ${now.date} at ${now.time}`,

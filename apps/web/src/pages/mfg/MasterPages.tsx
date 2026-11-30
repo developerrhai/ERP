@@ -4,7 +4,7 @@ import { Modal } from '../../components/Modal';
 import { RecordActions } from '../../components/workspace/RecordActions';
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
+import { toUiError, toUiMessage } from '../../lib/errors';
 import { mget, mlist, mpatch, mpost, mput } from '../../lib/mfgApi';
 import type { Option, Row } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
@@ -742,6 +742,8 @@ function BomForm({
   const save = () => {
     setMsg('');
     setErrors({});
+    // rows with no component are not sent: remember which screen row each sent line came from
+    const rowNo = lines.flatMap((l, i) => (l.itemId ? [i + 1] : []));
     const body = {
       ...(bom ? {} : { itemId }),
       baseQty,
@@ -765,7 +767,14 @@ function BomForm({
       })
       .catch((e: unknown) => {
         const u = toUiError(e);
-        setMsg(u.message);
+        // the component rows have no error text of their own: the banner names the row and what is wrong with it
+        const named = Object.entries(u.fields)
+          .filter(([k]) => k !== 'itemId')
+          .map(([k, m]) => {
+            const at = /^lines\.(\d+)/.exec(k);
+            return at ? `Component row ${rowNo[Number(at[1])] ?? Number(at[1]) + 1}: ${m}` : m;
+          });
+        setMsg(named.length > 0 ? named.join(' ') : toUiMessage(e));
         setErrors(u.fields);
       });
   };

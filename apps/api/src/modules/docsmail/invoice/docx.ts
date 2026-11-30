@@ -9,7 +9,7 @@ const WIDTH = PAGE.width - PAGE.margin * 2;
 export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
   // docx 8 is an ES module: loaded with a dynamic import() from this CommonJS build (same as the print service).
   const {
-    AlignmentType, BorderStyle, Document, Footer, ImageRun, Packer, PageNumber, Paragraph, ShadingType, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType,
+    AlignmentType, BorderStyle, Document, Footer, ImageRun, Packer, PageNumber, Paragraph, ShadingType, Tab, Table, TableCell, TableLayoutType, TableRow, TabStopType, TextRun, WidthType,
   } = (await import('docx')) as any;
   const standard = d.layout === 'STANDARD';
   const ink = standard ? '1B3448' : '111111';
@@ -42,11 +42,12 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
     left: kind === 'box' ? THIN : NONE,
     right: kind === 'box' ? THIN : NONE,
   });
-  const cell = (children: any[], width: number, o: { borders?: Borders; fill?: string } = {}) =>
+  /** `pad` is the room above and below the text of the cell, in twips */
+  const cell = (children: any[], width: number, o: { borders?: Borders; fill?: string; pad?: number } = {}) =>
     new TableCell({
       width: { size: width, type: WidthType.DXA },
       borders: bordersOf(o.borders ?? 'none'),
-      margins: { top: 30, bottom: 30, left: 100, right: 100 },
+      margins: { top: o.pad ?? 30, bottom: o.pad ?? 30, left: 100, right: 100 },
       ...(o.fill ? { shading: { fill: o.fill, type: ShadingType.CLEAR, color: 'auto' } } : {}),
       children: children.length ? children : [p('')],
     });
@@ -127,7 +128,10 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
     const refCells = [
       p(d.einvoice ? 'E-INVOICE & ORDER REFERENCES' : d.kind === 'QUOTATION' ? 'QUOTATION REFERENCES' : 'ORDER REFERENCES', { bold: true, after: 60 }),
       ...einvoice,
-      ...d.references.map((r) => p(`${r.label}: ${r.value}`, { size: 7.8 })),
+      // two to a line, as on the client's copy
+      ...d.references.flatMap((r, i) =>
+        i % 2 ? [] : [p(d.references.slice(i, i + 2).map((x) => `${x.label}: ${x.value}`).join('   |   '), { size: 7.8, before: 40 })],
+      ),
     ];
     body.push(
       qr.length
@@ -160,7 +164,7 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
   const itemRows = d.lines.map((l, i) =>
     row(
       cols.map((c) => {
-        const o = { borders: (standard ? 'bottom' : 'box') as Borders, ...(standard && i % 2 === 1 ? { fill: 'F5F7F9' } : {}) };
+        const o = { pad: 85, borders: (standard ? 'bottom' : 'box') as Borders, ...(standard && i % 2 === 1 ? { fill: 'F5F7F9' } : {}) };
         if (c.key === 'item') return cell([p(l.title, { size: 8, bold: true }), ...l.details.map((t) => p(t, { size: 7.4, bold: t.endsWith(':') }))], c.width, o);
         const value = c.key === 'qty' && !standard ? `${l.qty} ${l.unit}` : c.key === 'discount' ? l.discount || '—' : String(l[c.key as 'no' | 'hsn' | 'qty' | 'unit' | 'rate' | 'amount']);
         return cell([p(value, { size: 7.8, align: c.right ? 'right' : 'left' })], c.width, o);
@@ -170,7 +174,7 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
   body.push(
     gap(40),
     table(cols.map((c) => c.width), [
-      row(cols.map((c) => cell([p(c.label, { size: 7.8, bold: true, color: standard ? 'FFFFFF' : ink, align: c.right ? 'right' : 'left' })], c.width, { fill: standard ? ink : 'EFEFEF', borders: standard ? 'none' : 'box' })), { header: true }),
+      row(cols.map((c) => cell([p(c.label, { size: 7.8, bold: true, color: standard ? 'FFFFFF' : ink, align: c.right ? 'right' : 'left' })], c.width, { fill: standard ? ink : 'EFEFEF', borders: standard ? 'none' : 'box', pad: 115 })), { header: true }),
       ...itemRows,
     ]),
     gap(20),
@@ -179,12 +183,12 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
   // ---- totals and words
   const totalsW = 4300;
   const wordsW = WIDTH - totalsW;
-  const totalRows = d.totals.map((t) => row([cell([p(t.label)], 2300), cell([p(t.value, { align: 'right' })], totalsW - 200 - 2300)]));
+  const totalRows = d.totals.map((t) => row([cell([p(t.label)], 2300, { pad: 55 }), cell([p(t.value, { align: 'right' })], totalsW - 200 - 2300, { pad: 55 })]));
   const grand = { fill: standard ? ink : undefined, color: standard ? 'FFFFFF' : ink };
   totalRows.push(
     row([
-      cell([p('TOTAL (INR)', { size: 10, bold: true, color: grand.color })], 2300, grand.fill ? { fill: grand.fill } : { borders: 'top' }),
-      cell([p(d.grandTotal, { size: 13, bold: true, color: grand.color, align: 'right' })], totalsW - 200 - 2300, grand.fill ? { fill: grand.fill } : { borders: 'top' }),
+      cell([p('TOTAL (INR)', { size: 10, bold: true, color: grand.color, before: 40 })], 2300, grand.fill ? { fill: grand.fill, pad: 110 } : { borders: 'top', pad: 110 }),
+      cell([p(d.grandTotal, { size: 13, bold: true, color: grand.color, align: 'right' })], totalsW - 200 - 2300, grand.fill ? { fill: grand.fill, pad: 110 } : { borders: 'top', pad: 110 }),
     ]),
   );
   const words = [
@@ -218,11 +222,18 @@ export async function invoiceWord(d: InvoiceDoc): Promise<Buffer> {
     );
   }
 
+  // "E. & O.E." (and the page number of a longer invoice) stands at the right of the second line, as on the PDF
+  const pages = d.eway !== null || !standard || d.lines.length > 10;
+  const footRun = (children: any[]) => new TextRun({ children, size: 14, color: muted, font: 'Noto Sans' });
   const footer = new Footer({
     children: [
-      p(`${d.generated}  |  E. & O.E.`, { size: 7, color: muted }),
+      p(d.generated, { size: 7, color: muted }),
       new Paragraph({
-        children: [new TextRun({ children: [`${d.printedOn}   |   Page `, PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], size: 14, color: muted, font: 'Noto Sans' })],
+        tabStops: [{ type: TabStopType.RIGHT, position: WIDTH }],
+        children: [
+          footRun([d.printedOn, new Tab(), 'E. & O.E.']),
+          ...(pages ? [footRun(['  |  Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES])] : []),
+        ],
       }),
     ],
   });
