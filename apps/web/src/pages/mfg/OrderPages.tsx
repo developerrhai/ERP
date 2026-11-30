@@ -10,6 +10,7 @@ import type { ActionSet } from '../../types';
 import { dmy, ErrorBox, inr, PageHead, Pill, todayIso } from '../finance/shared';
 import { RefPicker, Tabs } from '../qms/Shared';
 import { JobWorkTab } from './JobWork';
+import { ProductionSheets } from './ProductionSheets';
 import { JobCardPanel } from './JobCard';
 import { FileButton, ORDER_TONE, OptionSelect, s, useWarehouses, useWorkCentres } from './Kit';
 import { Act, Dialog, Grid, ReasonAct, num } from './Ui';
@@ -664,7 +665,17 @@ function ReceiptView({
   );
 }
 
-export const OrdersPage = withPlantV40('mfg-orders', OrdersPageBody);
+const OrdersRegister = withPlantV40('mfg-orders', OrdersPageBody);
+export function OrdersPage({ actions }: { actions: ActionSet }) {
+  return (
+    <>
+      <ProductionSheets open="Inward / Outward (job work)" canPrint={actions.print}>
+        <JobWorkTab actions={actions} />
+      </ProductionSheets>
+      <OrdersRegister actions={actions} />
+    </>
+  );
+}
 
 export const WorkOrdersPage = withPlantV40('mfg-workorders', WorkOrdersPageBody);
 

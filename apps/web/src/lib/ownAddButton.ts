@@ -11,7 +11,7 @@ const textOf = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, '
  */
 export function findAddButton(scope: ParentNode): HTMLButtonElement | null {
   for (const b of Array.from(scope.querySelectorAll<HTMLButtonElement>('button'))) {
-    if (b.hasAttribute('disabled') || b.hasAttribute('data-add-proxy') || b.closest('.actionbar')) continue;
+    if (b.hasAttribute('disabled') || b.hasAttribute('data-add-proxy') || b.closest('.actionbar, [data-extra-section]')) continue;
     if (ADD_LABEL.test(textOf(b))) return b;
   }
   return null;

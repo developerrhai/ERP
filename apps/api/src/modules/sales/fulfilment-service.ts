@@ -45,6 +45,7 @@ import type { Actor, DocDef, Row } from '../procurement/core';
 import { anyCostCenter } from '../procurement/ap-service';
 import { addDays, headerTotals, lineTax } from '../procurement/math';
 import type { LineTax } from '../procurement/math';
+import { billingBranch } from '../docsmail/invoice/data';
 
 export const DISP_DEF: DocDef = {
   pageId: 'sales-dispatch',
@@ -808,7 +809,13 @@ export async function getInvoice(db: Db, caller: Caller, id: string) {
       id,
     )
   )[0];
-  return { ...norm<Row>(h), dispatchId: d?.id ?? null, customerName: c?.name, lines: lines.map((l) => norm<Row>(l)) };
+  return {
+    ...norm<Row>(h),
+    dispatchId: d?.id ?? null,
+    customerName: c?.name,
+    branch: await billingBranch(S(h.unit_id)),
+    lines: lines.map((l) => norm<Row>(l)),
+  };
 }
 
 export async function postInvoice(tx: Db, id: string, actor: Actor): Promise<void> {
@@ -1040,6 +1047,8 @@ export const invoiceService = {
     return {
       dispatchId,
       customerId: d.customerId,
+      // the invoice is billed from the branch of its dispatch
+      branch: await billingBranch(S(d.unitId)),
       lines: d.lines
         .filter((l) => D(S(l.qty)).gt(D(S(l.invoicedQty))))
         .map((l) => ({ ...l, openQty: str(D(S(l.qty)).minus(D(S(l.invoicedQty)))) })),

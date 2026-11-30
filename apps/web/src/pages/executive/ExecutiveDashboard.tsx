@@ -111,7 +111,7 @@ export function ExecutiveDashboard({ user }: { user: User }) {
         </div>
         <div className="ex-userbox">
           <b>{user.roleLabel}</b>
-          <span>{ownDept} • Company RHAI</span>
+          <span>{ownDept} • Sawant Group</span>
           <span>Project, import/export and workflow controls ready</span>
         </div>
       </section>

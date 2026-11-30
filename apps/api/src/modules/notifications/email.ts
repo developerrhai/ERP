@@ -51,7 +51,7 @@ export function absoluteLink(link: string | null): string | null {
 
 export async function companyName(db: Db = prisma): Promise<string> {
   const company = await db.company.findFirst({ orderBy: { createdAt: 'asc' } });
-  return company?.tradeName || company?.legalName || 'RHAI ERP';
+  return company?.tradeName || company?.legalName || 'Sawant Group ERP';
 }
 
 /** One notification: company name, document code, amount and an "Open in ERP" link. */

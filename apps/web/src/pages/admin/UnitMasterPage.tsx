@@ -20,6 +20,12 @@ type Dialog =
   | { kind: 'delete'; unit: Unit }
   | null;
 
+/** what an invoice of this branch needs and the branch does not have yet */
+function missingOf(u: Unit): string[] {
+  const needed: [string, string | null | undefined][] = [['address', u.address], ['city', u.city], ['pincode', u.pincode], ['GSTIN', u.gstin]];
+  return needed.filter(([, v]) => !v).map(([label]) => label);
+}
+
 export function UnitMasterPage({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const { data, loading, error, reload, setData } = useLoad(listUnits, []);
@@ -29,6 +35,8 @@ export function UnitMasterPage({ actions }: { actions: ActionSet }) {
   const showUsers = (data ?? []).some((u) => typeof u.userCount === 'number');
   const cols = showUsers ? 7 : 6;
   const close = (): void => setDialog(null);
+  const units = data ?? [];
+  const incomplete = units.filter((u) => u.status === 'ACTIVE' && missingOf(u).length > 0);
   /** VERSION_CONFLICT: refetch, then reopen the same dialog on the fresh copy of that unit. */
   const reloadUnit = async (id: string): Promise<void> => {
     const list = await listUnits();
@@ -49,7 +57,10 @@ export function UnitMasterPage({ actions }: { actions: ActionSet }) {
       <div className="page-head">
         <div>
           <h1>Unit Master</h1>
-          <p>Manufacturing units, their GST registration and status.</p>
+          <p>
+            Manufacturing units, their GST registration and status. Every invoice and quotation prints the address and
+            GSTIN of the branch it is made in: the branch chosen at the top of the screen.
+          </p>
         </div>
         <div className="actions">
           <Link className="btn" to="/m/admin-settings">
@@ -71,28 +82,22 @@ export function UnitMasterPage({ actions }: { actions: ActionSet }) {
           {error}
         </div>
       ) : null}
-      {/* 4 Top Summary Cards (Demo ERP Baseline) */}
+      {/* what is really filled in: an invoice prints the address and GSTIN of its own branch */}
       <div className="kpis x-d-grid x-cols-repeat-4-1fr x-gap-12px x-m-14px-0">
-        <div className="kpi x-p-12px x-bg-card x-r-8px x-bd-1px-solid-line-strong">
-          <small className="x-c-muted">Operating Units</small>
-          <b className="x-fs-18px x-c-text x-d-block x-m-4px-0">{(data ?? []).length} Plants</b>
-          <span className="x-fs-11px x-c-success">Talwade, Sawardari, Varale</span>
-        </div>
-        <div className="kpi x-p-12px x-bg-card x-r-8px x-bd-1px-solid-line-strong">
-          <small className="x-c-muted">Headquarters</small>
-          <b className="x-fs-18px x-c-text x-d-block x-m-4px-0">Pune HQ</b>
-          <span className="x-fs-11px x-c-primary">Talwade 0 (Central)</span>
-        </div>
-        <div className="kpi x-p-12px x-bg-card x-r-8px x-bd-1px-solid-line-strong">
-          <small className="x-c-muted">GSTIN Registrations</small>
-          <b className="x-fs-18px x-c-text x-d-block x-m-4px-0">100% Validated</b>
-          <span className="x-fs-11px x-c-success">State Code 27 (MH)</span>
-        </div>
-        <div className="kpi x-p-12px x-bg-card x-r-8px x-bd-1px-solid-line-strong">
-          <small className="x-c-muted">Data Quality</small>
-          <b className="x-fs-18px x-c-text x-d-block x-m-4px-0">100%</b>
-          <span className="x-fs-11px x-c-success">Full unit profiles</span>
-        </div>
+        {(
+          [
+            ['Operating Units', `${units.length}`, units.map((u) => u.name).join(', ')],
+            ['Ready to bill', `${units.length - incomplete.length} of ${units.length}`, 'Address, city, pincode and GSTIN filled'],
+            ['GSTIN filled', `${units.filter((u) => u.gstin).length} of ${units.length}`, 'Needed for e-invoice and GST returns'],
+            ['Details missing', `${incomplete.length}`, incomplete.map((u) => u.name).join(', ') || 'Nothing is missing'],
+          ] as const
+        ).map(([label, value, note]) => (
+          <div key={label} className="kpi x-p-12px x-bg-card x-r-8px x-bd-1px-solid-line-strong">
+            <small className="x-c-muted">{label}</small>
+            <b className="x-fs-18px x-c-text x-d-block x-m-4px-0">{value}</b>
+            <span className="x-fs-11px x-c-muted">{note}</span>
+          </div>
+        ))}
       </div>
 
       {/* Split view: Branch Master Register + Validation Controls panel */}
@@ -205,7 +210,12 @@ export function UnitMasterPage({ actions }: { actions: ActionSet }) {
                 <tr key={u.id}>
                   <td>{u.code}</td>
                   <td>{u.name}</td>
-                  <td>{u.address || '—'}</td>
+                  <td>
+                    {u.address || '—'}
+                    {active && missingOf(u).length > 0 ? (
+                      <div className="field-error">Not filled: {missingOf(u).join(', ')}. Press Edit.</div>
+                    ) : null}
+                  </td>
                   <td>{u.gstin || '—'}</td>
                   <td>
                     <span className={`status ${u.status.toLowerCase()}`}>
@@ -483,6 +493,16 @@ function UnitFormModal({ unit, onReload, onClose, onSaved }: FormProps) {
               }
             }}
           />
+          <div className="field field-wide" role="group" aria-label="How this branch prints">
+            <b>Printed on invoices of this branch</b>
+            <div className="v8-sub">{address.trim() || `${name.trim() || 'Branch name'} (no street address yet)`}</div>
+            <div className="v8-sub">
+              {[[city.trim(), pincode.trim()].filter(Boolean).join(' - '), stateCode.trim() === '27' ? 'Maharashtra' : stateCode.trim() ? `State code ${stateCode.trim()}` : '', 'India']
+                .filter(Boolean)
+                .join(', ')}
+            </div>
+            <div className="v8-sub">GSTIN: {gstin.trim() || 'not filled'}</div>
+          </div>
           {unit ? (
             <SelectField
               label="Status"

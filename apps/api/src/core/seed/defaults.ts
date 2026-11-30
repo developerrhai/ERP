@@ -62,16 +62,17 @@ export const NO_APPROVAL_FAMILIES: ReadonlySet<string> = new Set([
 ]);
 
 export const DEFAULT_LETTERHEAD = {
-  companyName: 'RHAI Industries Pvt. Ltd.',
-  legalName: 'RHAI Industries Pvt. Ltd.',
-  address: 'Configure registered address in System Settings',
+  // the client's own details (their tax invoice): the group name outside, the official name on documents
+  companyName: 'Sawant Group',
+  legalName: 'Shree Automotive Industries',
+  address: 'Gat No. 1403, Sonewanewasti, Chikhali Road, Talwade, Pune - 411062, Maharashtra, India',
   phone: '',
-  email: '',
+  email: 'sales@sawantgroup.co.in',
   website: '',
-  gstin: '',
-  pan: '',
+  gstin: '27CBXPS3721C1ZC',
+  pan: 'CBXPS3721C',
   cin: '',
-  footer: 'System-generated document from RHAI Enterprise ERP',
+  footer: 'System-generated document from Sawant Group ERP',
   signatory: 'Authorized Signatory',
 };
 

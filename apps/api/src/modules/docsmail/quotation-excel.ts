@@ -1,15 +1,16 @@
-// The customers' own Excel formats for a quotation (Sandvik, Atlas, Wirtgen): a summary sheet filled from the
-// quotation and a ZBC (zero based costing) sheet with one calculation row per quoted part. The blank workbooks in
+// The customers' own Excel formats for a quotation. Sandvik, Atlas and Wirtgen: a summary sheet filled from the
+// quotation and a ZBC (zero based costing) sheet with one calculation row per quoted part. Steelcase (two formats of the
+// same layout): one costing sheet per quoted part, see quotation-part-sheet.ts. The blank workbooks in
 // assets/quotation-templates keep the client's headings and styles; the formulas below are those of the client's rows.
 //
 // A quoted item with a released bill of materials is broken into its parts: on the Sandvik and Wirtgen formats a row
 // for the item adds up the weight and cost of the part rows below it, and the Atlas format lists the parts and the
 // summary adds their costs. The Sandvik format always shows that pair of rows, as the client's own sheet does.
 //
-// The price on the summary sheet is the quoted price. When the raw material rate of an item is typed on the ZBC sheet
-// (for an item of several parts: of every part that has a weight), its summary price follows the ZBC calculation
-// instead. Our cost and margin from the ERP are not written. The caller has already checked that the person may see
-// this quotation.
+// The price on the summary sheet is the quoted price. It follows the ZBC calculation only when every calculation row of
+// the item is costed: a weight and a raw material rate, or (a bought part, or one with no weight) a hardware cost. A
+// bought part is written like the client's hardware rows: no weight, the number of pieces under hardware. Our cost and
+// margin from the ERP are not written. The caller has already checked that the person may see this quotation.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
@@ -19,12 +20,21 @@ import { releasedBoms } from '../mfg/bom-service';
 import type { BomIn } from '../mfg/calc';
 import { query } from '../procurement/core';
 import { N, S, issuerOf, one } from './invoice/data';
+import { fillPartSheets } from './quotation-part-sheet';
 
-export const QUOTATION_TEMPLATES = ['sandvik', 'atlas', 'wirtgen'] as const;
+export const QUOTATION_TEMPLATES = ['sandvik', 'atlas', 'wirtgen', 'steelcase-q4', 'steelcase-q5'] as const;
 export type QuotationTemplate = (typeof QUOTATION_TEMPLATES)[number];
+/** the formats with one sheet per quoted part, and their file names */
+const PART_SHEETS = { 'steelcase-q4': 'Quotation Format_Steelcase q4', 'steelcase-q5': 'Quotation Format_Steelcase q5' } as const;
+type SummaryTemplate = Exclude<QuotationTemplate, keyof typeof PART_SHEETS>;
+const isPartSheet = (t: QuotationTemplate): t is keyof typeof PART_SHEETS => t in PART_SHEETS;
 
 const SOURCE_DIR = path.resolve(__dirname, '..', '..', '..', 'assets', 'quotation-templates');
-const TEMPLATE_DIR = existsSync(SOURCE_DIR) ? SOURCE_DIR : path.resolve(__dirname, '..', '..', 'assets', 'quotation-templates');
+const BUILT_DIR = path.resolve(__dirname, '..', '..', 'assets', 'quotation-templates');
+const templateFile = (name: string): string => {
+  const source = path.join(SOURCE_DIR, `${name}.xlsx`);
+  return existsSync(source) ? source : path.join(BUILT_DIR, `${name}.xlsx`);
+};
 
 /** A part inside a quoted item, from its bill of materials. */
 export interface BomPart {
@@ -34,6 +44,8 @@ export interface BomPart {
   weight: number | null;
   /** pieces in one of the parent */
   per: number;
+  /** bought as it is (consumable, spare, packing or service item): nothing of it is cut from sheet */
+  bought?: boolean;
   parts?: BomPart[];
 }
 
@@ -63,36 +75,46 @@ interface RowPart {
   name: string;
   weight: number | null;
   per: number;
+  bought: boolean;
 }
+
+/** a column far to the right, hidden, that tells calculation rows from the item rows which add them up */
+const MARK_COLUMN = 'CB';
+const MADE = 1;
+const BOUGHT = 2;
 
 /** A cell of a model row: a fixed value, or a formula in which # stands for the row number. */
 type Cells = Record<string, string | number | null>;
-const formulaRow = (cells: Cells, row: number): Record<string, ExcelJS.CellValue> =>
+/** `words` are the columns holding a code or a name: written as they are, even when they begin with "=" */
+const formulaRow = (cells: Cells, row: number, words: string[]): Record<string, ExcelJS.CellValue> =>
   Object.fromEntries(
-    Object.entries(cells).map(([col, v]) => [col, typeof v === 'string' && v.startsWith('=') ? { formula: v.slice(1).replace(/#/g, String(row)) } : v]),
+    Object.entries(cells).map(([col, v]) => [
+      col,
+      typeof v === 'string' && v.startsWith('=') && !words.includes(col) ? { formula: v.slice(1).replace(/#/g, String(row)) } : v,
+    ]),
   );
 
 /** the weight typed in Item Master times the pieces, else the weight of a steel plate from its dimensions (zero until they are typed) */
 const netWeight = (p: RowPart, qtyColumn: string, fromSize: string): string | number => {
+  if (p.bought) return 0;
   if (p.weight === null) return `=${fromSize}`;
   return p.per === 1 ? p.weight : `=${p.weight}*${qtyColumn}#`;
 };
 
-/** the most calculation rows of one item whose rates a single formula can check */
-const MAX_CHECKED_ROWS = 120;
-
 /**
- * Is the costing of one item complete enough to give its price? One calculation row: its rate is typed. Several rows:
- * a rate is typed and no row with a weight is still without one (bought-out rows weigh nothing and need none).
+ * Is the costing of one item complete? Every one of its `count` calculation rows, between the rows `first` and `last`,
+ * has a weight and a typed raw material rate; or a hardware cost, for a bought part or one without a weight. The mark
+ * column leaves out the item rows between them. One range formula, so that an item of hundreds of parts stays within
+ * Excel's formula length.
  */
-function costedWhen(layout: { rateColumn: string; weightColumn: string }, rows: number[]): string {
-  const at = (column: string, row: number): string => `N('ZBC SHEET'!${column}${row})`;
-  const [first] = rows;
-  if (rows.length === 1 && first !== undefined) return `${at(layout.rateColumn, first)}>0`;
-  if (rows.length > MAX_CHECKED_ROWS) return 'FALSE';
-  const rates = rows.map((r) => at(layout.rateColumn, r)).join('+');
-  const each = rows.map((r) => `OR(${at(layout.weightColumn, r)}=0,${at(layout.rateColumn, r)}>0)`).join(',');
-  return `AND(${rates}>0,${each})`;
+function costedWhen(layout: { rateColumn: string; weightColumn: string; hardwareColumn: string }, first: number, last: number, count: number): string {
+  const range = (column: string): string => `'ZBC SHEET'!${column}${first}:${column}${last}`;
+  const rate = range(layout.rateColumn);
+  const mark = range(MARK_COLUMN);
+  const weight = range(layout.weightColumn);
+  const material = `(${mark}>0)*ISNUMBER(${rate})*(${rate}>0)*(${weight}>0)`;
+  const hardware = `(${range(layout.hardwareColumn)}>0)*((${mark}=${BOUGHT})+(${mark}=${MADE})*(${weight}=0))`;
+  return `SUMPRODUCT(((${material}+${hardware})>0)*1)=${count}`;
 }
 
 /** The cells of one column in several rows, added together. */
@@ -113,6 +135,10 @@ interface Layout {
   /** show the item's own row above a calculation row even when it has no bill of materials */
   alwaysParent?: boolean;
   weightColumn: string;
+  /** the column of a row's hardware cost: what a bought part is costed with */
+  hardwareColumn: string;
+  /** the columns holding a part's code and name */
+  words: string[];
   summary: (p: QuotedPart, price: ExcelJS.CellValue) => Record<string, ExcelJS.CellValue>;
   moneyColumns: string[];
   head: (h: Head) => Record<string, string>;
@@ -127,7 +153,7 @@ interface Head {
   project: string;
 }
 
-export const LAYOUTS: Record<QuotationTemplate, Layout> = {
+export const LAYOUTS: Record<SummaryTemplate, Layout> = {
   sandvik: {
     fileName: 'Quotation Format_Sandvik',
     summaryRow: 3,
@@ -135,6 +161,8 @@ export const LAYOUTS: Record<QuotationTemplate, Layout> = {
     rateColumn: 'V',
     costColumn: 'BW',
     weightColumn: 'S',
+    hardwareColumn: 'AW',
+    words: ['F', 'G'],
     alwaysParent: true,
     // the client's highlighted item row: its own process costs, plus the weight and cost of the rows under it
     parent: (p, children) => ({
@@ -152,7 +180,7 @@ export const LAYOUTS: Record<QuotationTemplate, Layout> = {
       S: netWeight(p, 'R', 'L#*M#*Q#*7.85/1000000*R#'), T: '=S#*10%', U: '=S#+T#', W: '=V#*U#', X: 32, Y: '=X#*T#', Z: '=W#-Y#',
       AA: '=(O#+P#)*2', AB: '=AA#*Q#*R#', AC: 0.008, AD: '=AB#*AC#', AE: 0, AF: '=Q#', AG: '=AF#*AE#*R#', AH: '=AD#+AG#',
       AI: 10, AJ: 0, AK: '=AJ#*AI#', AL: 15, AM: 0, AN: '=AL#*AM#', AO: 0, AP: 0, AQ: '=AO#*AP#', AR: 0, AS: 0, AT: '=AR#*AS#',
-      AU: 0, AV: 0, AW: '=AV#*AU#', AX: 0, AY: 0, AZ: '=AY#*AX#', BA: 0, BB: 0, BC: '=BA#*BB#', BD: 0, BE: '=BD#*28',
+      AU: p.bought ? '=R#' : 0, AV: 0, AW: '=AV#*AU#', AX: 0, AY: 0, AZ: '=AY#*AX#', BA: 0, BB: 0, BC: '=BA#*BB#', BD: '=S#', BE: '=BD#*28',
       BF: '=S#', BG: 35, BH: 0, BI: '=BG#*BF#', BJ: '=BI#+BH#+BE#+BC#+AZ#+AW#+AT#+AQ#+AN#+AK#+AH#', BK: '=Z#', BL: '=BJ#+BK#',
       BM: '=BJ#*10%', BN: '=BK#*12%', BO: '=BN#+BM#+BL#', BP: '=BK#*1%', BQ: '=BL#*1%', BR: '=BL#*3%', BU: '=BO#*4%',
       BV: '=BL#*5%', BW: '=BO#+BP#+BQ#+BR#+BS#+BV#+BT#+BU#',
@@ -167,13 +195,15 @@ export const LAYOUTS: Record<QuotationTemplate, Layout> = {
     rateColumn: 'T',
     costColumn: 'BP',
     weightColumn: 'Q',
+    hardwareColumn: 'AR',
+    words: ['H'],
     head: (h) => ({ A2: h.company, F3: h.customer, F4: h.number, H4: `DATE : ${h.date.replace(/-/g, '.')}`, F5: h.project }),
     zbc: (p) => ({
       A: p.pos, G: `Pos ${p.pos}`, H: [p.code, p.name].filter(Boolean).join(' - '), L: 0, M: '=J#+L#', N: '=K#+L#', P: p.per,
       // 7.86 is the density the client's own sheet uses for plates
       Q: netWeight(p, 'P', 'M#*N#*O#*P#*7.86/1000000'), R: '=Q#*5%', S: '=Q#+R#', U: '=S#*T#', V: 30, W: '=R#*V#', X: '=U#-W#',
       Y: 0, Z: '=Y#*O#*P#', AA: 0.004, AB: '=Z#*AA#', AC: 0, AD: '=O#', AE: '=AC#*AD#*P#', AF: '=AB#+AE#',
-      AG: 0, AH: 10, AI: '=(AG#*AH#)*P#', AJ: 0, AK: 15, AL: '=(AJ#*AK#)*P#', AM: 0, AN: 0, AO: 0, AP: 0, AQ: 0, AR: '=AP#*AQ#',
+      AG: 0, AH: 10, AI: '=(AG#*AH#)*P#', AJ: 0, AK: 15, AL: '=(AJ#*AK#)*P#', AM: 0, AN: 0, AO: 0, AP: p.bought ? '=P#' : 0, AQ: 0, AR: '=AP#*AQ#',
       AS: 0, AT: 3, AU: '=AS#*AT#', AV: '=Q#', AW: 5, AX: '=AV#*AW#', AY: 22, AZ: '=Q#*AY#', BA: '=Q#', BB: 20, BC: '=BA#*BB#',
       BD: '=AF#+AI#+AL#+AO#+AX#+AZ#+BC#+AU#', BE: '=X#', BF: '=AR#', BG: '=BD#+BE#+BF#', BH: '=BF#*7%', BI: '=BD#*7%',
       BJ: '=BG#*10/100', BK: '=BJ#+BI#+BG#+BH#', BL: '=BE#*1/100', BM: 0, BN: 0, BO: 0, BP: '=BO#+BN#+BM#+BL#+BK#',
@@ -189,6 +219,8 @@ export const LAYOUTS: Record<QuotationTemplate, Layout> = {
     rateColumn: 'W',
     costColumn: 'BK',
     weightColumn: 'T',
+    hardwareColumn: 'AN',
+    words: ['F', 'G'],
     parent: (p, children) => ({
       A: p.top ? p.no : null, F: p.code, G: p.name, S: p.per,
       T: `=${sumOf('T', children)}${p.per === 1 ? '' : '*S#'}`, AA: 0,
@@ -202,7 +234,7 @@ export const LAYOUTS: Record<QuotationTemplate, Layout> = {
     zbc: (p) => ({
       A: p.top ? p.no : null, F: p.code, G: p.name, O: 5, P: '=M#+O#', Q: '=N#+O#', S: p.per,
       T: netWeight(p, 'S', 'M#*N#*R#*7.85/1000000*S#'), U: '=T#*20%', V: '=U#+T#', X: '=W#*V#', Y: 30, Z: '=Y#*U#', AA: '=X#-Z#',
-      AB: '=(P#+Q#)*2', AC: '=AB#*R#*S#', AF: 0, AG: 0, AH: '=AG#*AF#', AI: 0, AJ: 0, AK: '=AI#*AJ#', AL: 0, AM: 0, AN: '=AM#*AL#',
+      AB: '=(P#+Q#)*2', AC: '=AB#*R#*S#', AF: 0, AG: 0, AH: '=AG#*AF#', AI: 0, AJ: 0, AK: '=AI#*AJ#', AL: p.bought ? '=S#' : 0, AM: 0, AN: '=AM#*AL#',
       AO: 0, AP: 0, AQ: '=AP#*AO#', AR: 0, AS: 6, AT: '=AR#*AS#', AU: 0, AV: 0, AW: 240, AX: '=AV#*AW#', AY: '=T#', AZ: 35,
       BA: '=AZ#*AY#', BB: '=BA#+AX#+AT#+AQ#+AN#+AK#+AH#', BC: '=AA#', BD: '=BB#+BC#', BE: '=BB#*7%', BF: '=BD#*10%',
       BG: '=BF#+BE#+BD#', BH: '=BC#*1%', BI: '=BD#*1%', BJ: '=BD#*3%', BK: '=BG#+BH#+BI#+BJ#',
@@ -214,9 +246,10 @@ export const LAYOUTS: Record<QuotationTemplate, Layout> = {
 
 /** The workbook of one template, filled with the parts of a quotation. */
 export async function fillTemplate(template: QuotationTemplate, head: Head, parts: QuotedPart[]): Promise<Buffer> {
+  if (isPartSheet(template)) return fillPartSheets(templateFile(template), head, parts);
   const layout = LAYOUTS[template];
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(path.join(TEMPLATE_DIR, `${template}.xlsx`));
+  await wb.xlsx.readFile(templateFile(template));
   const summary = wb.getWorksheet('SUMMARY')!;
   const zbc = wb.getWorksheet('ZBC SHEET')!;
 
@@ -254,13 +287,16 @@ export async function fillTemplate(template: QuotationTemplate, head: Head, part
   const write = (part: BomPart, no: number, top: boolean): number => {
     const at = next;
     next += 1;
-    const row: RowPart = { no, pos: at - layout.zbcRow + 1, top, code: part.code, name: part.name, weight: part.weight, per: part.per };
+    const row: RowPart = {
+      no, pos: at - layout.zbcRow + 1, top, code: part.code, name: part.name, weight: part.weight, per: part.per, bought: part.bought === true,
+    };
     if (layout.parent && part.parts?.length) {
       const children = part.parts.map((child) => write(child, no, false));
-      put(zbc, at, parentModel, formulaRow(layout.parent(row, children), at));
+      put(zbc, at, parentModel, formulaRow(layout.parent(row, children), at, layout.words));
     } else {
       calculated.push(at);
-      put(zbc, at, zbcModel, formulaRow(layout.zbc(row), at));
+      put(zbc, at, zbcModel, formulaRow(layout.zbc(row), at, layout.words));
+      zbc.getCell(`${MARK_COLUMN}${at}`).value = row.bought ? BOUGHT : MADE;
     }
     return at;
   };
@@ -283,7 +319,8 @@ export async function fillTemplate(template: QuotationTemplate, head: Head, part
     const cost = layout.costColumn;
     // an item row already holds the cost of its parts; a flat list of parts is added up here
     const costed = layout.parent || first === last ? `'ZBC SHEET'!${cost}${first}` : `SUM('ZBC SHEET'!${cost}${first}:${cost}${last})`;
-    const price = { formula: `IF(${costedWhen(layout, calculated)},${costed},${p.price})`, result: p.price } as ExcelJS.CellValue;
+    // something typed that cannot be calculated with leaves the quoted price standing
+    const price = { formula: `IFERROR(IF(${costedWhen(layout, first, last, calculated.length)},${costed},${p.price}),${p.price})`, result: p.price } as ExcelJS.CellValue;
     const values = layout.summary(p, price);
     if (template === 'sandvik') {
       // no weight in Item Master: the summary shows what the costing sheet works out
@@ -298,6 +335,8 @@ export async function fillTemplate(template: QuotationTemplate, head: Head, part
     put(summary, sr, summaryModel, values);
     for (const col of layout.moneyColumns) summary.getCell(`${col}${sr}`).numFmt = '#,##0.00';
   });
+
+  zbc.getColumn(MARK_COLUMN).hidden = true;
 
   const lastSummary = layout.summaryRow + parts.length - 1;
   const lastZbc = next - 1;
@@ -320,8 +359,16 @@ export async function fillTemplate(template: QuotationTemplate, head: Head, part
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-/** the most part rows one workbook breaks its items into */
+const BOUGHT_TYPES = ['Consumable', 'Spare Part', 'Packing Material', 'Service'];
+
+/** the most part rows, and the most levels, one workbook breaks its items into */
 const MAX_PART_ROWS = 600;
+const MAX_LEVELS = 8;
+const tooLarge = () => {
+  const why = `The bills of materials of this quotation are too large for this Excel format (more than ${MAX_PART_ROWS} parts or ${MAX_LEVELS} levels).`;
+  // said as the message too: a download button shows only that
+  return Errors.validation({ lines: why }, why);
+};
 
 /** The parts of each of these items from the released bills of materials of the unit, level by level. */
 async function partsOf(unitId: string, itemIds: string[], date: string): Promise<Map<string, BomPart[]>> {
@@ -330,7 +377,7 @@ async function partsOf(unitId: string, itemIds: string[], date: string): Promise
     (boms.get(id)?.lines ?? []).filter((l) => (!l.effectiveFrom || l.effectiveFrom <= date) && (!l.effectiveTo || l.effectiveTo >= date));
   const wanted = new Set<string>();
   const walk = (id: string, seen: string[]): void => {
-    if (seen.includes(id) || seen.length > 6) return;
+    if (seen.includes(id) || seen.length > MAX_LEVELS) return;
     for (const l of used(id)) {
       wanted.add(l.itemId);
       walk(l.itemId, [...seen, id]);
@@ -339,24 +386,31 @@ async function partsOf(unitId: string, itemIds: string[], date: string): Promise
   for (const id of itemIds) walk(id, []);
   if (wanted.size === 0) return new Map();
   // unpaginated: the components of the bills of materials of one quotation
-  const found = await query(prisma, `SELECT id::text, code, name, part_number, unit_weight_kg FROM items WHERE id = ANY($1::uuid[])`, [...wanted]);
+  const found = await query(prisma, `SELECT id::text, code, name, part_number, unit_weight_kg, item_type, base_uom FROM items WHERE id = ANY($1::uuid[])`, [...wanted]);
   const items = new Map(found.map((r) => [S(r.id), r]));
   let rows = 0;
   const build = (id: string, seen: string[]): BomPart[] => {
-    if (seen.includes(id) || seen.length > 6) return [];
+    if (seen.includes(id)) return [];
+    if (seen.length >= MAX_LEVELS && used(id).length) throw tooLarge();
     const base = N(boms.get(id)?.baseQty) || 1;
     return used(id).flatMap((l) => {
-      if (rows >= MAX_PART_ROWS) return [];
+      if (rows >= MAX_PART_ROWS) throw tooLarge();
       rows += 1;
       const item = items.get(l.itemId);
       const under = build(l.itemId, [...seen, id]);
+      const quantity = Math.round(((N(l.qtyPerBase) * (N(l.conversionFactor) || 1)) / base) * 1000) / 1000;
+      const bought = BOUGHT_TYPES.includes(S(item?.item_type));
+      // material kept in kilograms: the quantity is the weight of one piece's worth, not a number of pieces (a bought
+      // item keeps its quantity, which is what its price is multiplied by)
+      const byWeight = !bought && !under.length && /^kgs?$/i.test(S(item?.base_uom));
       return [
         {
           code: S(item?.part_number) || S(item?.code),
           name: S(item?.name),
-          weight: N(item?.unit_weight_kg) > 0 ? N(item?.unit_weight_kg) : null,
-          per: Math.round(((N(l.qtyPerBase) * (N(l.conversionFactor) || 1)) / base) * 1000) / 1000,
+          weight: byWeight ? quantity : N(item?.unit_weight_kg) > 0 ? N(item?.unit_weight_kg) : null,
+          per: byWeight ? 1 : quantity,
           ...(under.length ? { parts: under } : {}),
+          ...(bought ? { bought: true } : {}),
         },
       ];
     });
@@ -410,5 +464,6 @@ export async function quotationWorkbook(quotationId: string, template: Quotation
     },
     parts,
   );
-  return { buffer, filename: `${LAYOUTS[template].fileName} - ${number.replace(/[^A-Za-z0-9]+/g, '-')}.xlsx`, number };
+  const fileName = isPartSheet(template) ? PART_SHEETS[template] : LAYOUTS[template].fileName;
+  return { buffer, filename: `${fileName} - ${number.replace(/[^A-Za-z0-9]+/g, '-')}.xlsx`, number };
 }

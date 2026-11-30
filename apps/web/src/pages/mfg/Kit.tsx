@@ -70,6 +70,21 @@ export interface FormField {
   hint?: string;
 }
 
+/** A change typed into an edit form: a box the person emptied is sent as null, so that it is cleared. */
+export function cleared(values: Record<string, string>, before: Record<string, string>, keys: string[]): Record<string, string | null> {
+  const out: Record<string, string | null> = { ...values };
+  for (const k of keys) if (before[k] && values[k] === undefined) out[k] = null;
+  return out;
+}
+
+/**
+ * A required box the person emptied in an edit form is sent as an empty text, so that the server names it. Left out, the
+ * old value would stay while the screen says "Saved".
+ */
+export function emptied(values: Record<string, string>, before: Record<string, string>, keys: string[]): Record<string, string> {
+  return Object.fromEntries(keys.filter((k) => before[k] && values[k] === undefined).map((k) => [k, '']));
+}
+
 export function useWarehouses() {
   return useLoad(() => lookupWarehouseOptions(), []);
 }

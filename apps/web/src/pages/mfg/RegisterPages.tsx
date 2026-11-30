@@ -10,6 +10,7 @@ import type { ActionSet } from '../../types';
 import { dmy, ErrorBox, inr, PageHead, Pill } from '../finance/shared';
 import { RefPicker, Tabs } from '../qms/Shared';
 import { ChallanReworkTab } from './JobWork';
+import { ProductionSheets } from './ProductionSheets';
 import { FileButton, FormModal, ORDER_TONE, OptionSelect, s } from './Kit';
 import { Act, Dialog, Grid, ReasonAct, num } from './Ui';
 import { withPlantV40 } from '../plant/PlantV40';
@@ -514,7 +515,17 @@ function CostSheet({ id, onClose }: { id: string; onClose: () => void }) {
 
 export const ScrapPage = withPlantV40('mfg-scrap', ScrapPageBody);
 
-export const ReworkPage = withPlantV40('mfg-rework', ReworkPageBody);
+const ReworkRegister = withPlantV40('mfg-rework', ReworkPageBody);
+export function ReworkPage({ actions }: { actions: ActionSet }) {
+  return (
+    <>
+      <ProductionSheets open="Rework (customer challan)" canPrint={actions.print}>
+        <ChallanReworkTab actions={actions} />
+      </ProductionSheets>
+      <ReworkRegister actions={actions} />
+    </>
+  );
+}
 
 export const WipPage = withPlantV40('mfg-wip', WipPageBody);
 

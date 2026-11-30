@@ -28,6 +28,7 @@ import type { ActionSet } from '../../types';
 import { dmy, Empty, ErrorBox, inr, PageHead, Pill, todayIso } from '../finance/shared';
 import { DocPage, LookupCombo, RecordBar } from './DocPage';
 import { V40Register } from '../sales/V40Register';
+import { BillingBranch, type Branch } from '../sales/BillingBranch';
 import { CRFQ_CFG, SQ_CFG } from './salesConfigs';
 import { SettleBillsModal } from '../finance/SettleBills';
 import { CreditForm, CreditView, DeliveryEdit, InvoiceEdit, ReceiptEdit } from '../sales/SalesEditDialogs';
@@ -712,6 +713,11 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
   const list = useLoad(() => listDocs('/sales/invoices', { size: 50 }), []);
   const disp = useLoad(() => listDocs('/sales/dispatch', { status: 'Posted', size: 100 }), []);
   const [dispatchId, setDispatchId] = useState('');
+  // the branch the chosen dispatch will be billed from
+  const billing = useLoad(
+    () => (dispatchId ? getJson<{ branch?: Branch }>(`/sales/invoices/from-dispatch/${dispatchId}`) : Promise.resolve(null)),
+    [dispatchId],
+  );
   const [newInvoice, setNewInvoice] = useState(false);
   const [invoiceExtra, setInvoiceExtra] = useState({ invoiceDate: '', freight: '', notes: '' });
   const [open, setOpen] = useState<Doc | null>(null);
@@ -793,6 +799,10 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
                 </option>
               ))}
             </select>
+            <small className="muted">
+              The list shows the dispatches of the branch chosen at the top of the screen. The invoice is billed from that
+              branch.
+            </small>
             {disp.data && (disp.data.rows ?? []).length === 0 ? (
               <small className="muted">
                 An invoice is made after the goods leave. 1) Sales Order approved. 2) Dispatch: New Dispatch from that order,
@@ -801,6 +811,7 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
               </small>
             ) : null}
           </div>
+          {dispatchId ? <BillingBranch branch={billing.data?.branch} /> : null}
           <div className="form-grid">
             <div className="field">
               <label htmlFor="inv-date">Invoice date</label>
@@ -951,6 +962,7 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
           <p>
             <Pill>{open.status}</Pill> Receipt: {s(open.receiptStatus)}
           </p>
+          <BillingBranch branch={open.branch as Branch | undefined} />
           <div className="table-wrap">
             <table>
               <thead>

@@ -254,7 +254,7 @@ export const settingsService = {
           .fontSize(10)
           .font('Helvetica')
           .text(
-            'This test document demonstrates your corporate branding and letterhead configuration under RHAI Enterprise ERP.\n\n' +
+            'This test document demonstrates your corporate branding and letterhead configuration under Sawant Group ERP.\n\n' +
             'Key features verified:\n' +
             '• High-resolution vector typography with dynamic primary accent coloring\n' +
             '• Statutory GSTIN, PAN, and CIN compliance metadata per Indian MCA & GST guidelines\n' +
@@ -291,7 +291,7 @@ export const settingsService = {
           .fillColor('#94a3b8')
           .fontSize(8)
           .font('Helvetica')
-          .text(config.footer || 'System generated document from RHAI Enterprise ERP', 40, footerY + 8, {
+          .text(config.footer || 'System generated document from Sawant Group ERP', 40, footerY + 8, {
             align: 'center',
             width: 515,
           });

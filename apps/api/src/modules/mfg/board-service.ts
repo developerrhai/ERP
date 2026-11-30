@@ -35,12 +35,54 @@ export interface PlanDayInput {
   ownerDispatch?: string | undefined;
   remark?: string | undefined;
 }
+/** A change to a board row: null empties a text or date column. */
+export type PlanDayChange = {
+  [K in keyof PlanDayInput]?: (K extends 'customerPoNo' | 'deliveryDate' | 'remark' | `owner${string}` ? PlanDayInput[K] | null : PlanDayInput[K]) | undefined;
+};
 const q3 = (v: string | number | undefined): string => {
   const d = D(String(v ?? 0));
   if (d.lt(0)) throw Errors.validation({ qty: 'A quantity cannot be negative.' });
   return d.toFixed(3);
 };
 const SUM = ['line_qty', 'unit2_qty', 'coating_qty', 'dispatch_qty'] as const;
+
+/** The columns of the production workbook kept per customer PO line. On a change, null empties a column. */
+export interface JwSheetInput {
+  poType?: string | null | undefined;
+  description?: string | null | undefined;
+  poOpenQty?: string | number | null | undefined;
+  netPrice?: string | number | null | undefined;
+  poDate?: string | null | undefined;
+  deliveryDate?: string | null | undefined;
+  confirmationDate?: string | null | undefined;
+}
+const given = (v: string | number | null | undefined): v is string | number => v !== undefined && v !== null && v !== '';
+const sheetValues = (b: JwSheetInput) => {
+  if (given(b.netPrice) && D(String(b.netPrice)).lt(0)) throw Errors.validation({ netPrice: 'The price cannot be negative.' });
+  return {
+    poType: b.poType?.trim() || null,
+    description: b.description?.trim() || null,
+    poOpenQty: given(b.poOpenQty) ? q3(b.poOpenQty) : null,
+    netPrice: given(b.netPrice) ? D(String(b.netPrice)).toFixed(2) : null,
+    poDate: b.poDate || null,
+    deliveryDate: b.deliveryDate || null,
+    confirmationDate: b.confirmationDate || null,
+  };
+};
+
+/** Writes only the columns that were sent (null empties one), and moves the row's version on. */
+async function patchRow(
+  tx: Parameters<typeof exec>[0],
+  table: 'mfg_jw_lines' | 'mfg_jw_rework' | 'mfg_plan_days',
+  id: string,
+  userId: string,
+  columns: [column: string, value: unknown, cast?: 'numeric' | 'date' | 'int'][],
+): Promise<void> {
+  const sent = columns.filter(([, v]) => v !== undefined);
+  const sets = sent.map(([column, , cast], i) => `${column}=$${i + 1}${cast ? `::${cast}` : ''}`);
+  sets.push(`updated_by_id=$${sent.length + 1}::uuid`, 'updated_at=now()', 'version=version+1');
+  await exec(tx, `UPDATE ${table} SET ${sets.join(', ')} WHERE id=$${sent.length + 2}::uuid`, ...sent.map(([, v]) => v), userId, id);
+}
 
 export const boardService = {
   // ---------------------------------------------------------------------------------------------- daily board
@@ -153,7 +195,7 @@ export const boardService = {
     pageId: string,
     id: string,
     version: number | undefined,
-    b: Partial<PlanDayInput>,
+    b: PlanDayChange,
   ): Promise<Row> {
     const sc = await scopeSql(caller, pageId);
     await prisma.$transaction(async (tx) => {
@@ -167,28 +209,22 @@ export const boardService = {
       )[0];
       if (!cur) throw Errors.notFound('Plan row not found.');
       checkVersion(norm<Row>(cur), version);
-      await exec(
-        tx,
-        `UPDATE mfg_plan_days SET plan_date=COALESCE($1::date,plan_date), customer_po_no=COALESCE($2,customer_po_no), delivery_date=COALESCE($3::date,delivery_date),
-           line_qty=COALESCE($4::numeric,line_qty), unit2_qty=COALESCE($5::numeric,unit2_qty), coating_qty=COALESCE($6::numeric,coating_qty),
-           dispatch_qty=COALESCE($7::numeric,dispatch_qty), owner_line=COALESCE($8,owner_line), owner_unit2=COALESCE($9,owner_unit2),
-           owner_coating=COALESCE($10,owner_coating), owner_dispatch=COALESCE($11,owner_dispatch), remark=COALESCE($12,remark),
-           updated_by_id=$13::uuid, updated_at=now(), version=version+1 WHERE id=$14::uuid`,
-        b.planDate ?? null,
-        b.customerPoNo ?? null,
-        b.deliveryDate ?? null,
-        b.lineQty === undefined ? null : q3(b.lineQty),
-        b.unit2Qty === undefined ? null : q3(b.unit2Qty),
-        b.coatingQty === undefined ? null : q3(b.coatingQty),
-        b.dispatchQty === undefined ? null : q3(b.dispatchQty),
-        b.ownerLine ?? null,
-        b.ownerUnit2 ?? null,
-        b.ownerCoating ?? null,
-        b.ownerDispatch ?? null,
-        b.remark ?? null,
-        caller.auth.userId,
-        id,
-      );
+      const qty = (v: string | number | undefined) => (v === undefined ? undefined : q3(v));
+      const text = (v: string | null | undefined) => (v === undefined ? undefined : v || null);
+      await patchRow(tx, 'mfg_plan_days', id, caller.auth.userId, [
+        ['plan_date', b.planDate, 'date'],
+        ['customer_po_no', text(b.customerPoNo)],
+        ['delivery_date', text(b.deliveryDate), 'date'],
+        ['line_qty', qty(b.lineQty), 'numeric'],
+        ['unit2_qty', qty(b.unit2Qty), 'numeric'],
+        ['coating_qty', qty(b.coatingQty), 'numeric'],
+        ['dispatch_qty', qty(b.dispatchQty), 'numeric'],
+        ['owner_line', text(b.ownerLine)],
+        ['owner_unit2', text(b.ownerUnit2)],
+        ['owner_coating', text(b.ownerCoating)],
+        ['owner_dispatch', text(b.ownerDispatch)],
+        ['remark', text(b.remark)],
+      ]);
       await audit(
         tx,
         caller,
@@ -313,7 +349,7 @@ export const boardService = {
       part: string;
       poQty: string | number;
       uom: string;
-    },
+    } & JwSheetInput,
   ): Promise<Row> {
     const unitId = oneUnit(caller);
     if (D(String(b.poQty)).lte(0))
@@ -342,6 +378,7 @@ export const boardService = {
         part: b.part.trim(),
         poQty: D(String(b.poQty)).toFixed(3),
         uom: b.uom,
+        ...sheetValues(b),
         createdById: caller.auth.userId,
         updatedById: caller.auth.userId,
       });
@@ -366,10 +403,13 @@ export const boardService = {
     id: string,
     version: number | undefined,
     b: {
+      customerPoNo?: string | undefined;
+      poLineNo?: number | undefined;
+      uom?: string | undefined;
       poQty?: string | number | undefined;
       part?: string | undefined;
       status?: 'Open' | 'Closed' | undefined;
-    },
+    } & JwSheetInput,
   ): Promise<Row> {
     const sc = await scopeSql(caller, pageId);
     await prisma.$transaction(async (tx) => {
@@ -385,15 +425,43 @@ export const boardService = {
       checkVersion(norm<Row>(cur), version);
       if (b.poQty !== undefined && D(String(b.poQty)).lte(0))
         throw Errors.validation({ poQty: 'Enter a quantity greater than 0.' });
-      await exec(
-        tx,
-        `UPDATE mfg_jw_lines SET po_qty=COALESCE($1::numeric,po_qty), part=COALESCE($2,part), status=COALESCE($3,status), updated_by_id=$4::uuid, updated_at=now(), version=version+1 WHERE id=$5::uuid`,
-        b.poQty === undefined ? null : D(String(b.poQty)).toFixed(3),
-        b.part ?? null,
-        b.status ?? null,
-        caller.auth.userId,
-        id,
-      );
+      if (b.poQty !== undefined) {
+        const out = (
+          await query(tx, `SELECT COALESCE(sum(qty),0)::text AS q FROM mfg_jw_moves WHERE jw_line_id=$1::uuid AND direction='OUTWARD' AND status='Posted'`, id)
+        )[0]!;
+        // a quantity already below what went out (entered before) can stay; it cannot be lowered under it
+        if (D(String(b.poQty)).lt(D(S(out.q))) && D(String(b.poQty)).lt(D(S(cur.po_qty))))
+          throw Errors.validation({ poQty: `${D(S(out.q)).toFixed(3)} is already sent out against this line.` });
+      }
+      if (b.customerPoNo !== undefined || b.poLineNo !== undefined) {
+        const dup = await query(
+          tx,
+          `SELECT 1 FROM mfg_jw_lines WHERE unit_id=$1::uuid AND customer_id=$2::uuid AND customer_po_no=$3 AND po_line_no=$4 AND deleted_at IS NULL AND id <> $5::uuid`,
+          S(cur.unit_id),
+          S(cur.customer_id),
+          b.customerPoNo ?? S(cur.customer_po_no),
+          b.poLineNo ?? Number(cur.po_line_no),
+          id,
+        );
+        if (dup.length) throw Errors.validation({ poLineNo: 'This customer PO line is already registered.' });
+      }
+      const sheet = sheetValues(b);
+      const sentOnly = <K extends keyof JwSheetInput>(key: K) => (b[key] === undefined ? undefined : sheet[key]);
+      await patchRow(tx, 'mfg_jw_lines', id, caller.auth.userId, [
+        ['customer_po_no', b.customerPoNo],
+        ['po_line_no', b.poLineNo, 'int'],
+        ['uom', b.uom],
+        ['po_qty', b.poQty === undefined ? undefined : D(String(b.poQty)).toFixed(3), 'numeric'],
+        ['part', b.part],
+        ['status', b.status],
+        ['po_type', sentOnly('poType')],
+        ['description', sentOnly('description')],
+        ['po_open_qty', sentOnly('poOpenQty'), 'numeric'],
+        ['net_price', sentOnly('netPrice'), 'numeric'],
+        ['po_date', sentOnly('poDate'), 'date'],
+        ['delivery_date', sentOnly('deliveryDate'), 'date'],
+        ['confirmation_date', sentOnly('confirmationDate'), 'date'],
+      ]);
       await audit(
         tx,
         caller,
@@ -402,10 +470,25 @@ export const boardService = {
         'mfg_jw_line',
         { id, code: S(cur.customer_po_no) },
         pageId,
-        {},
+        { changed: Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)) },
       );
     }, TX);
     return boardService.getJwLine(caller, pageId, id);
+  },
+
+  /** A line entered by mistake: only while nothing is received or sent against it. */
+  async deleteJwLine(caller: Caller, pageId: string, id: string): Promise<void> {
+    const sc = await scopeSql(caller, pageId);
+    await prisma.$transaction(async (tx) => {
+      const cur = (
+        await query(tx, `SELECT t.* FROM mfg_jw_lines t WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql} FOR UPDATE OF t`, ...sc.args, id)
+      )[0];
+      if (!cur) throw Errors.notFound('Customer PO line not found.');
+      if ((await query(tx, `SELECT 1 FROM mfg_jw_moves WHERE jw_line_id=$1::uuid AND status='Posted' LIMIT 1`, id)).length)
+        throw Errors.conflict('Cancel the receipts and dispatches of this PO line first.');
+      await exec(tx, `UPDATE mfg_jw_lines SET deleted_at=now(), deleted_by_id=$1::uuid, version=version+1 WHERE id=$2::uuid`, caller.auth.userId, id);
+      await audit(tx, caller, caller.auth.userId, 'MFG_JW_LINE_DELETED', 'mfg_jw_line', { id, code: S(cur.customer_po_no) }, pageId, {});
+    }, TX);
   },
 
   /** Inward = material received from the customer on that PO line, outward = goods sent back or dispatched. */
@@ -594,6 +677,7 @@ export const boardService = {
       itemId?: string | undefined;
       part: string;
       challanQty: string | number;
+      description?: string | undefined;
       remark?: string | undefined;
     },
   ): Promise<Row> {
@@ -625,6 +709,7 @@ export const boardService = {
         itemId: b.itemId ?? null,
         part: b.part.trim(),
         challanQty: D(String(b.challanQty)).toFixed(3),
+        description: b.description?.trim() || null,
         remark: b.remark ?? null,
         createdById: caller.auth.userId,
         updatedById: caller.auth.userId,
@@ -642,6 +727,85 @@ export const boardService = {
       return rid;
     }, TX);
     return boardService.getChallanRework(caller, pageId, id);
+  },
+
+  async updateChallanRework(
+    caller: Caller,
+    pageId: string,
+    id: string,
+    version: number | undefined,
+    b: {
+      challanNo?: string | undefined;
+      challanDate?: string | undefined;
+      part?: string | undefined;
+      description?: string | null | undefined;
+      challanQty?: string | number | undefined;
+      remark?: string | null | undefined;
+    },
+  ): Promise<Row> {
+    const sc = await scopeSql(caller, pageId);
+    await prisma.$transaction(async (tx) => {
+      const cur = (
+        await query(tx, `SELECT t.* FROM mfg_jw_rework t WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql} FOR UPDATE OF t`, ...sc.args, id)
+      )[0];
+      if (!cur) throw Errors.notFound('Challan rework entry not found.');
+      checkVersion(norm<Row>(cur), version);
+      const done = (
+        await query(
+          tx,
+          `SELECT COALESCE(sum(qty),0)::text AS q, min(done_date) AS first FROM mfg_jw_rework_done WHERE rework_id=$1::uuid AND status='Posted'`,
+          id,
+        )
+      )[0]!;
+      if (b.challanQty !== undefined) {
+        const qty = D(String(b.challanQty));
+        if (qty.lte(0)) throw Errors.validation({ challanQty: 'Enter a quantity greater than 0.' });
+        if (qty.lt(D(S(done.q)))) throw Errors.validation({ challanQty: `${D(S(done.q)).toFixed(3)} is already recorded as reworked.` });
+      }
+      if (b.challanDate && b.challanDate > todayIst()) throw Errors.validation({ challanDate: 'The challan date cannot be in the future.' });
+      if (b.challanDate && done.first && b.challanDate > dateOf(done.first))
+        throw Errors.validation({ challanDate: 'Rework is recorded before this date.' });
+      if (b.challanNo !== undefined || b.part !== undefined) {
+        const dup = await query(
+          tx,
+          `SELECT 1 FROM mfg_jw_rework WHERE unit_id=$1::uuid AND customer_id=$2::uuid AND challan_no=$3 AND part=$4 AND deleted_at IS NULL AND id <> $5::uuid`,
+          S(cur.unit_id),
+          S(cur.customer_id),
+          b.challanNo ?? S(cur.challan_no),
+          b.part ?? S(cur.part),
+          id,
+        );
+        if (dup.length) throw Errors.validation({ challanNo: 'This challan and part are already in the register.' });
+      }
+      const text = (v: string | null | undefined) => (v === undefined ? undefined : v || null);
+      await patchRow(tx, 'mfg_jw_rework', id, caller.auth.userId, [
+        ['challan_no', b.challanNo],
+        ['challan_date', b.challanDate, 'date'],
+        ['part', b.part],
+        ['description', text(b.description)],
+        ['challan_qty', b.challanQty === undefined ? undefined : D(String(b.challanQty)).toFixed(3), 'numeric'],
+        ['remark', text(b.remark)],
+      ]);
+      await audit(tx, caller, caller.auth.userId, 'MFG_CHALLAN_REWORK_UPDATED', 'mfg_jw_rework', { id, code: S(cur.challan_no) }, pageId, {
+        changed: Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)),
+      });
+    }, TX);
+    return boardService.getChallanRework(caller, pageId, id);
+  },
+
+  /** A challan entered by mistake: only while no rework is recorded against it. */
+  async deleteChallanRework(caller: Caller, pageId: string, id: string): Promise<void> {
+    const sc = await scopeSql(caller, pageId);
+    await prisma.$transaction(async (tx) => {
+      const cur = (
+        await query(tx, `SELECT t.* FROM mfg_jw_rework t WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql} FOR UPDATE OF t`, ...sc.args, id)
+      )[0];
+      if (!cur) throw Errors.notFound('Challan rework entry not found.');
+      if ((await query(tx, `SELECT 1 FROM mfg_jw_rework_done WHERE rework_id=$1::uuid AND status='Posted' LIMIT 1`, id)).length)
+        throw Errors.conflict('Cancel the rework recorded on this challan first.');
+      await exec(tx, `UPDATE mfg_jw_rework SET deleted_at=now(), deleted_by_id=$1::uuid, version=version+1 WHERE id=$2::uuid`, caller.auth.userId, id);
+      await audit(tx, caller, caller.auth.userId, 'MFG_CHALLAN_REWORK_DELETED', 'mfg_jw_rework', { id, code: S(cur.challan_no) }, pageId, {});
+    }, TX);
   },
 
   async addReworkDone(

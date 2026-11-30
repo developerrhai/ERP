@@ -88,11 +88,21 @@ export async function issuerOf(unitId: string) {
   const stateName = (code: string): string => states.get(code) ?? '';
   const gstin = S(unit?.gstin) || S(company?.gstin) || lh.gstin;
   const sellerState = S(unit?.state_code) || gstin.slice(0, 2);
-  const unitAddress = lines(unit?.address, [S(unit?.city), S(unit?.pincode)].filter(Boolean).join(' - '), [stateName(sellerState), 'India'].filter(Boolean).join(', '));
+  // as on the client's invoice: the street, then "Pune - 411062, Maharashtra, India" on one line
+  const cityPin = [S(unit?.city), S(unit?.pincode)].filter(Boolean).join(' - ');
+  const unitAddress = lines(unit?.address, [cityPin, stateName(sellerState), 'India'].filter(Boolean).join(', '));
+  // the letterhead address stands in only while no branch has an address of its own: otherwise it belongs to another
+  // branch, and a branch without one prints its name and what is known of it
+  const borrow =
+    !S(unit?.address) && !(await one(`SELECT 1 AS found FROM units WHERE COALESCE(address, '') <> '' LIMIT 1`));
   const seller: InvoiceDoc['seller'] = {
     name: (lh.legalName || S(company?.legal_name) || lh.companyName).toUpperCase(),
     // the set-up screen's placeholder text is never printed as an address
-    address: unitAddress.length > 1 || /^configure /i.test(lh.address) || !lh.address ? unitAddress : lines(lh.address),
+    address: S(unit?.address)
+      ? unitAddress
+      : borrow && lh.address && !/^configure /i.test(lh.address)
+        ? lines(lh.address)
+        : lines(unit?.name, ...unitAddress),
     gstin,
     pan: lh.pan || S(company?.pan) || gstin.slice(2, 12),
     state: stateName(sellerState),
@@ -109,6 +119,19 @@ export async function issuerOf(unitId: string) {
     signatureImage: () => storedImage(lh.signatureFileId),
     // the line "Authorised Signatory" is always printed; only a person's name or title is added above it
     signatory: /^authori[sz]ed signatory$/i.test(lh.signatory.trim()) ? '' : lh.signatory,
+  };
+}
+
+/** The branch a document is billed from, as it will print, and what Unit Master still lacks for it. */
+export async function billingBranch(unitId: string) {
+  const [{ seller }, unit] = await Promise.all([issuerOf(unitId), one(`SELECT code, name, address, city, pincode, gstin FROM units WHERE id = $1::uuid`, unitId)]);
+  const needed: [string, unknown][] = [['street address', unit?.address], ['city', unit?.city], ['pincode', unit?.pincode], ['GSTIN', unit?.gstin]];
+  return {
+    code: S(unit?.code),
+    name: S(unit?.name),
+    address: seller.address,
+    gstin: seller.gstin,
+    missing: needed.filter(([, v]) => !S(v)).map(([label]) => label),
   };
 }
 

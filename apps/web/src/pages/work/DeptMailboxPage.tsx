@@ -444,7 +444,7 @@ export function DeptMailboxPage({
         </div>
         <div className="v39-user-box">
           <b>{user?.roleLabel || 'Super User'}</b>
-          <span>{name} • Company: RHAI</span>
+          <span>{name} • Sawant Group</span>
           <span>Project, import/export and workflow controls ready</span>
         </div>
       </section>

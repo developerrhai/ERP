@@ -103,8 +103,8 @@ export function PayPayslipPage() {
         <div className="bg-white border-2 border-gray-300 rounded-lg p-8 shadow-sm space-y-6 print:border-none print:shadow-none">
           {/* Header */}
           <div className="text-center border-b pb-4">
-            <h2 className="text-xl font-bold tracking-tight text-gray-900">RHAI ENTERPRISES PRIVATE LIMITED</h2>
-            <p className="text-xs text-gray-500">MIDC Industrial Area, Pune, Maharashtra 411018</p>
+            <h2 className="text-xl font-bold tracking-tight text-gray-900">SHREE AUTOMOTIVE INDUSTRIES</h2>
+            <p className="text-xs text-gray-500">Gat No. 1403, Sonewanewasti, Chikhali Road, Talwade, Pune - 411062, Maharashtra</p>
             <h3 className="text-sm font-semibold uppercase tracking-wider text-indigo-700 mt-2">
               Payslip for the month of {payslip.periodMonth}
             </h3>

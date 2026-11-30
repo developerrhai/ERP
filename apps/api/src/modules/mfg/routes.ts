@@ -34,6 +34,7 @@ import {
   routingPdf,
   travellerPdf,
 } from './export-service';
+import { productionWorkbook } from './production-sheets';
 import { jobCardService } from './jobcard-service';
 import './lot-hook';
 import { WORK_CENTRE_KINDS, masterService } from './master-service';
@@ -1807,7 +1808,20 @@ export function createMfgRouter(): Router {
       ),
     ),
   );
-  const planU = planB.omit({ orderId: true, itemId: true }).partial().strict();
+  // on a change, null empties a text or date column
+  const planU = planB
+    .omit({ orderId: true, itemId: true })
+    .partial()
+    .extend({
+      customerPoNo: opt(60).nullable(),
+      deliveryDate: isoDate.nullable().optional(),
+      ownerLine: opt(80).nullable(),
+      ownerUnit2: opt(80).nullable(),
+      ownerCoating: opt(80).nullable(),
+      ownerDispatch: opt(80).nullable(),
+      remark: opt(300).nullable(),
+    })
+    .strict();
   router.patch(
     '/mfg/day-board/:id',
     g('mfg-plan', 'edit'),
@@ -1862,6 +1876,16 @@ export function createMfgRouter(): Router {
       send(res, await boardService.getJwLine(C(req), 'mfg-orders', String(req.params.id))),
     ),
   );
+  /** the columns of the production workbook kept per customer PO line */
+  const jwSheet = {
+    poType: opt(40),
+    description: opt(300),
+    poOpenQty: num.optional(),
+    netPrice: num.optional(),
+    poDate: isoDate.optional(),
+    deliveryDate: isoDate.optional(),
+    confirmationDate: isoDate.optional(),
+  };
   const jwB = z
     .object({
       customerId: uuid,
@@ -1871,6 +1895,7 @@ export function createMfgRouter(): Router {
       part: txt(150),
       poQty: num,
       uom: txt(20),
+      ...jwSheet,
     })
     .strict();
   router.post(
@@ -1887,11 +1912,31 @@ export function createMfgRouter(): Router {
   );
   const jwU = z
     .object({
+      customerPoNo: txt(60).optional(),
+      poLineNo: z.number({ invalid_type_error: 'Enter the PO line number.' }).int('Enter a whole number.').min(1).max(9999).optional(),
+      uom: txt(20).optional(),
       poQty: num.optional(),
-      part: opt(150),
-      status: z.enum(['Open', 'Closed']).optional(),
+      part: txt(150).optional(),
+      status: z.enum(['Open', 'Closed'], { errorMap: () => ({ message: 'Choose Open or Closed.' }) }).optional(),
+      // null empties the column
+      poType: opt(40).nullable(),
+      description: opt(300).nullable(),
+      poOpenQty: num.nullable().optional(),
+      netPrice: num.nullable().optional(),
+      poDate: isoDate.nullable().optional(),
+      deliveryDate: isoDate.nullable().optional(),
+      confirmationDate: isoDate.nullable().optional(),
     })
     .strict();
+  router.delete(
+    '/mfg/jobwork/lines/:id',
+    g('mfg-orders', 'delete'),
+    validate({ params: idp }),
+    h(async (req, res) => {
+      await boardService.deleteJwLine(C(req), 'mfg-orders', String(req.params.id));
+      res.status(204).end();
+    }),
+  );
   router.patch(
     '/mfg/jobwork/lines/:id',
     g('mfg-orders', 'edit'),
@@ -1985,6 +2030,7 @@ export function createMfgRouter(): Router {
       challanDate: isoDate,
       itemId: uuid.optional(),
       part: txt(150),
+      description: opt(300),
       challanQty: num,
       remark: opt(200),
     })
@@ -2000,6 +2046,36 @@ export function createMfgRouter(): Router {
         201,
       ),
     ),
+  );
+  const crU = z
+    .object({
+      challanNo: txt(60).optional(),
+      challanDate: isoDate.optional(),
+      part: txt(150).optional(),
+      description: opt(300).nullable(),
+      challanQty: num.optional(),
+      remark: opt(200).nullable(),
+    })
+    .strict();
+  router.patch(
+    '/mfg/challan-rework/:id',
+    g('mfg-rework', 'edit'),
+    validate({ params: idp, body: crU }),
+    h(async (req, res) =>
+      send(
+        res,
+        await boardService.updateChallanRework(C(req), 'mfg-rework', String(req.params.id), ver(req), validated(res, 'body', crU)),
+      ),
+    ),
+  );
+  router.delete(
+    '/mfg/challan-rework/:id',
+    g('mfg-rework', 'delete'),
+    validate({ params: idp }),
+    h(async (req, res) => {
+      await boardService.deleteChallanRework(C(req), 'mfg-rework', String(req.params.id));
+      res.status(204).end();
+    }),
   );
   const crD = z.object({ qty: num, doneChallanNo: txt(60), doneDate: isoDate.optional() }).strict();
   router.post(
@@ -2050,6 +2126,16 @@ export function createMfgRouter(): Router {
   const expQ = z
     .object({ status: opt(20), from: isoDate.optional(), to: isoDate.optional() })
     .strict();
+  // the client's four-sheet workbook: each sheet needs "print" on its own register (checked inside)
+  router.get(
+    '/mfg/export/production-sheets',
+    validate({ query: z.object({ date: isoDate.optional() }).strict() }),
+    h(async (req, res) => {
+      const { date } = req.query as { date?: string };
+      const file = await productionWorkbook(C(req), date);
+      xlsx(res, file.filename, file.buffer);
+    }),
+  );
   router.get(
     '/mfg/export/:report',
     validate({ params: expP, query: expQ }),

@@ -7,7 +7,7 @@ import type { Row } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { dmy, Empty, ErrorBox, Pill, todayIso } from '../finance/shared';
-import { FileButton, FormModal, s } from './Kit';
+import { cleared, FileButton, FormModal, s } from './Kit';
 import { addDays } from './Ui';
 import { DateField } from '../../ui/components';
 
@@ -161,6 +161,10 @@ export function DailyBoard({ actions }: { actions: ActionSet }) {
           />
         ) : null}
       </div>
+      <p className="hint">
+        Add one row for each line of a customer PO: the production Excel counts the rows of a PO and adds their
+        quantities (4/1373 = 4 lines, 1373 pieces).
+      </p>
       <ErrorBox message={msg || list.error} />
       <div className="card table-wrap">
         <table>
@@ -279,8 +283,14 @@ export function DailyBoard({ actions }: { actions: ActionSet }) {
           }
           onClose={() => setEdit(null)}
           onSubmit={async (v) => {
-            if (cur) await mpatch(`/day-board/${s(cur.id)}`, Number(cur.version), v);
-            else await mpost('/day-board', v);
+            if (cur) {
+              const saved = (k: string): string => (k.endsWith('Date') ? s(cur[k]).slice(0, 10) : s(cur[k]));
+              const optional = ['customerPoNo', 'deliveryDate', 'ownerLine', 'ownerUnit2', 'ownerCoating', 'ownerDispatch', 'remark'];
+              const before = Object.fromEntries(optional.map((k) => [k, saved(k)]));
+              // an emptied quantity box means none
+              const none = Object.fromEntries(QTY_COLS.filter(([k]) => v[k] === undefined).map(([k]) => [k, '0']));
+              await mpatch(`/day-board/${s(cur.id)}`, Number(cur.version), { ...cleared(v, before, optional), ...none });
+            } else await mpost('/day-board', v);
             toast('Saved');
             setEdit(null);
             list.reload();

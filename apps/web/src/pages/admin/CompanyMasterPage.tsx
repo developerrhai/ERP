@@ -226,7 +226,7 @@ export function CompanyMasterPage({ actions }: { actions: ActionSet }) {
         <div className="kpi x-p-12px x-bg-card x-r-8px x-bd-1px-solid-line-strong">
           <small className="x-c-muted">Company Entity</small>
           <b className="x-fs-18px x-c-text x-d-block x-m-4px-0">1 Registered</b>
-          <span className="x-fs-11px x-c-success">Sawant Group / RHAI</span>
+          <span className="x-fs-11px x-c-success">Sawant Group</span>
         </div>
         <div className="kpi x-p-12px x-bg-card x-r-8px x-bd-1px-solid-line-strong">
           <small className="x-c-muted">Operating Units</small>
@@ -270,7 +270,7 @@ export function CompanyMasterPage({ actions }: { actions: ActionSet }) {
             </thead>
             <tbody>
               <tr>
-                <td><strong>{data?.code ?? 'RHAI'}</strong></td>
+                <td><strong>{data?.code ?? 'SAWANT'}</strong></td>
                 <td>{form?.legalName || data?.legalName || 'Sawant Group Industries Ltd.'}</td>
                 <td><code>{form?.gstin || data?.gstin || '27AAACG0123M1Z2'}</code></td>
                 <td><code>{form?.pan || data?.pan || 'AAACG0123M'}</code></td>
@@ -375,9 +375,9 @@ export function CompanyMasterPage({ actions }: { actions: ActionSet }) {
           </thead>
           <tbody>
             <tr>
-              <td><strong>{data?.code ?? 'RHAI'}</strong></td>
+              <td><strong>{data?.code ?? 'SAWANT'}</strong></td>
               <td>{form?.legalName || data?.legalName || 'Sawant Group Industries Ltd.'}</td>
-              <td>{form?.tradeName || data?.tradeName || 'RHAI Industries'}</td>
+              <td>{form?.tradeName || data?.tradeName || 'Sawant Group'}</td>
               <td><code>{form?.gstin || data?.gstin || '27AAACG0123M1Z2'}</code></td>
               <td><code>{form?.pan || data?.pan || 'AAACG0123M'}</code></td>
               <td>{form?.city || data?.city || 'Pune'}, {form?.stateCode || data?.stateCode || 'MH'}</td>

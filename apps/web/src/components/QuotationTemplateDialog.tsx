@@ -9,6 +9,8 @@ export const QUOTATION_TEMPLATES = [
   { value: 'sandvik', label: 'Quotation Format_Sandvik' },
   { value: 'atlas', label: 'Quotation Format_Atlas' },
   { value: 'wirtgen', label: 'Quotation Format_Wirtgen' },
+  { value: 'steelcase-q4', label: 'Quotation Format_Steelcase q4' },
+  { value: 'steelcase-q5', label: 'Quotation Format_Steelcase q5' },
   { value: 'standard', label: 'Standard Excel (data only)' },
 ] as const;
 export type QuotationTemplate = (typeof QUOTATION_TEMPLATES)[number]['value'];

@@ -10,6 +10,7 @@ import type { ActionSet } from '../../types';
 import { dmy, ErrorBox, PageHead, Pill, todayIso } from '../finance/shared';
 import { RefPicker, Tabs } from '../qms/Shared';
 import { CapacityTab, DailyBoard } from './BoardTabs';
+import { ProductionSheets } from './ProductionSheets';
 import { FileButton, ORDER_TONE, OptionSelect, s, useWarehouses } from './Kit';
 import { Act, Dialog, Grid, num } from './Ui';
 import { DateField } from '../../ui/components';
@@ -614,6 +615,16 @@ function RunView({
   );
 }
 
-export const ProductionPlansPage = withPlantV40('mfg-plan', ProductionPlansPageBody);
+const PlansRegister = withPlantV40('mfg-plan', ProductionPlansPageBody);
+export function ProductionPlansPage({ actions }: { actions: ActionSet }) {
+  return (
+    <>
+      <ProductionSheets open="Board planning" canPrint={actions.print}>
+        <DailyBoard actions={actions} />
+      </ProductionSheets>
+      <PlansRegister actions={actions} />
+    </>
+  );
+}
 
 export const MrpPage = withPlantV40('mfg-mrp', MrpPageBody);

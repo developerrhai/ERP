@@ -114,7 +114,7 @@ export function EmailDocDialog({
         setToStr(res.to.join(', '));
         setCcStr(res.cc.join(', '));
         setSubject(
-          res.subject || `RHAI ERP — ${docType.replace(/[-_]/g, ' ').toUpperCase()} ${docId}`,
+          res.subject || `Sawant Group ERP — ${docType.replace(/[-_]/g, ' ').toUpperCase()} ${docId}`,
         );
         setAttachmentFilename(res.attachmentFilename || `${docId}.pdf`);
         // the message names the record by its number, unless the person already changed the text
@@ -126,7 +126,7 @@ export function EmailDocDialog({
       .catch(() => {
         // Fallback gracefully so the dialog stays usable even for demo / offline records
         const fallbackNo = docId.slice(0, 16);
-        setSubject(`RHAI ERP — ${docType.replace(/[-_]/g, ' ').toUpperCase()} ${fallbackNo}`);
+        setSubject(`Sawant Group ERP — ${docType.replace(/[-_]/g, ' ').toUpperCase()} ${fallbackNo}`);
         setAttachmentFilename(`${fallbackNo.replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`);
       })
       .finally(() => setLoading(false));

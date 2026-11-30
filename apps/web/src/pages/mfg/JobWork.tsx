@@ -5,14 +5,64 @@ import { useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
 import { toUiError } from '../../lib/errors';
-import { mget, mlist, mpost } from '../../lib/mfgApi';
+import { mdelete, mget, mlist, mpatch, mpost } from '../../lib/mfgApi';
 import type { Row } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { dmy, Empty, ErrorBox, PageHead, Pill, todayIso } from '../finance/shared';
-import { FileButton, FormModal, ORDER_TONE, s } from './Kit';
+import { cleared, emptied, FileButton, FormModal, ORDER_TONE, s } from './Kit';
+import type { FormField } from './Kit';
+
+/** "Are you sure?" before an entry made by mistake is removed. */
+function ConfirmDelete({ what, onYes, onClose }: { what: string; onYes: () => void; onClose: () => void }) {
+  return (
+    <Modal
+      size="sm"
+      title={`Delete ${what}?`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Keep it
+          </button>
+          <button type="button" className="btn danger" onClick={onYes}>
+            Yes, delete
+          </button>
+        </>
+      }
+    >
+      <p className="confirm-text">It cannot be brought back.</p>
+    </Modal>
+  );
+}
 
 // ------------------------------------------------------------------------------------------------ PO lines
+/** the columns of the production workbook that can be typed on a customer PO line */
+const SHEET_FIELDS: FormField[] = [
+  { key: 'poType', label: 'PO type (for example Metal)' },
+  { key: 'description', label: 'Description' },
+  { key: 'poOpenQty', label: 'Open qty when registered (blank = PO quantity)', type: 'number' },
+  { key: 'netPrice', label: 'Net price', type: 'number' },
+  { key: 'poDate', label: 'PO date', type: 'date' },
+  { key: 'deliveryDate', label: 'Delivery date', type: 'date' },
+  { key: 'confirmationDate', label: 'Confirmation date', type: 'date' },
+];
+/** what was typed when the line was registered, which can be corrected later */
+const LINE_FIELDS: FormField[] = [
+  { key: 'customerPoNo', label: 'Customer PO no.', required: true },
+  { key: 'poLineNo', label: 'PO line no.', type: 'number', required: true },
+  { key: 'part', label: 'Part', required: true },
+  { key: 'poQty', label: 'PO quantity', type: 'number', required: true },
+  { key: 'uom', label: 'Unit', required: true },
+  { key: 'status', label: 'Status', type: 'select', options: ['Open', 'Closed'], required: true },
+];
+const typed = (line: Row): Record<string, string> =>
+  Object.fromEntries(
+    [...LINE_FIELDS, ...SHEET_FIELDS]
+      .map((f) => [f.key, f.type === 'date' ? s(line[f.key]).slice(0, 10) : s(line[f.key])])
+      .filter(([, v]) => v !== ''),
+  );
+
 function LinePanel({
   id,
   actions,
@@ -27,6 +77,8 @@ function LinePanel({
   const toast = useToast();
   const doc = useLoad(() => mget(`/jobwork/lines/${id}`), [id]);
   const [adding, setAdding] = useState<'INWARD' | 'OUTWARD' | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [msg, setMsg] = useState('');
   const l = doc.data;
   const refresh = () => {
@@ -39,14 +91,32 @@ function LinePanel({
       sub={l ? `${s(l.customerName)} · ${s(l.part)}` : ''}
       onClose={onClose}
       footer={
-        l && actions.post && s(l.status) === 'Open' ? (
+        l ? (
           <>
-            <button type="button" className="btn primary" onClick={() => setAdding('INWARD')}>
-              Material received
-            </button>
-            <button type="button" className="btn" onClick={() => setAdding('OUTWARD')}>
-              Goods sent out
-            </button>
+            {actions.edit ? (
+              <button type="button" className="btn" onClick={() => setEditing(true)}>
+                Edit PO details
+              </button>
+            ) : null}
+            {actions.delete ? (
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => setRemoving(true)}
+              >
+                Delete line
+              </button>
+            ) : null}
+            {actions.post && s(l.status) === 'Open' ? (
+              <>
+                <button type="button" className="btn primary" onClick={() => setAdding('INWARD')}>
+                  Material received
+                </button>
+                <button type="button" className="btn" onClick={() => setAdding('OUTWARD')}>
+                  Goods sent out
+                </button>
+              </>
+            ) : null}
           </>
         ) : undefined
       }
@@ -107,6 +177,43 @@ function LinePanel({
             </tbody>
           </table>
         </>
+      ) : null}
+      {removing && l ? (
+        <ConfirmDelete
+          what={`PO ${s(l.customerPoNo)} line ${s(l.poLineNo)}`}
+          onClose={() => setRemoving(false)}
+          onYes={() => {
+            setRemoving(false);
+            setMsg('');
+            mdelete(`/jobwork/lines/${id}`)
+              .then(() => {
+                toast('PO line deleted');
+                onChanged();
+                onClose();
+              })
+              .catch((e: unknown) => setMsg(toUiError(e).message));
+          }}
+        />
+      ) : null}
+      {editing && l ? (
+        <FormModal
+          title="PO details"
+          sub="Empty a box to clear it."
+          fields={[...LINE_FIELDS, ...SHEET_FIELDS]}
+          initial={typed(l)}
+          onClose={() => setEditing(false)}
+          onSubmit={async (v) => {
+            const change = cleared(v, typed(l), SHEET_FIELDS.map((f) => f.key));
+            await mpatch(`/jobwork/lines/${id}`, Number(l.version), {
+              ...change,
+              ...emptied(v, typed(l), LINE_FIELDS.map((f) => f.key)),
+              ...(v.poLineNo ? { poLineNo: Number(v.poLineNo) } : {}),
+            });
+            toast('Saved');
+            setEditing(false);
+            refresh();
+          }}
+        />
       ) : null}
       {adding ? (
         <FormModal
@@ -227,6 +334,7 @@ export function JobWorkTab({ actions }: { actions: ActionSet }) {
             { key: 'part', label: 'Part', required: true },
             { key: 'poQty', label: 'PO quantity', type: 'number', required: true },
             { key: 'uom', label: 'Unit', required: true },
+            ...SHEET_FIELDS,
           ]}
           initial={{ poLineNo: '1', uom: 'Nos' }}
           onClose={() => setAdding(false)}
@@ -246,12 +354,28 @@ export function JobWorkTab({ actions }: { actions: ActionSet }) {
 }
 
 // ------------------------------------------------------------------------------------------------ rework against the challan
+const CHALLAN_FIELDS: FormField[] = [
+  { key: 'challanNo', label: 'Challan no.', required: true },
+  { key: 'challanDate', label: 'Challan date', type: 'date', required: true },
+  { key: 'part', label: 'Part', required: true },
+  { key: 'description', label: 'Description' },
+  { key: 'challanQty', label: 'Challan quantity', type: 'number', required: true },
+  { key: 'remark', label: 'Remark' },
+];
+const challanTyped = (r: Row): Record<string, string> =>
+  Object.fromEntries(
+    CHALLAN_FIELDS.map((f) => [f.key, f.type === 'date' ? s(r[f.key]).slice(0, 10) : s(r[f.key])]).filter(([, v]) => v !== ''),
+  );
+
 export function ChallanReworkTab({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [adding, setAdding] = useState(false);
   const [done, setDone] = useState<Row | null>(null);
   const [view, setView] = useState<Row | null>(null);
+  const [change, setChange] = useState<Row | null>(null);
+  const [removing, setRemoving] = useState<Row | null>(null);
+  const [msg, setMsg] = useState('');
   const list = useLoad(() => mlist('/challan-rework', { open: onlyOpen }), [onlyOpen]);
   return (
     <>
@@ -278,7 +402,7 @@ export function ChallanReworkTab({ actions }: { actions: ActionSet }) {
           />
         ) : null}
       </div>
-      <ErrorBox message={list.error} />
+      <ErrorBox message={msg || list.error} />
       <div className="card table-wrap">
         <table>
           <thead>
@@ -321,6 +445,20 @@ export function ChallanReworkTab({ actions }: { actions: ActionSet }) {
                   {actions.edit && Number(s(r.balanceQty)) > 0 ? (
                     <button type="button" className="btn" onClick={() => setDone(r)}>
                       Rework done
+                    </button>
+                  ) : null}
+                  {actions.edit ? (
+                    <button type="button" className="btn" onClick={() => setChange(r)}>
+                      Edit
+                    </button>
+                  ) : null}
+                  {actions.delete ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setRemoving(r)}
+                    >
+                      Delete
                     </button>
                   ) : null}
                 </td>
@@ -393,6 +531,7 @@ export function ChallanReworkTab({ actions }: { actions: ActionSet }) {
             { key: 'challanDate', label: 'Challan date', type: 'date', required: true },
             { key: 'itemId', label: 'Item (optional)', type: 'item' },
             { key: 'part', label: 'Part', required: true },
+            { key: 'description', label: 'Description' },
             { key: 'challanQty', label: 'Challan quantity', type: 'number', required: true },
             { key: 'remark', label: 'Remark' },
           ]}
@@ -402,6 +541,42 @@ export function ChallanReworkTab({ actions }: { actions: ActionSet }) {
             await mpost('/challan-rework', v);
             toast('Added');
             setAdding(false);
+            list.reload();
+          }}
+        />
+      ) : null}
+      {removing ? (
+        <ConfirmDelete
+          what={`challan ${s(removing.challanNo)} (${s(removing.part)})`}
+          onClose={() => setRemoving(null)}
+          onYes={() => {
+            const gone = s(removing.id);
+            setRemoving(null);
+            setMsg('');
+            mdelete(`/challan-rework/${gone}`)
+              .then(() => {
+                toast('Challan deleted');
+                list.reload();
+              })
+              .catch((e: unknown) => setMsg(toUiError(e).message));
+          }}
+        />
+      ) : null}
+      {change ? (
+        <FormModal
+          title={`Edit challan ${s(change.challanNo)}`}
+          sub="Empty a box to clear it."
+          fields={CHALLAN_FIELDS}
+          initial={challanTyped(change)}
+          onClose={() => setChange(null)}
+          onSubmit={async (v) => {
+            const before = challanTyped(change);
+            await mpatch(`/challan-rework/${s(change.id)}`, Number(change.version), {
+              ...cleared(v, before, ['description', 'remark']),
+              ...emptied(v, before, ['challanNo', 'challanDate', 'part', 'challanQty']),
+            });
+            toast('Saved');
+            setChange(null);
             list.reload();
           }}
         />
