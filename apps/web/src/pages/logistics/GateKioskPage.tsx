@@ -1,6 +1,13 @@
 // apps/web/src/pages/logistics/GateKioskPage.tsx
 import { useEffect, useState } from 'react';
+import { useToast } from '../../components/Toast';
+import { download } from '../../lib/api';
+import { printFile, saveFile } from '../../lib/docsMailApi';
+import { toUiMessage } from '../../lib/errors';
 import { logisticsApi } from '../../lib/logisticsApi';
+
+/** The challan PDF is fetched by the app: opening its address directly carries no sign-in and is refused. */
+const challanPdf = (id: string) => download(`/gate-passes/${id}/print`);
 
 const Truck = ({ className = '' }: { className?: string }) => <span className={className}>🚚</span>;
 const ArrowDownLeft = ({ className = '' }: { className?: string }) => <span className={className}>↙️</span>;
@@ -12,6 +19,7 @@ const Printer = ({ className = '' }: { className?: string }) => <span className=
 const Scale = ({ className = '' }: { className?: string }) => <span className={className}>⚖️</span>;
 
 export function GateKioskPage({ initialMode }: { initialMode?: 'IN' | 'OUT' | 'RETURN' }) {
+  const toast = useToast();
   const [tab, setTab] = useState<'KIOSK' | 'REGISTER' | 'OVERDUE'>('KIOSK');
   const [mode, setMode] = useState<'IN' | 'OUT' | 'RETURN'>(initialMode ?? 'IN');
   const [passes, setPasses] = useState<any[]>([]);
@@ -117,7 +125,12 @@ export function GateKioskPage({ initialMode }: { initialMode?: 'IN' | 'OUT' | 'R
         });
         const exited = await logisticsApi.exitGatePass(created.id);
         setSuccessBanner(`Allowed OUT & Printed: Pass ${exited.passNo} exited.`);
-        window.open(`/api/v1/gate-passes/${exited.id}/print`, '_blank');
+        // the pass has already left: a print that fails must not read as a failed exit
+        try {
+          printFile(await challanPdf(exited.id));
+        } catch (e) {
+          setErrorBanner(`Pass ${exited.passNo} exited, but its challan could not be printed: ${toUiMessage(e)} Use the Challan button in the register.`);
+        }
       } else if (mode === 'RETURN') {
         const picked = overdue.filter((o) => (selectedLines[o.lineId] ?? 0) > 0);
         if (picked.length === 0) {
@@ -492,14 +505,17 @@ export function GateKioskPage({ initialMode }: { initialMode?: 'IN' | 'OUT' | 'R
                   </td>
                   <td className="px-4 py-3 text-right space-x-2">
                     {p.isChallan && (
-                      <a
-                        href={`/api/v1/gate-passes/${p.id}/print`}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void challanPdf(p.id)
+                            .then((file) => saveFile({ blob: file.blob, filename: null }, `challan-${String(p.passNo ?? p.id).replace(/[^A-Za-z0-9]+/g, '-')}.pdf`))
+                            .catch((e: unknown) => toast(toUiMessage(e)));
+                        }}
                         className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline"
                       >
                         <Printer className="w-3.5 h-3.5" /> Challan
-                      </a>
+                      </button>
                     )}
                     {p.direction === 'IN' && p.status === 'INSIDE' && (
                       <button

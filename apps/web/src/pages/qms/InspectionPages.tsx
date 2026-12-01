@@ -25,6 +25,26 @@ export const KIND_LABEL: Record<Kind, string> = {
   VT: 'Visual test (VT)',
 };
 
+/** what the boxes of the sheet are called, for the message above it */
+const BOX_NAMES: Record<string, string> = {
+  docDate: 'Date', lotQty: 'Lot quantity', priority: 'Priority', result: 'Result of the sheet', note: 'Remark / condition',
+  acceptedQty: 'Accepted quantity', rejectedQty: 'Rejected quantity', label: 'Characteristic', spec: 'Specification',
+  method: 'Method', unit: 'Unit', rowType: 'Type', checkType: 'Checkpoint', lsl: 'Lower limit', usl: 'Upper limit',
+  readings: 'Readings', remark: 'Remark',
+};
+/** The server's refusal in words: which box, and what is wrong with it. Not every box has room for its own message. */
+function inWords(fields: Record<string, string>, tpl: Template | null): string {
+  return Object.entries(fields)
+    .map(([key, text]) => {
+      const row = /^rows\.(\d+)\.([A-Za-z]+)/.exec(key);
+      const name = row
+        ? `Row ${Number(row[1]) + 1}, ${BOX_NAMES[row[2] ?? ''] ?? row[2]}`
+        : (tpl?.headerFields.find((f) => f.key === key)?.label ?? BOX_NAMES[key]);
+      return name ? `${name}: ${text}` : text;
+    })
+    .join(' · ');
+}
+
 interface RowState {
   label: string;
   spec: string;
@@ -216,10 +236,17 @@ export function SheetEditor({
     };
   }, [id, kind, itemId, customerId, tpl]);
 
-  const bad = (e: unknown) => {
+  /** `sent`: the screen position of each row that was sent, as the server counts only those */
+  const bad = (e: unknown, sent?: number[]) => {
     const u = toUiError(e);
-    setMsg(u.message);
-    setErrors(u.fields);
+    const fields = Object.fromEntries(
+      Object.entries(u.fields ?? {}).map(([key, text]) => [
+        sent ? key.replace(/^rows\.(\d+)/, (_, n: string) => `rows.${sent[Number(n)] ?? n}`) : key,
+        text,
+      ]),
+    );
+    setMsg(u.code === 'VALIDATION_ERROR' && Object.keys(fields).length > 0 ? inWords(fields, tpl) : u.message);
+    setErrors(fields);
   };
   const setRow = (i: number, patch: Partial<RowState>) =>
     setRows((cur) => cur.map((r, k) => (k === i ? { ...r, ...patch } : r)));
@@ -227,12 +254,14 @@ export function SheetEditor({
   async function save(): Promise<Row | null> {
     setMsg('');
     setErrors({});
+    const named = rows.map((r, i) => ({ r, i })).filter((x) => x.r.label.trim() !== '');
     try {
       const body = {
         docDate,
         header,
-        rows: rows.filter((r) => r.label.trim() !== '').map(toApi),
-        ...(lotQty ? { lotQty } : {}),
+        rows: named.map((x) => toApi(x.r)),
+        // the lot of a goods receipt is fixed: the server refuses any lot quantity sent for it
+        ...(lotQty && s(doc?.sourceType) !== 'GRN_LINE' ? { lotQty } : {}),
         priority: priority || null,
       };
       const d = doc
@@ -245,7 +274,7 @@ export function SheetEditor({
       onChanged();
       return d;
     } catch (e) {
-      bad(e);
+      bad(e, named.map((x) => x.i));
       return null;
     }
   }

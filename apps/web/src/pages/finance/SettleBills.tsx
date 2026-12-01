@@ -8,6 +8,7 @@ import { api } from '../../lib/api';
 import { toUiMessage } from '../../lib/errors';
 import { post } from '../../lib/scmApi';
 import { useLoad } from '../../lib/useLoad';
+import { usePagePermissions } from '../../lib/usePagePermissions';
 import { DateField } from '../../ui/components';
 import { dmy, ErrorBox, inrExact, todayIso } from './shared';
 import './finance-v40.css';
@@ -30,6 +31,8 @@ interface Bank {
   kind?: string;
 }
 
+const NO_POST = 'Your role cannot record a receipt: it needs the Post right on Collections. Ask the administrator, or someone who has it.';
+
 // money is compared in paise, so 0.1 + 0.2 stays 0.30
 const paise = (v: string): number => Math.round(Number(v || 0) * 100);
 const rupees = (p: number): string => (p / 100).toFixed(2);
@@ -51,6 +54,9 @@ export function SettleBillsModal({
 }) {
   const receipt = side === 'CUSTOMER';
   const toast = useToast();
+  // a receipt is posted at once: say so before the form is filled, not after (only when the rights are known)
+  const rights = usePagePermissions('sales-collections');
+  const barred = receipt && !rights.loading && !rights.error && !rights.actions.post;
   const open = useLoad(() => api<{ rows: Bill[] }>(receipt ? '/sales/collections/outstanding' : '/fin/ap/payables'), [side]);
   const banks = useLoad(() => (receipt ? api<Bank[]>('/finance/bank-accounts') : Promise.resolve([] as Bank[])), [side]);
   const all = open.data?.rows ?? [];
@@ -108,7 +114,9 @@ export function SettleBillsModal({
     const a = paise(amounts[id] ?? '0');
     return !b || a <= 0 || a > paise(b.outstanding);
   });
-  const reason = !party
+  const reason = barred
+    ? NO_POST
+    : !party
     ? `Choose the ${receipt ? 'customer' : 'supplier'} first.`
     : receipt && !bank
       ? 'Choose where the money was received.'
@@ -174,7 +182,7 @@ export function SettleBillsModal({
         </>
       }
     >
-      <ErrorBox message={msg || open.error || banks.error} />
+      <ErrorBox message={barred ? NO_POST : msg || open.error || banks.error} />
       <div className="form-grid">
         <div className="field">
           <label htmlFor="sb-party">{receipt ? 'Customer *' : 'Supplier *'}</label>

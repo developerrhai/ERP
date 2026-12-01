@@ -521,7 +521,8 @@ export const SO_CFG: DocCfg = {
     ],
     ['reserve', 'Reserve stock', 'Approved', false, { body: {} }],
     // closes only when everything is dispatched, each dispatch has its POD, it is all invoiced and nothing is owed
-    ['close-out', 'Close out order', 'Approved', false, { body: {}, need: 'edit' }],
-    ['short-close', 'Short-close balance', 'Approved', true, { need: 'edit' }],
+    // a closed order keeps the status Approved: neither button applies to it any more
+    ['close-out', 'Close out order', 'Approved', false, { body: {}, need: 'edit', onlyIf: (d) => !d.closedAt }],
+    ['short-close', 'Short-close balance', 'Approved', true, { need: 'edit', onlyIf: (d) => !d.closedAt }],
   ],
 };

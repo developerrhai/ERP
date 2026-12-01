@@ -34,15 +34,14 @@ async function allocateShortGateNumber(
   });
   // Keep FY token to 2 digits (e.g. '26' from '2026-27') so RGP/SAW/26/00001 <= 16 chars
   const fyShort = fyRow.code.startsWith('20') ? fyRow.code.slice(2, 4) : fyRow.code.slice(0, 2);
-  const pattern = `{prefix}/{unit}/${fyShort}/{number:5}`;
-  const code = await NumberingService.allocate(tx, {
-    pageId,
-    unitId,
-    fyId,
-    pattern,
-  });
-  const check = validateChallanNumber(code);
-  if (!check.valid) {
+  const next = async (): Promise<string> => {
+    const code = await NumberingService.allocate(tx, {
+      pageId,
+      unitId,
+      fyId,
+      pattern: `{prefix}/{unit}/${fyShort}/{number:5}`,
+    });
+    if (validateChallanNumber(code).valid) return code;
     // Fallback shorter 4-digit format if unit code is longer
     return NumberingService.allocate(tx, {
       pageId,
@@ -50,8 +49,14 @@ async function allocateShortGateNumber(
       fyId,
       pattern: `{prefix}/{unit}/${fyShort}/{number:4}`,
     });
+  };
+  // outward and returnable passes both read RGP but count separately, while a pass number is unique across all
+  // passes: take the next number that no pass holds
+  for (;;) {
+    const code = await next();
+    const used = (await tx.$queryRaw`SELECT 1 AS used FROM gate_passes WHERE pass_no = ${code} LIMIT 1`) as unknown[];
+    if (used.length === 0) return code;
   }
-  return code;
 }
 
 export class GateService {

@@ -20,7 +20,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (timer.current) clearTimeout(timer.current);
     setMessage(text);
     setVisible(true);
-    timer.current = setTimeout(() => setVisible(false), 3200);
+    // a long message (usually why something was refused) stays long enough to be read
+    timer.current = setTimeout(() => setVisible(false), Math.min(12000, Math.max(3200, text.length * 80)));
   }, []);
 
   useEffect(
