@@ -306,6 +306,14 @@ projectsRouter.post(
   requireAnyPageAction(['proj-tasks', 'proj-kanban'], 'add'),
   asyncHandler(async (req: Request, res: Response) => {
     const caller = callerOf(req);
+    // say which box is wrong: without this a missing name or date reaches the database and fails there
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const bad: Record<string, string> = {};
+    if (!String(b.name ?? '').trim()) bad.name = 'Task name is required.';
+    if (!b.plannedStart) bad.plannedStart = 'Start date is required.';
+    if (!b.plannedEnd) bad.plannedEnd = 'Due date is required.';
+    else if (String(b.plannedEnd) < String(b.plannedStart ?? '')) bad.plannedEnd = 'The due date is before the start date.';
+    if (Object.keys(bad).length) throw Errors.validation(bad);
     const result = await projectService.createTask(caller, {
       ...req.body,
       projectId: req.params.id!,

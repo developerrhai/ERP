@@ -711,7 +711,7 @@ function PageBody({
       return <ProjectsListPage actions={actions} />;
     case 'proj-tasks':
     case 'proj-gantt':
-      return <ProjectGanttPage />;
+      return <ProjectGanttPage actions={actions} />;
     case 'proj-kanban':
       return <ProjectKanbanPage />;
     case 'proj-timesheets':

@@ -2,8 +2,12 @@
 import { useEffect, useState } from 'react';
 import { PageHead } from '../finance/shared';
 import { projectsApi, type Project, type ProjectTask } from '../../lib/projectsApi';
+import { toUiMessage } from '../../lib/errors';
+import type { ActionSet } from '../../types';
 
-export function ProjectGanttPage() {
+const blankTask = { name: '', plannedStart: '', plannedEnd: '' };
+
+export function ProjectGanttPage({ actions }: { actions?: ActionSet }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [ganttData, setGanttData] = useState<{
@@ -14,6 +18,8 @@ export function ProjectGanttPage() {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [task, setTask] = useState(blankTask);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     projectsApi.list().then((res) => {
@@ -42,6 +48,26 @@ export function ProjectGanttPage() {
       loadGantt(selectedProjectId);
     }
   }, [selectedProjectId]);
+
+  /** Tasks are made here; Project Subtasks needs one as the parent. */
+  const addTask = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const days = (Date.parse(task.plannedEnd) - Date.parse(task.plannedStart)) / 86_400_000 + 1;
+      await projectsApi.createTask(selectedProjectId, {
+        ...task,
+        wbsCode: `${(ganttData?.tasks.length ?? 0) + 1}.0`,
+        ...(days > 0 ? { durationDays: days } : {}),
+      } as Partial<ProjectTask>);
+      setTask(blankTask);
+      await loadGantt(selectedProjectId);
+    } catch (err) {
+      setError(toUiMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const maxDays = Math.max(10, ganttData?.projectDurationDays ?? 10);
   const dayWidth = 40;
@@ -81,6 +107,32 @@ export function ProjectGanttPage() {
           </div>
         )}
       </div>
+
+      {actions?.add && selectedProjectId ? (
+        <form
+          className="filters"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addTask();
+          }}
+        >
+          <label>
+            Task name{' '}
+            <input required maxLength={150} value={task.name} onChange={(e) => setTask({ ...task, name: e.target.value })} />
+          </label>
+          <label>
+            Start date{' '}
+            <input required type="date" value={task.plannedStart} onChange={(e) => setTask({ ...task, plannedStart: e.target.value })} />
+          </label>
+          <label>
+            Due date{' '}
+            <input required type="date" min={task.plannedStart} value={task.plannedEnd} onChange={(e) => setTask({ ...task, plannedEnd: e.target.value })} />
+          </label>
+          <button type="submit" className="btn primary" disabled={saving}>
+            {saving ? 'Saving…' : '＋ Add task'}
+          </button>
+        </form>
+      ) : null}
 
       {loading ? (
         <p>Calculating CPM schedule...</p>
