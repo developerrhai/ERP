@@ -78,7 +78,7 @@ async function whereOf(
   const unitId = req.ctx?.unitId ?? null;
   if (unitId !== null && cfg.unitSql) parts.push(Prisma.sql`${Prisma.raw(cfg.unitSql)} = ${unitId}::uuid`);
   const scope = await scopeFor(accessUserOf(auth), cfg.pageId);
-  if (scope === 'OWN' || scope === 'DEPARTMENT') {
+  if (scope === 'OWN' || (scope === 'DEPARTMENT' && !cfg.departmentSeesAll)) {
     // No per-row department column on these tables: a narrow scope sees its own records only,
     // and a table without an owner column shows nothing (fail closed).
     if (cfg.ownerSql) parts.push(Prisma.sql`${Prisma.raw(cfg.ownerSql)} = ${auth.userId}::uuid`);

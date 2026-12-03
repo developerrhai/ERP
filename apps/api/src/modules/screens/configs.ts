@@ -136,6 +136,8 @@ export interface ScreenConfig {
   unitSql?: string;
   /** Column holding the creator, for OWN scope. */
   ownerSql?: string;
+  /** DEPARTMENT scope sees every record of the plant, not only its own (a checker must see what others made). */
+  departmentSeesAll?: boolean;
   /** Table for the reltuples estimate. */
   table: string;
 }
@@ -326,6 +328,7 @@ export const SCREENS: Record<string, ScreenConfig> = {
     searchSql: ['p.code', 'p.name'],
     unitSql: 'p.unit_id',
     ownerSql: 't.created_by_id',
+    departmentSeesAll: true,
   },
   'proj-expenses': {
     pageId: 'proj-expenses',

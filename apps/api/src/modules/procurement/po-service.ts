@@ -231,8 +231,9 @@ export const poCrud = makeCrud({
         if (!it) throw Errors.validation({ [at('itemId')]: 'Choose an item.' });
         hsn = (it.hsn_sac as string | null) ?? null;
         l.uom = l.uom ?? it.base_uom;
-        baseQty = (await UomService.toBase(c.tx, { itemId: S(l.itemId), uom: S(l.uom), qty }))
-          .baseQty;
+        const conv = await UomService.toBase(c.tx, { itemId: S(l.itemId), uom: S(l.uom), qty });
+        baseQty = conv.baseQty;
+        l.uom = conv.uom;
       } else if (!l.uom) l.uom = 'NOS';
       qty = D(S(l.qty));
       if (l.contractLineId) {

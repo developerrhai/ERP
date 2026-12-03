@@ -4,6 +4,7 @@
 import type { Db } from '../../../core/db/prisma';
 import { dec, round3, type Dec } from '../money';
 import { Errors } from '../../../core/http/errors';
+import { escapeLike } from '../../../core/http/query-safety';
 import type { InventoryPolicy } from '../policy/policy-service';
 
 export interface UomConversionResult {
@@ -26,30 +27,33 @@ export const UomService = {
       select: { code: true, baseUom: true, altUom: true, altUomFactor: true },
     });
 
+    // The unit boxes are typed by hand, so "nos" and "Nos" mean NOS. The returned uom is the stored spelling.
+    const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
+
     // 1. Same UOM or no UOM specified -> factor = 1
-    if (!uom || uom === item.baseUom) {
+    if (!uom || same(uom, item.baseUom)) {
       return {
         baseQty: round3(enteredQty),
         factor: dec(1),
         enteredQty,
-        uom: uom ?? item.baseUom,
+        uom: item.baseUom,
       };
     }
 
     // 2. Alt UOM on item matches -> use item.altUomFactor (1 alt = factor base)
-    if (item.altUom && uom === item.altUom && item.altUomFactor) {
+    if (item.altUom && same(uom, item.altUom) && item.altUomFactor) {
       const factor = dec(item.altUomFactor);
       return {
         baseQty: round3(enteredQty.mul(factor)),
         factor,
         enteredQty,
-        uom,
+        uom: item.altUom,
       };
     }
 
     // 3 & 4. Lookup from/to UOM IDs in uoms table
     const [fromUom, toUom] = await Promise.all([
-      db.uom.findFirst({ where: { code: uom, deletedAt: null } }),
+      db.uom.findFirst({ where: { code: { equals: escapeLike(uom), mode: 'insensitive' }, deletedAt: null } }),
       db.uom.findFirst({ where: { code: item.baseUom, deletedAt: null } }),
     ]);
 
@@ -70,7 +74,7 @@ export const UomService = {
           baseQty: round3(enteredQty.mul(factor)),
           factor,
           enteredQty,
-          uom,
+          uom: fromUom.code,
         };
       }
 
@@ -90,7 +94,7 @@ export const UomService = {
           baseQty: round3(enteredQty.mul(factor)),
           factor,
           enteredQty,
-          uom,
+          uom: fromUom.code,
         };
       }
     }

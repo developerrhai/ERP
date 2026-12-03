@@ -186,7 +186,7 @@ export class ProjectService {
       id,
     );
     if (budgets.length === 0) {
-      throw Errors.conflict('PRJ_BUDGET_NONE: Approve a budget before activating.');
+      throw Errors.conflict('This project has no approved budget. Open Project Budgets and press Approve, then activate.');
     }
 
     await exec(prisma, `UPDATE projects SET status = 'ACTIVE', updated_at = now() WHERE id = $1::uuid`, id);

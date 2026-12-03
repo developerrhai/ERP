@@ -196,7 +196,7 @@ async function priceLines(
       if (!it) throw Errors.validation({ [at('itemId')]: 'Choose an item.' });
       masterHsn = (it.hsn as string | null) ?? null;
       l.uom = l.uom ?? it.base_uom;
-      await UomService.toBase(tx, { itemId: S(l.itemId), uom: S(l.uom), qty });
+      l.uom = (await UomService.toBase(tx, { itemId: S(l.itemId), uom: S(l.uom), qty })).uom;
     } else l.uom = l.uom ?? 'Nos';
     // Pre-fill HSN from the item master; a typed value on the line overrides it, with a non-blocking
     // warning when it diverges from the master (owner decision 2026-11-20, never a hard lock here).

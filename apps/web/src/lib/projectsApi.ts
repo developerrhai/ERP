@@ -111,6 +111,7 @@ export const projectsApi = {
 
   activate: (id: string) =>
     api<Project>(`/projects/${id}/activate`, { method: 'POST' }),
+  approveBudget: (id: string) => api<unknown>(`/projects/budgets/${id}/approve`, { method: 'POST' }),
 
   hold: (id: string) =>
     api<Project>(`/projects/${id}/hold`, { method: 'POST' }),

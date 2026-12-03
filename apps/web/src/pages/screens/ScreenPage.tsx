@@ -11,6 +11,7 @@ import { RecordActions as DocButtons } from '../../components/workspace/RecordAc
 import { ShelfBinsPanel } from './ShelfBinsPanel';
 import { DetailSections } from './DetailSections';
 import { ApiError } from '../../lib/api';
+import { projectsApi } from '../../lib/projectsApi';
 import {
   deleteRow,
   getScreenRecord,
@@ -152,6 +153,17 @@ export function ScreenPage({ pageId, title, sub, actions }: Props) {
   // the record's code or number; else the first column (a screen may call it "case no"), never the stored id
   const docNoOf = (r?: ScreenRow | null): string =>
     String((r?.code ?? r?.number ?? (r && cols[0] ? r[cols[0].key] : null) ?? r?.id ?? '') as string);
+
+  /** A project budget is saved as a draft and the project cannot be activated until somebody else approves it. */
+  async function approveBudget(r: ScreenRow) {
+    try {
+      await projectsApi.approveBudget(r.id);
+      toast('Budget approved. The project can now be activated.');
+      await load();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Could not approve.');
+    }
+  }
 
   /** View / Edit / Delete of one row (pages with an entry form of their own). */
   const ownButtons = (r: ScreenRow) => (
@@ -309,6 +321,13 @@ export function ScreenPage({ pageId, title, sub, actions }: Props) {
                     ) : (
                       <>
                         {ownButtons(r)}{' '}
+                        {pageId === 'proj-budget' && actions.approve && (r.status === 'DRAFT' || r.status === 'PENDING') ? (
+                          <>
+                            <button type="button" className="btn sm primary" aria-label={`Approve ${docNoOf(r)}`} onClick={() => void approveBudget(r)}>
+                              Approve
+                            </button>{' '}
+                          </>
+                        ) : null}
                         <button
                           type="button"
                           className="btn sm primary"

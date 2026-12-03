@@ -4,6 +4,7 @@ import type { Db } from '../../core/db/prisma';
 import { AppError, Errors } from '../../core/http/errors';
 import type { Caller } from '../records/service';
 import { D, ZERO, round2, str } from '../inventory/money';
+import { UomService } from '../inventory/uom/uom-service';
 import { makeCrud } from './crud';
 import {
   TX,
@@ -100,6 +101,23 @@ const itemOrText = (l: Row, n: number): void => {
     throw Errors.validation({ [`lines.${n}.qty`]: 'Enter a quantity greater than 0.' });
 };
 
+/**
+ * A purchase order can only be made in a unit the item converts from. Refuse any other unit here, on the requisition,
+ * not after it is approved. Also stores the unit with the master's spelling.
+ */
+async function assertPrUnit(db: Db, l: Row, n: number): Promise<void> {
+  if (!l.itemId || !l.uom) return;
+  const found = await db.item.findUnique({ where: { id: S(l.itemId) }, select: { id: true } });
+  if (!found) throw Errors.validation({ [`lines.${n}.itemId`]: 'Choose an item.' });
+  try {
+    l.uom = (await UomService.toBase(db, { itemId: S(l.itemId), uom: S(l.uom), qty: S(l.qty) })).uom;
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'UOM_NOT_CONVERTIBLE')
+      throw Errors.validation({ [`lines.${n}.uom`]: `${err.message}. Use the item's own unit.` });
+    throw err;
+  }
+}
+
 /** The references of the source document fill whatever the form left empty. */
 const inherit = (header: Row, from: Row): Row => ({
   ...header,
@@ -125,10 +143,12 @@ export const prCrud = makeCrud({
   lineKeys: ['itemId', 'serviceText', 'qty', 'uom', 'estRate', 'costCenterId', 'requiredDate'],
   async prepare(c) {
     let total = ZERO;
-    c.lines.forEach((l, i) => {
+    for (let i = 0; i < c.lines.length; i += 1) {
+      const l = c.lines[i]!;
       itemOrText(l, i);
+      await assertPrUnit(c.tx, l, i);
       total = total.plus(round2(D(S(l.qty)).mul(D(S(l.estRate ?? 0)))));
-    });
+    }
     const header = await prepareRefs(c.tx, c.caller, c.header, c.existing);
     if (!c.existing) {
       header.prDate = header.prDate ?? todayIst();
