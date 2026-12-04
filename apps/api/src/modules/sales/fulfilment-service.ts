@@ -603,7 +603,15 @@ export const dispatchService = {
   list: async (
     caller: Caller,
     q: { q?: string | undefined; status?: string | undefined; page: number; size: number },
-  ) => listOf(caller, DISP_DEF, 'sales_dispatches', q),
+  ) =>
+    listOf(
+      caller,
+      DISP_DEF,
+      'sales_dispatches',
+      q,
+      // false once every line is invoiced: New Invoice must not offer such a dispatch
+      ', EXISTS (SELECT 1 FROM sales_dispatch_lines l WHERE l.dispatch_id=t.id AND l.qty > l.invoiced_qty) AS to_invoice',
+    ),
   get: (caller: Caller, id: string) => getDispatch(prisma, caller, id),
   create: (caller: Caller, b: DispatchBody) => saveDispatch(caller, null, undefined, b),
   update: (caller: Caller, id: string, ifMatch: number | undefined, b: DispatchBody) =>
@@ -1729,6 +1737,7 @@ async function listOf(
     page: number;
     size: number;
   },
+  extraSelect = '',
 ) {
   const sc = await scopeSql(caller, def.pageId);
   const args = [...sc.args];
@@ -1756,7 +1765,7 @@ async function listOf(
   );
   const rows = await query(
     prisma,
-    `SELECT t.*, c.name AS customer_name FROM "${table}" t JOIN customers c ON c.id=t.customer_id WHERE ${where.join(' AND ')} ORDER BY t.created_at DESC LIMIT ${q.size} OFFSET ${(q.page - 1) * q.size}`,
+    `SELECT t.*, c.name AS customer_name${extraSelect} FROM "${table}" t JOIN customers c ON c.id=t.customer_id WHERE ${where.join(' AND ')} ORDER BY t.created_at DESC LIMIT ${q.size} OFFSET ${(q.page - 1) * q.size}`,
     ...args,
   );
   return { rows: rows.map((r) => norm<Row>(r)), total };

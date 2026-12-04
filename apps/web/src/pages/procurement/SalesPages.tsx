@@ -712,6 +712,8 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const list = useLoad(() => listDocs('/sales/invoices', { size: 50 }), []);
   const disp = useLoad(() => listDocs('/sales/dispatch', { status: 'Posted', size: 100 }), []);
+  // a fully invoiced dispatch cannot be billed again, so it is not offered
+  const toBill = (disp.data?.rows ?? []).filter((d) => d.toInvoice !== false);
   const [dispatchId, setDispatchId] = useState('');
   // the branch the chosen dispatch will be billed from
   const billing = useLoad(
@@ -742,7 +744,10 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
         sub="Bill a dispatch. Posting books the receivable, the sale and the output GST."
       >
         {actions.add ? (
-          <button type="button" className="btn primary" onClick={() => setNewInvoice(true)}>
+          <button type="button" className="btn primary" onClick={() => {
+              disp.reload(); // an invoice made or cancelled since the page opened changes the list
+              setNewInvoice(true);
+            }}>
             ＋ New Invoice
           </button>
         ) : null}
@@ -791,9 +796,9 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
             <label htmlFor="inv-disp">Dispatch *</label>
             <select id="inv-disp" value={dispatchId} onChange={(e) => setDispatchId(e.target.value)}>
               <option value="">
-                {(disp.data?.rows ?? []).length ? 'Choose a dispatch…' : 'No dispatch is waiting to be invoiced'}
+                {toBill.length ? 'Choose a dispatch…' : 'No dispatch is waiting to be invoiced'}
               </option>
-              {(disp.data?.rows ?? []).map((d) => (
+              {toBill.map((d) => (
                 <option key={d.id} value={d.id}>
                   {s(d.number)} · {s(d.customerName)}
                 </option>
@@ -803,10 +808,11 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
               The list shows the dispatches of the branch chosen at the top of the screen. The invoice is billed from that
               branch.
             </small>
-            {disp.data && (disp.data.rows ?? []).length === 0 ? (
+            {disp.data && toBill.length === 0 ? (
               <small className="muted">
                 An invoice is made after the goods leave. 1) Sales Order approved. 2) Dispatch: New Dispatch from that order,
-                then Submit. 3) Approve it (this takes the stock out and marks it Posted). Only a Posted dispatch appears here.
+                then Submit. 3) Approve it (this takes the stock out and marks it Posted). Only a Posted dispatch that is not yet
+                fully invoiced appears here.
                 A dispatch that cannot be approved for lack of stock needs the stock received or produced first.
               </small>
             ) : null}
