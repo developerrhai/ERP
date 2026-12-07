@@ -567,7 +567,9 @@ export interface CatalogEntry { pageId: string; title: string; group: string; co
 
 export async function catalogCounts(caller: Caller): Promise<CatalogEntry[]> {
   const out: CatalogEntry[] = [];
+  const user = accessUserOf(caller.auth.user);
   for (const d of CATALOG) {
+    if (!(await can(user, d.pageId, 'view'))) continue;
     const where = d.unitCol ? `WHERE ${d.unitCol} = ANY($1::uuid[])` : '';
     const n = await query(prisma, `SELECT count(*)::int AS n FROM ${d.table} ${where}`, ...(d.unitCol ? [caller.ctx.unitIds] : [])).catch(() => [{ n: 0 }]);
     out.push({ pageId: d.pageId, title: d.title, group: d.group, count: Number(n[0]?.n ?? 0) });

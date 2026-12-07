@@ -51,7 +51,7 @@ const INSP_COLS = (page: string): PageDef['cols'] => ({
   Specification: t(FIRST_ROW('spec')),
   Parameters: n(`(SELECT count(*) FROM qms_inspection_rows r WHERE r.inspection_id=t.id)`),
   'Out of Limit': n(
-    `(SELECT count(*) FROM qms_inspection_rows r WHERE r.inspection_id=t.id AND r.row_status IN ('FAIL','OUT','REJECT'))`,
+    `(SELECT count(*) FROM qms_inspection_rows r WHERE r.inspection_id=t.id AND r.row_status = 'NOT_OK')`,
   ),
   Reference: t(`COALESCE(gr.number, mo.number)`),
   'Lot Batch': t('COALESCE(fr.batch_no, gr.number)'),
@@ -120,7 +120,7 @@ const PRC = [
   'Actions',
 ];
 const PROCESS = inspPage('qms-process', ['IN_PROCESS'], PRC, [
-  V('operation checkpoints', PRC),
+  V('operation checkpoints', [...PRC.slice(0, 4), 'Parameter', 'Specification', 'Parameters', 'Result', 'Status', 'Actions']),
   V('spc readings', [...PRC.slice(0, 7), 'Parameters', 'Out of Limit', 'Status', 'Actions']),
   V('hold release', [...PRC.slice(0, 5), 'Decision', 'Decision Note', 'Status', 'Actions'], {
     where: [`t.status IN ('Submitted','Decided')`],
@@ -169,43 +169,49 @@ const INS = [
 ];
 const INSPECTIONS = inspPage('qms-inspections', null, INS, [
   V('parameter results', [...INS.slice(0, 5), 'Parameters', 'Out of Limit', 'Status', 'Actions']),
-  V('sample details', INS),
+  V('sample details', [...INS.slice(0, 4), 'Inspection Date', 'Lot Quantity', 'Parameters', 'Sample Time', 'Status', 'Actions']),
   V('accept reject', [...INS.slice(0, 5), 'Accepted Quantity', 'Rejected Quantity', 'Decision', 'Status', 'Actions']),
-  V('attachments & certificates', INS),
+  V('attachments & certificates', [...INS.slice(0, 4), 'Docs', 'Status', 'Actions']),
   V('inspection analytics', INS),
 ]);
 
 // ------------------------------------------------------------------------------------------------ Supplier quality (per supplier, last 12 months)
 const SUPQ = `LEFT JOIN LATERAL (SELECT count(*) AS lots, count(*) FILTER (WHERE x.rejected_qty > 0) AS bad, COALESCE(sum(x.lot_qty),0) AS qty, COALESCE(sum(x.rejected_qty),0) AS rej
   FROM qms_inspections x WHERE x.supplier_id=t.id AND x.kind IN ('INCOMING','ISIR') AND x.status='Decided' AND x.deleted_at IS NULL AND x.doc_date >= current_date - 365) q ON true`;
-const SQ = ['Vendor', 'Period', 'Lots Received', 'Lots Rejected', 'PPM', 'Quality Score', 'OTIF', 'Status', 'Actions'];
-const SUPPLIER: PageDef = {
-  from: `suppliers t ${SUPQ} ${apJoin('qms-supplier')}`,
-  unit: null,
-  owner: null,
-  base: ['q.lots > 0'],
-  number: 't.code',
-  status: 't.status',
-  search: ['t.name', 't.code'],
-  order: 't.name',
-  cols: {
-    Vendor: t('t.name'),
-    Period: t(`'Last 12 months'`),
-    'Lots Received': n('q.lots'),
-    'Lots Rejected': n('q.bad'),
-    PPM: n('round(q.rej / NULLIF(q.qty,0) * 1000000)'),
-    'Quality Score': n('round(100 * (1 - q.bad::numeric / NULLIF(q.lots,0)), 1)'),
-    OTIF: none('num'),
-    'Project Number': none(),
-    Status: pill('t.status'),
-    ...approvalCols('t.name'),
-    Docs: DOCS('qms-supplier'),
-    Actions: ACTIONS,
-  },
-  register: ['Vendor', 'Status', 'Project Number', 'Period', 'Lots Received', 'Lots Rejected', 'PPM', 'Actions'],
-  compact: SQ,
-  views: [V('supplier quality score', SQ)],
+const SUPPLIER_COLS: PageDef['cols'] = {
+  Vendor: t('t.name'),
+  Period: t(`'Last 12 months'`),
+  'Lots Received': n('q.lots'),
+  'Lots Rejected': n('q.bad'),
+  PPM: n('round(q.rej / NULLIF(q.qty,0) * 1000000)'),
+  'Quality Score': n('round(100 * (1 - q.bad::numeric / NULLIF(q.lots,0)), 1)'),
+  OTIF: none('num'),
+  Status: pill('t.status'),
 };
+// one row per supplier with a decided lot: suppliers belong to no plant and are not records of this page (no row buttons)
+const bySupplier = (re: string, labels: string[]): ViewDef =>
+  V(re, labels, {
+    from: `suppliers t ${SUPQ} ${apJoin('qms-supplier')}`,
+    unit: null,
+    owner: null,
+    number: 't.code',
+    base: [],
+    cols: SUPPLIER_COLS,
+    where: ['q.lots > 0'],
+    search: ['t.name', 't.code'],
+    order: 't.name',
+  });
+const SHEETS = ['Inspection No', 'Inspection Date', 'Vendor', 'Item', 'Lot Quantity', 'Result', 'Status', 'Actions'];
+const SUPPLIER: PageDef = inspPage('qms-supplier', ['ISIR'], SHEETS, [
+  bySupplier('ppm & rejection', ['Vendor', 'Period', 'Lots Received', 'Lots Rejected', 'PPM', 'Status']),
+  bySupplier('supplier quality score', ['Vendor', 'Period', 'Lots Received', 'Lots Rejected', 'PPM', 'Quality Score', 'OTIF', 'Status']),
+  V('scar actions', [...SHEETS.slice(0, 4), 'Rejected Quantity', 'Decision', 'Decision Note', 'Status', 'Actions'], {
+    where: ['t.rejected_qty > 0'],
+  }),
+  V('audit findings', [...SHEETS.slice(0, 4), 'Parameters', 'Out of Limit', 'Status', 'Actions'], {
+    where: [`EXISTS (SELECT 1 FROM qms_inspection_rows r WHERE r.inspection_id=t.id AND r.row_status='NOT_OK')`],
+  }),
+]);
 
 // ------------------------------------------------------------------------------------------------ NCR (rejection register)
 const NCR_C = [
@@ -505,6 +511,18 @@ const PLANS: PageDef = {
     'Sample Size': none('num'),
     Characteristics: n('jsonb_array_length(COALESCE(t.characteristics, \'[]\'::jsonb))'),
     'Revision Reason': none(),
+    // the number of readings comes from the inspection format of the plan's type
+    'Readings per Characteristic': n(
+      `(SELECT tm.row_config->>'readings' FROM qms_templates tm WHERE tm.kind=t.kind AND tm.status='ACTIVE' AND tm.customer_id IS NULL ORDER BY tm.version DESC LIMIT 1)`,
+    ),
+    'Specification Limits': t(
+      `(SELECT string_agg((c->>'name') || ': ' || CASE WHEN COALESCE(c->>'lsl', c->>'usl') IS NULL THEN COALESCE(NULLIF(c->>'spec',''), 'no limit') ELSE COALESCE(c->>'lsl','any') || ' to ' || COALESCE(c->>'usl','any') END, '; ') FROM jsonb_array_elements(t.characteristics) c)`,
+    ),
+    'Last Changed': d('t.updated_at'),
+    'Changed By': t('(SELECT u.name FROM users u WHERE u.id=t.updated_by_id)'),
+    Notes: t('t.notes'),
+    Customer: t('(SELECT c.name FROM customers c WHERE c.id=t.customer_id)'),
+    'Sheets Using Plan': n('(SELECT count(*) FROM qms_inspections x WHERE x.plan_id=t.id AND x.deleted_at IS NULL)'),
     Status: pill('t.status'),
     ...approvalCols('t.code'),
     Docs: DOCS('qms-plans'),
@@ -514,7 +532,10 @@ const PLANS: PageDef = {
   compact: PL_C,
   views: [
     V('characteristics', [...PL_C.slice(0, 4), 'Item', 'Characteristics', 'Status', 'Actions']),
-    V('revision control', PL_C),
+    V('sampling rules', [...PL_C.slice(0, 3), 'Item', 'Readings per Characteristic', 'Characteristics', 'Status', 'Actions']),
+    V('specification limits', [...PL_C.slice(0, 3), 'Item', 'Specification Limits', 'Status', 'Actions']),
+    V('revision control', [...PL_C.slice(0, 3), 'Revision', 'Last Changed', 'Changed By', 'Notes', 'Status', 'Actions']),
+    V('plan coverage', [...PL_C.slice(0, 3), 'Item', 'Customer', 'Sheets Using Plan', 'Status', 'Actions']),
   ],
 };
 

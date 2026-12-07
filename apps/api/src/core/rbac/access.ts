@@ -70,6 +70,9 @@ export interface PageAccess {
 /** Assets and Logistics have their own Inbox / Work Center pages; their staff belong to the Maintenance and Warehouse departments. */
 const DEPT_PAGE_ALIAS: Readonly<Record<string, string>> = { assets: 'maintenance', logistics: 'warehouse', hrms: 'hr' };
 
+/** Pages every department works with although their family is not one of the department's: the role's own rights still apply. */
+const EVERY_DEPARTMENT_PAGES: ReadonlySet<string> = new Set(['dept-mail']);
+
 /**
  * Page -> family -> "*", per cell.
  * Explicit deny wins: if page row OR family row has false, false wins.
@@ -238,7 +241,7 @@ export function decide(
 
   // 8. Department gate: skipped for UNIT, ALL, and kit test pages.
   if (row.scope === 'OWN' || row.scope === 'DEPARTMENT') {
-    if (!isKitTestPage && !data.departmentFamilies.has(page.family)) {
+    if (!isKitTestPage && !EVERY_DEPARTMENT_PAGES.has(pageId) && !data.departmentFamilies.has(page.family)) {
       return false;
     }
   }
@@ -353,7 +356,7 @@ export function explain(
     }
 
     if (effectiveScope === 'OWN' || effectiveScope === 'DEPARTMENT') {
-      if (!isKitTestPage && !data.departmentFamilies.has(page.family)) {
+      if (!isKitTestPage && !EVERY_DEPARTMENT_PAGES.has(pageId) && !data.departmentFamilies.has(page.family)) {
         actions[action] = false;
         const deptList = user.departments.length > 0 ? user.departments.join(', ') : 'None';
         reasons.push(`${action}: Family not in departments ${deptList}`);

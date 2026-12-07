@@ -712,13 +712,11 @@ function InspectionPageBody({
   title,
   sub,
   actions,
-  allowNew = true,
 }: {
   kinds: Kind[];
   title: string;
   sub: string;
   actions: ActionSet;
-  allowNew?: boolean;
 }) {
   const [tab, setTab] = useState<Kind | 'ALL'>(
     kinds.length === 1 ? (kinds[0] as Kind) : kinds.length ? (kinds[0] as Kind) : 'ALL',
@@ -736,16 +734,17 @@ function InspectionPageBody({
     [kinds],
   );
   const newKind = tab === 'ALL' ? null : tab;
+  const [choosing, setChoosing] = useState(false);
   return (
     <>
       <PageHead title={title} sub={sub}>
-        {allowNew && newKind && actions.add ? (
+        {actions.add ? (
           <button
             type="button"
             className="btn primary"
-            onClick={() => setEditing({ kind: newKind, id: null })}
+            onClick={() => (newKind ? setEditing({ kind: newKind, id: null }) : setChoosing(true))}
           >
-            + New {KIND_LABEL[newKind]} sheet
+            + New {newKind ? KIND_LABEL[newKind] : 'inspection'} sheet
           </button>
         ) : null}
       </PageHead>
@@ -785,7 +784,7 @@ function InspectionPageBody({
             {list.data && list.data.rows.length === 0 && !list.loading ? (
               <Empty cols={8}>
                 No inspection sheets yet.{' '}
-                {allowNew && newKind && actions.add
+                {actions.add
                   ? 'Click “+ New sheet”, or post a goods receipt of an item that needs inspection.'
                   : ''}
               </Empty>
@@ -817,6 +816,35 @@ function InspectionPageBody({
           </tbody>
         </table>
       </div>
+      {choosing ? (
+        <Modal
+          title="New inspection sheet"
+          sub="Which inspection is it?"
+          size="sm"
+          onClose={() => setChoosing(false)}
+          footer={
+            <button type="button" className="btn" onClick={() => setChoosing(false)}>
+              Close
+            </button>
+          }
+        >
+          <div className="actions">
+            {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setChoosing(false);
+                  setEditing({ kind: k, id: null });
+                }}
+              >
+                {KIND_LABEL[k]}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
       {editing ? (
         <SheetEditor
           kind={editing.kind}

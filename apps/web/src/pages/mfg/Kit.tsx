@@ -167,7 +167,7 @@ export function FormModal({
             const out: Record<string, string> = {};
             for (const f of fields) {
               const x = v[f.key];
-              if (f.type === 'check') out[f.key] = x === true ? 'true' : 'false';
+              if (f.type === 'check') out[f.key] = x === true || x === 'true' ? 'true' : 'false';
               else if (typeof x === 'string' && x.trim() !== '') out[f.key] = x.trim();
             }
             onSubmit(out)
@@ -228,7 +228,7 @@ export function FormModal({
               <input
                 id={id}
                 type="checkbox"
-                checked={v[f.key] === true}
+                checked={v[f.key] === true || v[f.key] === 'true'}
                 onChange={(e) => set(f.key, e.target.checked)}
               />
             );

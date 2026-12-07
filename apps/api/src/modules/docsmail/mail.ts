@@ -44,7 +44,8 @@ export const mailService27 = {
     b: { fromDepartment?: string | null; toDepartmentIds?: string[]; toUserIds?: string[]; subject?: string; body?: string; attachments?: Attachment[]; unitId?: string },
   ): Promise<Row> {
     const user = caller.auth.user;
-    const unitId = b.unitId ?? caller.ctx.unitId ?? '';
+    // "All units" in the top bar has no single plant: the message goes out under the first one the person holds
+    const unitId = b.unitId ?? caller.ctx.unitId ?? caller.ctx.unitIds[0] ?? '';
     if (!caller.ctx.unitIds.includes(unitId)) throw Errors.forbidden();
     if ((b.toDepartmentIds ?? []).length === 0 && (b.toUserIds ?? []).length === 0) throw Errors.validation({ to: 'Choose at least one department or person.' });
     const subject = (b.subject ?? '').trim() || DEFAULT_SUBJECT;

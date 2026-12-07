@@ -50,8 +50,8 @@ const canPickItems = asyncHandler(async (req: Request, _res: Response, next) => 
   throw Errors.forbidden();
 });
 
-/** Sales pages whose forms pick a warehouse: their users need its code and name, not the Warehouse pages. */
-const WAREHOUSE_PICKER_PAGES = ['sales-returns'] as const;
+/** Pages whose forms pick a warehouse (sales return, spares of a maintenance job): their users need its code and name, not the Warehouse pages. */
+const WAREHOUSE_PICKER_PAGES = ['sales-returns', 'maint-workorders', 'asset-maintenance'] as const;
 
 const canPickWarehouses = asyncHandler(async (req: Request, res: Response, next) => {
   if (!req.auth) throw Errors.unauthenticated();
@@ -79,6 +79,18 @@ const canPickTerms = asyncHandler(async (req: Request, _res: Response, next) => 
   }
   throw Errors.forbidden();
 });
+/** Quality forms that name a customer (customer NCR, sheets, formats): their users need the code and name, not the customer master. */
+const CUSTOMER_PICKER_PAGES = ['qms-customer-ncr', 'qms-templates', 'qms-final', 'qms-process', 'qms-incoming', 'qms-inspections', 'qms-plans'] as const;
+
+const canPickCustomers = asyncHandler(async (req: Request, _res: Response, next) => {
+  if (!req.auth) throw Errors.unauthenticated();
+  const user = accessUserOf(req.auth);
+  for (const page of CUSTOMER_PICKER_PAGES) {
+    if ((await can(user, page, 'add')) || (await can(user, page, 'edit'))) return next();
+  }
+  throw Errors.forbidden();
+});
+const customersQuery = z.object({ q: z.string().trim().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).strict();
 const termsQuery = z.object({ page: z.coerce.number().int().min(1).default(1), size: z.coerce.number().int().min(1).max(100).default(100) }).strict();
 
 export function createLookupsRouter(): Router {
@@ -92,6 +104,25 @@ export function createLookupsRouter(): Router {
     asyncHandler(async (_req: Request, res: Response) => {
       const query = validated(res, 'query', itemLinesQuery);
       res.json({ data: await lookupService.items(query) });
+    }),
+  );
+
+  router.get(
+    '/customers',
+    canPickCustomers,
+    validate({ query: customersQuery }),
+    asyncHandler(async (_req: Request, res: Response) => {
+      const { q, limit } = validated(res, 'query', customersQuery);
+      const rows = await prisma.customer.findMany({
+        where: {
+          deletedAt: null,
+          ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { code: { contains: q, mode: 'insensitive' as const } }] } : {}),
+        },
+        select: { id: true, code: true, name: true },
+        orderBy: { code: 'asc' },
+        take: limit,
+      });
+      res.json({ data: rows });
     }),
   );
 

@@ -76,6 +76,9 @@
 .fv40-panel .register-table :is(td.num, td.cell-date, td:first-child) {
   white-space: nowrap;
 }
+.register-table th.num {
+  text-align: right;
+}
 .register-table td.num {
   text-align: right;
   font-variant-numeric: tabular-nums;

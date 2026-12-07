@@ -110,7 +110,7 @@ export async function lookupRef(
   }
   if (kind === 'customer') {
     const r = await request<{ id: string; code: string; name: string }[]>(
-      `/customers${qs({ q, size: 30 })}`,
+      `/lookups/customers${qs({ q, limit: 30 })}`,
     );
     return r.data.map((x) => ({ id: x.id, label: `${x.code} · ${x.name}` }));
   }

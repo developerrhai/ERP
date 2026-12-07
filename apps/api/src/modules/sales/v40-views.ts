@@ -36,6 +36,12 @@ export interface ViewDef {
   labels: string[];
   /** replaces the page FROM (the grain changes, e.g. order lines) */
   from?: string;
+  /** with a different FROM: its plant column, creator column and record number (null = it has none) */
+  unit?: string | null;
+  owner?: string | null;
+  number?: string;
+  /** replaces the page's always-applied conditions, when they do not fit this FROM */
+  base?: string[];
   /** the record behind a row of this tab, when it differs from the page's (SQL; may be NULL for a row with none) */
   recordId?: string;
   cols?: Record<string, Col>;
@@ -2231,12 +2237,12 @@ export async function runV40View(
   const where = await scopeParts(
     caller,
     pageId,
-    def.unit === undefined ? 't.unit_id' : def.unit,
+    view?.unit !== undefined ? view.unit : def.unit === undefined ? 't.unit_id' : def.unit,
     def.soft === undefined ? 't.deleted_at' : def.soft,
-    def.owner === undefined ? 't.created_by_id' : def.owner,
+    view?.owner !== undefined ? view.owner : def.owner === undefined ? 't.created_by_id' : def.owner,
     args,
   );
-  where.push(...(def.base ?? []), ...(view?.where ?? []));
+  where.push(...(view?.base ?? def.base ?? []), ...(view?.where ?? []));
   if (q.held?.only) {
     args.push(q.held.only);
     where.push(`t.id = ANY($${args.length}::uuid[])`);
@@ -2268,7 +2274,7 @@ export async function runV40View(
   const sel = labels.map((label, i) => `${cast(cols[label] ?? none())} AS c${i}`).join(', ');
   const rows = await query(
     prisma,
-    `SELECT t.id::text AS id, ${record}${def.number} AS number, ${def.status} AS status, ${def.version === null ? 'NULL::text' : `${def.version ?? 't.version'}::text`} AS version, ${sel} FROM ${from} WHERE ${w}
+    `SELECT t.id::text AS id, ${record}${view?.number ?? def.number} AS number, ${def.status} AS status, ${def.version === null ? 'NULL::text' : `${def.version ?? 't.version'}::text`} AS version, ${sel} FROM ${from} WHERE ${w}
       ORDER BY ${order} LIMIT ${q.size} OFFSET ${(q.page - 1) * q.size}`,
     ...args,
   );

@@ -340,10 +340,12 @@ export function createAssetsRouter(): Router {
         'query',
         z.object({ q: opt(80), maintainable: bool, ...pageQuery }).strict(),
       );
-      const r = await assetService.list(C(req), await firstPage(req, ASSET_PAGES, 'view'), {
-        ...q,
-        kinds: [],
-      });
+      const r = await assetService.list(
+        C(req),
+        await firstPage(req, ASSET_PAGES, 'view'),
+        { ...q, kinds: [] },
+        { sharedQueue: true },
+      );
       paged(res, r.rows, r.total, q.page, q.size);
     }),
   );
@@ -360,6 +362,20 @@ export function createAssetsRouter(): Router {
           String(req.params.id),
         ),
       ),
+    ),
+  );
+  router.get(
+    '/assets/by-id/:id/meters',
+    anyView(...ASSET_PAGES),
+    validate({ params: idp }),
+    h(async (req, res) =>
+      res.json({
+        data: await assetService.meters(
+          C(req),
+          await firstPage(req, ASSET_PAGES, 'view'),
+          String(req.params.id),
+        ),
+      }),
     ),
   );
   router.get(

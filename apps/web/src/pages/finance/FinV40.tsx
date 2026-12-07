@@ -18,6 +18,7 @@ import { formatDateTime } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { DocumentsPanel } from '../generic/DocumentsPanel';
+import { RecordDocsModal } from '../../components/workspace/RecordDialogs';
 import { HolderNote, useHolders } from '../../components/HolderNote';
 import { TabInsights, insightKind } from '../frame/TabInsights';
 import { listPageAudit } from '../generic/engineApi';
@@ -269,7 +270,7 @@ function Body({
 }: FinV40Props & { tabName: string; first: boolean; claim: () => void }) {
   const classic = useClassic();
   const toast = useToast();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [dlg, setDlg] = useState<RowDialog | null>(null);
   const [panelRow, setPanelRow] = useState<PanelRow | null>(null);
   const [allocId, setAllocId] = useState<string | null>(null);
@@ -280,6 +281,7 @@ function Body({
   const [page, setPage] = useState(1);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState<FinRow | null>(null);
+  const [docsOf, setDocsOf] = useState<FinRow | null>(null);
   const [tick, setTick] = useState(0);
   const seen = useRef<Set<string>>(new Set());
   const claimRef = useRef(claim);
@@ -405,16 +407,6 @@ function Body({
       `${pageId}.csv`,
     );
   }
-  // the Docs button remembers its row in the URL (?doc=): changing tab clears the ticked rows
-  const openDocs = (id?: string): void => {
-    if (docsTab < 0) return;
-    setParams((p) => {
-      const n = new URLSearchParams(p);
-      n.set('tab', String(docsTab));
-      if (id) n.set('doc', id);
-      return n;
-    });
-  };
   const view = (r: FinRow): void => {
     if (onOpen) onOpen(r.id);
     else setDetail(r);
@@ -493,7 +485,7 @@ function Body({
           </button>
         ) : null}
         {printable && docsTab >= 0 ? (
-          <button type="button" className="btn sm" onClick={() => openDocs(r.id)}>
+          <button type="button" className="btn sm" onClick={() => setDocsOf(r)}>
             Docs
           </button>
         ) : null}
@@ -724,6 +716,17 @@ function Body({
         )
       ) : null}
       {data?.audit ? <AuditEntries pageId={pageId} /> : null}
+      {docsOf && recordOf(docsOf) ? (
+        <RecordDocsModal
+          docType={recordOf(docsOf)!.page}
+          docId={recordOf(docsOf)!.id}
+          docNo={docsOf.number}
+          status={docsOf.status ?? ''}
+          canEdit={(actions?.edit ?? false) || LEDGER_PAGES.has(pageId)}
+          onClose={() => setDocsOf(null)}
+          onChanged={reload}
+        />
+      ) : null}
       {allocId ? (
         <AllocateInvoiceDialog
           id={allocId}

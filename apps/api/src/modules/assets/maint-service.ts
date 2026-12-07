@@ -636,7 +636,8 @@ export const maintService = {
     )[0];
     if (!a || S(a.unit_id) !== unitId)
       throw Errors.validation({ assetId: 'Choose an asset of this unit.' });
-    if (['DISPOSED', 'CWIP'].includes(S(a.status)))
+    // a machine Finance has not capitalised yet still breaks down; its asset status is not touched by the repair
+    if (S(a.status) === 'DISPOSED')
       throw Errors.validation({ assetId: 'This asset is not in service.' });
     const at = b.reportedAt ?? new Date().toISOString();
     const stopped = b.machineStopped ?? true;

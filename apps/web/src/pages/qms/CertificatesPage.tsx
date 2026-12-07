@@ -6,6 +6,7 @@ import { RecordActions } from '../../components/workspace/RecordActions';
 import { docsMailApi, type Certificate } from '../../lib/docsMailApi';
 import { toUiError } from '../../lib/errors';
 import { useLoad } from '../../lib/useLoad';
+import { useFrame } from '../frame/V40TabFrame';
 import type { ActionSet } from '../../types';
 
 const EMPTY = { partName: '', partCode: '', jobCardNo: '', inspectionDate: '', sampleQty: '', acceptedQty: '', rejectedQty: '', drawingRevision: '', inspector: '', result: 'Pass', ncrNo: '', remarks: '' };
@@ -41,6 +42,13 @@ const toForm = (c: Certificate): Form => ({
   remarks: c.remarks ?? '',
 });
 
+/** The top tabs that narrow the register; the others show every certificate. */
+const TAB_FILTER: Record<string, { keep: (c: Certificate) => boolean; note: string }> = {
+  'NCR Link': { keep: (c) => Boolean(c.ncr_no), note: 'Certificates that carry an NCR number.' },
+  'Release Approval': { keep: (c) => c.quality_approval === 'Pending', note: 'Certificates waiting to be released.' },
+  'Customer Copy': { keep: (c) => c.quality_approval === 'Approved', note: 'Released certificates: these can be printed or e-mailed to the customer.' },
+};
+
 export function CertificatesPage({ actions }: { actions?: ActionSet }) {
   const toast = useToast();
   const [q, setQ] = useState('');
@@ -52,7 +60,9 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
-  const rows = (list.data ?? []).filter((c) => !result || c.result === result);
+  const tab = useFrame()?.tabName ?? '';
+  const onTab = TAB_FILTER[tab];
+  const rows = (list.data ?? []).filter((c) => (!result || c.result === result) && (!onTab || onTab.keep(c)));
 
   const open = (c: Certificate | null): void => {
     setForm(c ? toForm(c) : EMPTY);
@@ -158,6 +168,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
           <option>Conditional</option>
         </select>
       </div>
+      {onTab ? <p className="muted">{onTab.note}</p> : null}
       {list.error ? <p className="form-error" role="alert">{list.error}</p> : null}
       <div className="card table-wrap">
         <table className="register-table">
@@ -190,7 +201,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
             ))}
             {!list.loading && rows.length === 0 ? (
               <tr>
-                <td colSpan={8}>No certificates yet. Press ＋ Add Certificate to make the first one.</td>
+                <td colSpan={8}>{onTab ? 'No certificate matches this tab.' : 'No certificates yet. Press ＋ Add Certificate to make the first one.'}</td>
               </tr>
             ) : null}
           </tbody>

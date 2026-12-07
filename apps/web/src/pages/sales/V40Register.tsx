@@ -21,6 +21,7 @@ import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { listPageAudit } from '../generic/engineApi';
 import { DocumentsPanel } from '../generic/DocumentsPanel';
+import { RecordDocsModal } from '../../components/workspace/RecordDialogs';
 import type { PageSchema } from '../generic/engineApi';
 import { ClassicViewSwitch, useClassic } from '../frame/ClassicView';
 import { useFrame, v40TabsFor } from '../frame/V40TabFrame';
@@ -452,6 +453,7 @@ function V40Body({
   const [preview, setPreview] = useState<{ id: string; number: string } | null>(null);
   const [askDelete, setAskDelete] = useState<string[] | null>(null);
   const [moving, setMoving] = useState<V40Row | null>(null);
+  const [docsOf, setDocsOf] = useState<V40Row | null>(null);
   const [tick, setTick] = useState(0);
   const seen = useRef<Set<string>>(new Set());
   const claimRef = useRef(claim);
@@ -619,22 +621,6 @@ function V40Body({
       `${pageId}.csv`,
     );
   }
-  // SE-02: the Docs button remembers its row in the URL (?doc=), because changing tab clears the ticked rows
-  const openDocs = (id?: string): void => {
-    if (otherPage) {
-      const there = v40TabsFor(otherPage).findIndex((t) => /^documents$/i.test(t));
-      navigate(`/m/${otherPage}?tab=${Math.max(there, 0)}${id ? `&doc=${id}` : ''}`);
-      return;
-    }
-    if (docsTab < 0) return;
-    setParams((p) => {
-      const n = new URLSearchParams(p);
-      n.set('tab', String(docsTab));
-      if (id) n.set('doc', id);
-      return n;
-    });
-  };
-
   const showDocs = /^documents$/i.test(tabName);
   const docParam = params.get('doc');
   const docRow = rows.find((r) => r.id === docParam) ?? selectedRows[0] ?? rows[0];
@@ -762,7 +748,7 @@ function V40Body({
         </button>
       ) : null}
       {docsTab >= 0 && !noRecord(r) ? (
-        <button type="button" className="btn sm" onClick={() => openDocs(r.id)}>
+        <button type="button" className="btn sm" onClick={() => setDocsOf(r)}>
           Docs
         </button>
       ) : null}
@@ -1117,6 +1103,17 @@ function V40Body({
         )
       ) : null}
       {data?.audit || /audit/i.test(tabName) ? <AuditEntries pageId={pageId} /> : null}
+      {docsOf ? (
+        <RecordDocsModal
+          docType={recPage}
+          docId={recordOf(docsOf)}
+          docNo={docsOf.number}
+          status={docsOf.status ?? ''}
+          canEdit={actions.edit}
+          onClose={() => setDocsOf(null)}
+          onChanged={reload}
+        />
+      ) : null}
       {columns.some((c) => !c.source) ? (
         <p className="v8-sub sv40-nosource">
           No source in the database yet (shown as a dash):{' '}

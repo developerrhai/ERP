@@ -48,8 +48,9 @@ export function useAssetOptions(maintainable?: boolean) {
   return useLoad(
     async () =>
       asOptions(
-        (await alist('/assets/lookup', { size: 200, ...(maintainable ? { maintainable } : {}) }))
-          .rows,
+        (
+          await alist('/assets/lookup', { size: 200, ...(maintainable ? { maintainable } : {}) })
+        ).rows.filter((r) => s(r.status) !== 'DISPOSED'),
         (r) => `${s(r.assetNo)} · ${s(r.name)}`,
       ),
     [maintainable],
@@ -109,7 +110,15 @@ export function AssetSelect({
       value={value}
       options={opts.data ?? []}
       onChange={onChange}
-      {...(blank ? { blank } : {})}
+      blank={
+        opts.error
+          ? opts.error
+          : !opts.loading && (opts.data ?? []).length === 0
+            ? maintainable
+              ? 'No machine in this plant is marked "Needs maintenance"'
+              : 'No asset in this plant yet'
+            : (blank ?? '— choose —')
+      }
     />
   );
 }

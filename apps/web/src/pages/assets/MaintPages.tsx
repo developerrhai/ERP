@@ -131,11 +131,11 @@ function Plans({ actions }: { actions: ActionSet }) {
 function PlanForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const checklists = useLoad(() => aget<Row[]>('/maint/checklists'), []);
   const [assetId, setAssetId] = useState('');
-  const asset = useLoad(
-    () => (assetId ? aget(`/assets/by-id/${assetId}`) : Promise.resolve(null)),
+  const meterList = useLoad(
+    () => (assetId ? aget<Row[]>(`/assets/by-id/${assetId}/meters`) : Promise.resolve([] as Row[])),
     [assetId],
   );
-  const meters = (asset.data?.meters as Row[] | undefined) ?? [];
+  const meters = meterList.data ?? [];
   return (
     <FormModal
       title="New PM plan"
@@ -733,7 +733,7 @@ function WoView({
       footer={
         w ? (
           <>
-            {st === 'PLANNED' && s(w.approvalStatus) === 'NOT_REQUIRED' && actions.submit ? (
+            {st === 'PLANNED' && ['NOT_REQUIRED', 'REJECTED'].includes(s(w.approvalStatus)) && actions.submit ? (
               <Act
                 label="Send for approval"
                 run={() => apost(`${base}/${id}/submit`, {}, ver)}
@@ -756,7 +756,7 @@ function WoView({
               </>
             ) : null}
             {['PLANNED', 'APPROVED'].includes(st) &&
-            s(w.approvalStatus) !== 'PENDING' &&
+            !['PENDING', 'REJECTED'].includes(s(w.approvalStatus)) &&
             actions.post ? (
               <Act
                 label="Start the job"

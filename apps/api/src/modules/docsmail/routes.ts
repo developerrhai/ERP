@@ -8,6 +8,7 @@ import { resolveContext } from '../../core/context/resolve-context';
 import { asyncHandler } from '../../core/http/async-handler';
 import { validate, validated } from '../../core/http/validate';
 import { accessUserOf, requirePageAction } from '../../core/rbac/access';
+import { requireAnyPageAction } from '../../core/rbac/guards';
 import { callerOf } from '../inventory/routes-shared';
 import { workService } from '../work/service';
 import { mailAutomation } from './automation';
@@ -42,10 +43,12 @@ export function createDocsMailRouter(): Router {
   r.get('/print-kinds', (_req, res) => ok(res, PRINT_KINDS));
 
   // ---- Document Center
-  r.get('/doc-center/catalog', requirePageAction('business-documents', 'view'), h(async (req, res) => ok(res, await catalogCounts(callerOf(req)))));
+  // Department Mail attaches ERP documents from the same list (only the types the person may open)
+  const catalogAccess = requireAnyPageAction(['business-documents', 'dept-mail'], 'view');
+  r.get('/doc-center/catalog', catalogAccess, h(async (req, res) => ok(res, await catalogCounts(callerOf(req)))));
   const cq = z.object({ q: z.string().max(40).default('') }).strict();
   const cp = z.object({ pageId: z.string().min(1).max(80) }).strict();
-  r.get('/doc-center/catalog/:pageId/records', requirePageAction('business-documents', 'view'), validate({ params: cp, query: cq }), h(async (req, res) => ok(res, await catalogRecords(callerOf(req), validated(res, 'params', cp).pageId, validated(res, 'query', cq).q))));
+  r.get('/doc-center/catalog/:pageId/records', catalogAccess, validate({ params: cp, query: cq }), h(async (req, res) => ok(res, await catalogRecords(callerOf(req), validated(res, 'params', cp).pageId, validated(res, 'query', cq).q))));
   const send = z.object({ pageId: z.string().min(1).max(80), recordId: z.string().uuid(), docNo: z.string().max(60).optional(), toDepartmentId: z.string().uuid(), note: z.string().max(500).optional(), fromDepartmentId: z.string().uuid().nullable().optional() }).strict();
   r.post('/doc-center/send', requirePageAction('business-documents', 'edit'), validate({ body: send }), h(async (req, res) => {
     const b = validated(res, 'body', send);

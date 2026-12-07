@@ -48,7 +48,6 @@ const ADD_ELSEWHERE: Record<string, { page: string; label: string }> = {
   'fin-bs': { page: 'fin-journal', label: 'journal entry' },
   'fin-cashflow': { page: 'fin-journal', label: 'journal entry' },
   'fin-ageing': { page: 'fin-bankbook', label: 'receipt entry' },
-  'qms-inspections': { page: 'qms-incoming', label: 'inspection sheet' },
   'maint-schedule': { page: 'maint-preventive', label: 'PM plan' },
   'maint-downtime': { page: 'maint-breakdown', label: 'breakdown' },
   'maint-mtbf': { page: 'maint-breakdown', label: 'breakdown' },

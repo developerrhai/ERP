@@ -186,6 +186,7 @@ function AssetListPage({
         <AssetForm
           asset={edit === 'new' ? null : edit}
           base={base}
+          finance={!!finance}
           onClose={() => setEdit(null)}
           onSaved={() => {
             setEdit(null);
@@ -201,11 +202,14 @@ function AssetListPage({
 function AssetForm({
   asset,
   base,
+  finance,
   onClose,
   onSaved,
 }: {
   asset: Row | null;
   base: string;
+  /** the Asset Register: a new asset follows its category unless the person says otherwise */
+  finance: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -251,16 +255,28 @@ function AssetForm({
         { key: 'commissionDate', label: 'Commissioned on', type: 'date' as const },
         { key: 'warrantyEnd', label: 'Warranty ends', type: 'date' as const },
         { key: 'supplierId', label: 'Supplier', type: 'supplier' as const },
-        {
-          key: 'isMaintainable',
-          label: 'Needs maintenance (PM plans, breakdowns)',
-          type: 'check' as const,
-        },
+        finance && !asset
+          ? {
+              key: 'isMaintainable',
+              label: 'Needs maintenance (PM plans, breakdowns)',
+              type: 'select' as const,
+              options: [
+                { id: 'true', label: 'Yes' },
+                { id: 'false', label: 'No' },
+              ],
+              hint: 'Leave unchosen to follow the category.',
+            }
+          : {
+              key: 'isMaintainable',
+              label: 'Needs maintenance (PM plans, breakdowns)',
+              type: 'check' as const,
+            },
       ]}
-      initial={asset ? assetInitial(asset) : { criticality: 'C' }}
+      initial={asset ? assetInitial(asset) : { criticality: 'C', ...(finance ? {} : { isMaintainable: true }) }}
       onClose={onClose}
       onSubmit={async (v) => {
-        const body: Record<string, unknown> = { ...v, isMaintainable: v.isMaintainable === 'true' };
+        const body: Record<string, unknown> = { ...v };
+        if (v.isMaintainable !== undefined) body.isMaintainable = v.isMaintainable === 'true';
         if (asset) await apatch(`${base}/${s(asset.id)}`, Number(asset.version), body);
         else await apost(base, body);
         toast('Saved');

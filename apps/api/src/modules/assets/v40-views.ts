@@ -69,6 +69,9 @@ const ASSET_COLS = (page: string): PageDef['cols'] => ({
   ),
   'Last Service': d(LAST_WO('actual_end')),
   'Last Service Type': t(LAST_WO('wo_type')),
+  'Next Service Due': d(
+    `(SELECT min(s.due_date) FROM pm_schedules s JOIN pm_plans pp ON pp.id=s.plan_id WHERE pp.asset_id=t.id AND s.status IN ('PLANNED','WO_CREATED'))`,
+  ),
   'Open Breakdowns': n(
     `(SELECT count(*) FROM breakdown_tickets b WHERE b.asset_id=t.id AND b.status IN ('OPEN','ACK','IN_REPAIR') AND b.deleted_at IS NULL)`,
   ),
@@ -106,6 +109,7 @@ const MACHINES = assetPage('maint-machines', 'MACHINE', MC, [
   V('location & ownership', [...MC.slice(0, 4), 'Owner', 'Criticality', 'Status', 'Actions']),
   V('service history', [...MC.slice(0, 2), 'Work Orders Done', 'Last Service', 'Last Service Type', 'Maintenance Cost', 'Status', 'Actions']),
   V('machine health', [...MC.slice(0, 2), 'Criticality', 'Open Breakdowns', 'Last Service', 'Status', 'Actions']),
+  V('calendar & schedule', [...MC.slice(0, 2), 'Next Service Due', 'Last Service', 'Warranty End', 'Commissioned', 'Status', 'Actions']),
 ]);
 const EQ = ['Equipment Code', 'Equipment Name', 'Parent Asset', 'Department', 'Location', 'Criticality', 'Make', 'Status', 'Actions'];
 const EQUIPMENT = assetPage('maint-equipment', 'EQUIPMENT', EQ, [
@@ -114,6 +118,7 @@ const EQUIPMENT = assetPage('maint-equipment', 'EQUIPMENT', EQ, [
   V('operating parameters', [...EQ.slice(0, 2), 'Make', 'Model', 'Latest Meter Reading', 'Status', 'Actions']),
   V('maintenance history', [...EQ.slice(0, 2), 'Work Orders Done', 'Last Service', 'Last Service Type', 'Status', 'Actions']),
   V('lifecycle cost', [...EQ.slice(0, 2), 'Commissioned', 'Maintenance Cost', 'Status', 'Actions']),
+  V('calendar & schedule', [...EQ.slice(0, 2), 'Next Service Due', 'Last Service', 'Warranty End', 'Commissioned', 'Status', 'Actions']),
 ]);
 
 // ------------------------------------------------------------------------------------------------ Preventive maintenance plans

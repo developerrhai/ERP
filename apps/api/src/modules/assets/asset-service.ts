@@ -345,8 +345,10 @@ export const assetService = {
       page: number;
       size: number;
     },
+    /** true = a form's picker: "own records only" must not hide the plant's machines from it. */
+    opts: { sharedQueue?: boolean } = {},
   ) {
-    const sc = await scopeSql(caller, pageId);
+    const sc = await scopeSql(caller, pageId, 't', opts);
     const args = [...sc.args];
     const where = [sc.sql];
     const add = (cond: string, v: unknown) => {
@@ -369,6 +371,19 @@ export const assetService = {
       ...args,
     );
     return { rows: rows.map((r) => norm<Row>(r)), total };
+  },
+
+  /** The meters of one asset of the plant in hand, for the PM plan form. */
+  async meters(caller: Caller, pageId: string, id: string): Promise<Row[]> {
+    const sc = await scopeSql(caller, pageId, 't', { sharedQueue: true });
+    const rows = await query(
+      prisma,
+      `SELECT m.id::text, m.meter_type, m.uom FROM meters m JOIN assets t ON t.id=m.asset_id
+        WHERE m.asset_id=$${sc.args.length + 1}::uuid AND ${sc.sql} ORDER BY m.meter_type`,
+      ...sc.args,
+      id,
+    );
+    return rows.map((r) => norm<Row>(r));
   },
 
   async get(caller: Caller, pageId: string, id: string): Promise<Row> {

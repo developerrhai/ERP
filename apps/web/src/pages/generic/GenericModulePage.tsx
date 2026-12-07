@@ -100,7 +100,7 @@ export function GenericModulePage({ pageId, user, perms, fallback }: Props) {
   return <ModuleBody schema={schema} user={user} perms={perms} />;
 }
 
-type FormState = { row?: RecordRow } | null;
+type FormState = { row?: RecordRow; defaults?: Record<string, unknown> } | null;
 
 function ModuleBody({ schema, user, perms }: { schema: PageSchema; user: User; perms: ActionSet }) {
   const toast = useToast();
@@ -238,7 +238,9 @@ function ModuleBody({ schema, user, perms }: { schema: PageSchema; user: User; p
   const canEditPerm = perms.edit && !readOnly;
   // arrived from a register whose records are entered here (Maintenance Spares): open the add form
   useEffect(() => {
-    if (canAdd && takePendingAdd(schema.pageId ?? '')) setForm({});
+    // only Spare Parts sends people to the Item Master, so the item starts as a spare part
+    if (canAdd && takePendingAdd(schema.pageId ?? ''))
+      setForm(schema.pageId === 'inv-items' ? { defaults: { itemType: 'Spare Part' } } : {});
   }, [canAdd, schema.pageId]);
   const canDeletePerm = perms.delete && !readOnly;
 
@@ -535,6 +537,7 @@ function ModuleBody({ schema, user, perms }: { schema: PageSchema; user: User; p
           schema={schema}
           unitId={unitId}
           {...(form.row ? { row: form.row } : {})}
+          {...(form.defaults ? { defaults: form.defaults } : {})}
           onClose={() => setForm(null)}
           onSaved={(row) => afterSave(row, form.row ? 'updated' : 'created')}
         />

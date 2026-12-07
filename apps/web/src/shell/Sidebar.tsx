@@ -14,6 +14,12 @@ interface SidebarProps {
 
 const APPROVAL_CENTER = 'approval-center';
 
+const OWN_INBOX: Readonly<Record<string, { id: string; title: string }>> = {
+  'Warehouse / WMS': { id: 'dept-inbox-warehouse', title: 'Warehouse Inbox' },
+  'Quality / QMS': { id: 'dept-inbox-quality', title: 'Quality Inbox' },
+  Maintenance: { id: 'dept-inbox-maintenance', title: 'Maintenance Inbox' },
+};
+
 export function Sidebar({ user, open, onNavigate }: SidebarProps) {
   const [filter, setFilter] = useState('');
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -50,15 +56,15 @@ export function Sidebar({ user, open, onNavigate }: SidebarProps) {
         }
       }
     }
-    // The Warehouse section starts with its own inbox, for the people the server lets into it
-    if (menu.status === 'ready' && menu.families.some((f) => f.items.some((i) => i.id === 'dept-inbox-warehouse'))) {
-      return labeled.map((f: RegistryFamily) =>
-        f.name === 'Warehouse / WMS' && !f.items.some((i) => i.id === 'dept-inbox-warehouse')
-          ? { ...f, items: [{ id: 'dept-inbox-warehouse', title: 'Warehouse Inbox' }, ...f.items] }
-          : f,
-      );
-    }
-    return labeled;
+    // The Warehouse and Maintenance sections start with their own inbox, for the people the server lets into it
+    if (menu.status !== 'ready') return labeled;
+    const allowed = new Set(menu.families.flatMap((f) => f.items.map((i) => i.id)));
+    return labeled.map((f: RegistryFamily) => {
+      const inbox = OWN_INBOX[f.name];
+      return inbox && allowed.has(inbox.id) && !f.items.some((i) => i.id === inbox.id)
+        ? { ...f, items: [inbox, ...f.items] }
+        : f;
+    });
   }, [menu.families]);
   // The Approval Center (where documents are approved) is not a module page, so the server's menu does not list it.
   // It sits next to the Approval Inbox, where people look for it, and the menu search finds it.

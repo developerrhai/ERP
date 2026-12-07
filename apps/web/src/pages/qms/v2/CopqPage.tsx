@@ -237,7 +237,7 @@ export function CopqPage({ actions, title, sub }: { actions: ActionSet; title: s
                     <th>Source</th>
                     <th>Document</th>
                     <th>Description</th>
-                    <th>Amount</th>
+                    <th className="num">Amount</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -272,15 +272,15 @@ export function CopqPage({ actions, title, sub }: { actions: ActionSet; title: s
               <thead>
                 <tr>
                   <th>Month</th>
-                  <th>Scrap</th>
-                  <th>Rework</th>
-                  <th>Internal failure</th>
-                  <th>Customer claims</th>
-                  <th>External failure</th>
-                  <th>Appraisal</th>
-                  <th>Prevention</th>
-                  <th>Total</th>
-                  <th>% of sales</th>
+                  <th className="num">Scrap</th>
+                  <th className="num">Rework</th>
+                  <th className="num">Internal failure</th>
+                  <th className="num">Customer claims</th>
+                  <th className="num">External failure</th>
+                  <th className="num">Appraisal</th>
+                  <th className="num">Prevention</th>
+                  <th className="num">Total</th>
+                  <th className="num">% of sales</th>
                 </tr>
               </thead>
               <tbody>

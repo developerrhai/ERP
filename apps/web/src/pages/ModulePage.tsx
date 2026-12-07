@@ -476,7 +476,6 @@ function PageBody({
           title="Quality Inspections"
           sub="Every inspection sheet of the unit in one list. Open a sheet to see its readings and decision."
           actions={actions}
-          allowNew={false}
         />
       );
     case 'qms-ncr':

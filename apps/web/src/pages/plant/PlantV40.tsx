@@ -9,6 +9,7 @@ import { EmailDocDialog } from '../../components/EmailDocDialog';
 import { HolderNote, useHolders } from '../../components/HolderNote';
 import { Modal } from '../../components/Modal';
 import { MoveForwardDialog } from '../../components/MoveForward';
+import { RecordDocsModal } from '../../components/workspace/RecordDialogs';
 import { useToast } from '../../components/Toast';
 import { docsMailApi, saveFile, type PrintKind } from '../../lib/docsMailApi';
 import { toUiError } from '../../lib/errors';
@@ -204,10 +205,11 @@ function Body({
   const noun = NOUN[pageId] ?? 'Records';
   const classic = useClassic();
   const toast = useToast();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [detail, setDetail] = useState<V40Row | null>(null);
   const [emailing, setEmailing] = useState<V40Row | null>(null);
   const [moving, setMoving] = useState<V40Row | null>(null);
+  const [docsOf, setDocsOf] = useState<V40Row | null>(null);
   const [tick, setTick] = useState(0);
   const [hostTick, setHostTick] = useState(0);
   const holders = useHolders(pageId);
@@ -259,15 +261,6 @@ function Body({
       { blob: new Blob([lines.join('\n')], { type: 'text/csv' }), filename: `${pageId}.csv` },
       `${pageId}.csv`,
     );
-  };
-  const openDocs = (id: string): void => {
-    if (docsTab < 0) return;
-    setParams((p) => {
-      const n = new URLSearchParams(p);
-      n.set('tab', String(docsTab));
-      n.set('doc', id);
-      return n;
-    });
   };
   const showDocs = /^documents$/i.test(tabName);
   const docRow = rows.find((r) => r.id === params.get('doc')) ?? selectedRows[0] ?? rows[0];
@@ -411,7 +404,7 @@ function Body({
             className="btn sm"
             onClick={() => {
               setDetail(null);
-              openDocs(r.id);
+              setDocsOf(r);
             }}
           >
             Docs
@@ -430,7 +423,7 @@ function Body({
   const ownAdd = (classic?.addLabel() ?? '').replace(/^[＋+]\s*/, '');
   const away = ownAdd ? null : (classic?.elsewhere() ?? null);
   // "+ New plan" / "+ Record rejection" / "+ Report a breakdown" all read "＋ Add ..." here
-  const addWhat = ownAdd ? ownAdd.replace(/^(new|add|record|report)\s+(a\s+|an\s+)?/i, '') : (away ?? '');
+  const addWhat = ownAdd ? ownAdd.replace(/^(new|add|record|report|log)\s+(a\s+|an\s+)?/i, '') : (away ?? '');
   const docSchema = useMemo(() => ({ pageId }) as unknown as PageSchema, [pageId]);
 
   return (
@@ -517,7 +510,11 @@ function Body({
                 />
               </th>
               {columns.map((c) => (
-                <th key={c.key} className={c.type === 'actions' ? 'row-actions-head' : undefined} title={c.source ? undefined : 'No source for this column in the database yet'}>
+                <th
+                  key={c.key}
+                  className={c.type === 'actions' ? 'row-actions-head' : c.type === 'num' || c.type === 'inr' || c.type === 'docs' ? 'num' : undefined}
+                  title={c.source ? undefined : 'No source for this column in the database yet'}
+                >
                   {c.label}
                 </th>
               ))}
@@ -612,6 +609,17 @@ function Body({
         </Modal>
       ) : null}
       {emailing ? <EmailDocDialog docType={pageId} docId={emailing.id} onClose={() => setEmailing(null)} /> : null}
+      {docsOf ? (
+        <RecordDocsModal
+          docType={pageId}
+          docId={docsOf.id}
+          docNo={docsOf.number}
+          status={docsOf.status ?? ''}
+          canEdit={actions?.edit ?? false}
+          onClose={() => setDocsOf(null)}
+          onChanged={() => setTick((n) => n + 1)}
+        />
+      ) : null}
       {moving ? (
         <MoveForwardDialog
           docType={pageId}

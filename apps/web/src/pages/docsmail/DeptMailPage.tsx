@@ -121,33 +121,38 @@ export function DeptMailPage() {
     setSubmitted(true);
     if (Object.keys(problems).length > 0) return;
     try {
+      const files = attached.length
+        ? {
+            attachments: attached.map((a) => ({
+              label: a.label,
+              pageId: a.pageId,
+              recordId: a.recordId,
+              format: a.format,
+            })),
+          }
+        : {};
+      const done: string[] = [];
+      if (form.toDept) {
+        await docsMailApi.sendInternal({
+          toDepartmentIds: [form.toDept],
+          subject: form.subject,
+          body: form.body,
+          ...files,
+        });
+        done.push(
+          `Sent${attached.length ? ` with ${attached.length} ERP document${attached.length === 1 ? '' : 's'}` : ''}.`,
+        );
+      }
       if (externals.length > 0) {
         const r = await docsMailApi.sendExternal({
           to: externals,
           subject: form.subject,
           body: form.body,
+          ...files,
         });
-        toast(`Queued for ${r.queued} address(es).`);
-      } else {
-        await docsMailApi.sendInternal({
-          toDepartmentIds: form.toDept ? [form.toDept] : [],
-          subject: form.subject,
-          body: form.body,
-          ...(attached.length
-            ? {
-                attachments: attached.map((a) => ({
-                  label: a.label,
-                  pageId: a.pageId,
-                  recordId: a.recordId,
-                  format: a.format,
-                })),
-              }
-            : {}),
-        });
-        toast(
-          `Sent${attached.length ? ` with ${attached.length} ERP document${attached.length === 1 ? '' : 's'}` : ''}.`,
-        );
+        done.push(`Queued for ${r.queued} address(es).`);
       }
+      toast(done.join(' '));
       setAttached([]);
       setSubmitted(false);
       sent.reload();
