@@ -174,28 +174,32 @@ async function toDtos(
     itemExtras(rows),
     suppliersOf(rows.map((r) => r.id)),
   ]);
-  return rows.map((row) => ({
-    id: row.id,
-    code: row.code,
-    status: masterStatusLabel(row.status),
-    unitId: null,
-    fyId: null,
-    department: INVENTORY_DEPARTMENT,
-    data: {
-      ...toData(row),
-      ...extraData(row, extras.get(row.id)),
-      ...stockData(stats?.get(row.id)),
-      supplierId: suppliers.get(row.id)?.id ?? null,
+  return rows.map((row) => {
+    const sup = suppliers.get(row.id);
+    const refs: NonNullable<TypedRecordDto['refs']> = sup ? { supplierId: sup } : {};
+    return {
+      id: row.id,
+      code: row.code,
       status: masterStatusLabel(row.status),
-    },
-    version: row.version,
-    amount: num(row.standardCost),
-    createdAt: row.createdAt.toISOString(),
-    createdBy: { id: row.createdById, name: names.get(row.createdById) ?? '' },
-    updatedAt: row.updatedAt.toISOString(),
-    deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
-    refs: suppliers.has(row.id) ? { supplierId: suppliers.get(row.id)! } : {},
-  }));
+      unitId: null,
+      fyId: null,
+      department: INVENTORY_DEPARTMENT,
+      data: {
+        ...toData(row),
+        ...extraData(row, extras.get(row.id)),
+        ...stockData(stats?.get(row.id)),
+        supplierId: sup?.id ?? null,
+        status: masterStatusLabel(row.status),
+      },
+      version: row.version,
+      amount: num(row.standardCost),
+      createdAt: row.createdAt.toISOString(),
+      createdBy: { id: row.createdById, name: names.get(row.createdById) ?? '' },
+      updatedAt: row.updatedAt.toISOString(),
+      deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
+      refs,
+    };
+  });
 }
 
 async function one(row: Item): Promise<TypedRecordDto> {

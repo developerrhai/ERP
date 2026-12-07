@@ -51,6 +51,8 @@ export interface FieldMeta {
   showWhen?: { key: string; equals: string };
   /** Display-only suffix shown next to input, e.g. '/10'. */
   suffix?: string;
+  /** False disables column sorting in generic registers. */
+  sortable?: boolean;
 }
 
 /** Types stored as numbers in `data`. */
