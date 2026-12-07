@@ -823,10 +823,17 @@ const PHASE_ADDED_PAGES = [
     purpose: 'Standard quality checklists, audit forms, record document formats by category, and the Quality feature switches.',
   },
   {
+    id: 'qms-ci',
+    title: 'Continuous Improvement',
+    family: 'Quality / QMS',
+    after: 'qms-templates',
+    purpose: 'Improvement projects (SQDCPE): theme, team, before and target, why analysis, root cause, actions and the result after.',
+  },
+  {
     id: 'qms-mom',
     title: 'MOM (Minutes of Meeting)',
     family: 'Quality / QMS',
-    after: 'qms-templates',
+    after: 'qms-ci',
     purpose: 'Quality review meetings: date, department, attendees, agenda, action items, responsible owner, target date and status.',
   },
   {
@@ -845,11 +852,10 @@ const PHASE_ADDED_PAGES = [
   },
   {
     id: 'qms-dashboard',
-    title: 'Centralized Quality Dashboard',
+    title: 'Quality Dashboard',
     family: 'Quality / QMS',
-    after: 'qms-copq',
+    after: 'dept-work-quality',
     purpose: 'All-department quality dashboard: acceptance, defect trend, suppliers, customer complaints, rejection and revoke; import, export and all data.',
-    hidden: true,
   },
 ] as const;
 

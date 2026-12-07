@@ -9,7 +9,7 @@ import type { Row, Template } from '../../lib/qmsApi';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { dmy, Empty, ErrorBox, PageHead, Pill, todayIso } from '../finance/shared';
-import { DynamicFields, STATUS_TONE, Tabs, s } from './Shared';
+import { DynamicFields, STATUS_TONE, s } from './Shared';
 import { DateField } from '../../ui/components';
 import { withPlantV40 } from '../plant/PlantV40';
 import { RecordActions } from '../../components/workspace/RecordActions';
@@ -255,6 +255,26 @@ function MeetingCells({ meeting }: { meeting: Meeting | undefined }) {
   );
 }
 
+interface Improvement {
+  theme: string;
+  projectNo: string;
+  category: string;
+  team: string;
+  endDate: string;
+}
+/** The improvement register's columns: which project, which SQDCPE head, who works on it and by when. */
+function ImprovementCells({ project }: { project: Improvement | undefined }) {
+  return (
+    <>
+      <td>{project?.projectNo || '—'}</td>
+      <td className="qv-long">{project?.theme || '—'}</td>
+      <td>{project?.category || '—'}</td>
+      <td>{project?.team || '—'}</td>
+      <td>{project?.endDate ? dmy(project.endDate) : '—'}</td>
+    </>
+  );
+}
+
 export function FormList({ kind, actions }: { kind: FormKind; actions: ActionSet }) {
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
@@ -301,6 +321,14 @@ export function FormList({ kind, actions }: { kind: FormKind; actions: ActionSet
                   <th>Responsible owner</th>
                   <th>Target date</th>
                 </>
+              ) : kind === 'CI' ? (
+                <>
+                  <th>Project no</th>
+                  <th>Theme</th>
+                  <th>Category</th>
+                  <th>Team</th>
+                  <th>End date</th>
+                </>
               ) : (
                 <th>Customer / supplier</th>
               )}
@@ -310,7 +338,7 @@ export function FormList({ kind, actions }: { kind: FormKind; actions: ActionSet
           </thead>
           <tbody>
             {list.data && list.data.rows.length === 0 && !list.loading ? (
-              <Empty cols={kind === 'MOM' ? 11 : 6}>Nothing here yet.</Empty>
+              <Empty cols={kind === 'MOM' ? 11 : kind === 'CI' ? 10 : 6}>Nothing here yet.</Empty>
             ) : null}
             {(list.data?.rows ?? []).map((r) => (
               <tr key={s(r.id)}>
@@ -330,15 +358,21 @@ export function FormList({ kind, actions }: { kind: FormKind; actions: ActionSet
                   </td>
                 ) : null}
                 <td className={kind === 'MOM' ? 'qv-long' : undefined}>{s(r.title)}</td>
-                {kind === 'MOM' ? <MeetingCells meeting={r.meeting as Meeting | undefined} /> : <td>{s(r.customerName) || s(r.supplierName)}</td>}
+                {kind === 'MOM' ? (
+                  <MeetingCells meeting={r.meeting as Meeting | undefined} />
+                ) : kind === 'CI' ? (
+                  <ImprovementCells project={r.improvement as Improvement | undefined} />
+                ) : (
+                  <td>{s(r.customerName) || s(r.supplierName)}</td>
+                )}
                 {kind === 'MOM' ? null : (
                   <td>
                     <Pill tone={STATUS_TONE[s(r.status)]}>{s(r.status)}</Pill>
                   </td>
                 )}
                 <td className="row-actions">
-                  {kind === 'MOM' ? (
-                    <RecordActions docType="qms-mom" id={s(r.id)} number={s(r.number)} status={s(r.status)} onChanged={list.reload}>
+                  {kind === 'MOM' || kind === 'CI' ? (
+                    <RecordActions docType={kind === 'MOM' ? 'qms-mom' : 'qms-ci'} id={s(r.id)} number={s(r.number)} status={s(r.status)} onChanged={list.reload}>
                       <button type="button" className="btn sm" onClick={() => setEditing({ id: s(r.id) })}>
                         {s(r.status) === 'Open' && actions.edit ? 'View / Edit' : 'View'}
                       </button>
@@ -367,26 +401,13 @@ export function FormList({ kind, actions }: { kind: FormKind; actions: ActionSet
   );
 }
 
-/** Quality Alert is its own tab on the NCR page; 8D and continuous improvement share the CAPA page. Minutes of
- * meeting is its own page (qms-mom) — it used to be a third tab here, which read as "no dedicated module" to
- * anyone looking for it (Quality_Department_ERP_Comparison.pdf, row 8). */
+/** Quality Alert is its own tab on the NCR page. Continuous improvement (qms-ci) and minutes of meeting (qms-mom)
+ * are their own menu pages: as tabs here they read as "no dedicated module" to anyone looking for them. */
 function CapaPageBody({ actions }: { actions: ActionSet }) {
-  const [tab, setTab] = useState<FormKind>('EIGHT_D');
   return (
     <>
-      <PageHead
-        title="CAPA, 8D and improvement"
-        sub="8D problem solving with Why-Why and CAPA reference, and continuous improvement projects (SQDCPE)."
-      />
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ['EIGHT_D', '8D problem solving'],
-          ['CI', 'Continuous improvement'],
-        ]}
-      />
-      <FormList key={tab} kind={tab} actions={actions} />
+      <PageHead title="CAPA and 8D" sub="8D problem solving with Why-Why and CAPA reference." />
+      <FormList kind="EIGHT_D" actions={actions} />
     </>
   );
 }
@@ -406,3 +427,17 @@ function MomPageBody({ actions }: { actions: ActionSet }) {
 }
 
 export const MomPage = withPlantV40('qms-mom', MomPageBody);
+
+function ImprovementPageBody({ actions }: { actions: ActionSet }) {
+  return (
+    <>
+      <PageHead
+        title="Continuous Improvement"
+        sub="Improvement projects (SQDCPE): theme, team, before and target, why analysis, root cause, actions and the result after."
+      />
+      <FormList kind="CI" actions={actions} />
+    </>
+  );
+}
+
+export const ImprovementPage = withPlantV40('qms-ci', ImprovementPageBody);

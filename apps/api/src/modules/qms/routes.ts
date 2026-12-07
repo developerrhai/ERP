@@ -1,7 +1,7 @@
 // Phase 12 API (/api/v1/qms, ERRATA E-26). authenticate -> requirePasswordChanged -> resolveContext -> permission ->
 // zod -> service. The permission page follows the form: incoming sheets use qms-incoming, in-process qms-process,
 // pre-dispatch / welding / VT qms-final, ISIR qms-supplier, the combined list qms-inspections, rejections and alerts qms-ncr,
-// 8D / CI / MOM qms-capa, instruments qms-calibration, templates and plans qms-plans.
+// 8D qms-capa, CI qms-ci, MOM qms-mom, instruments qms-calibration, templates and plans qms-plans.
 import { Router } from 'express';
 import type { Request, RequestHandler, Response } from 'express';
 import { z } from 'zod';

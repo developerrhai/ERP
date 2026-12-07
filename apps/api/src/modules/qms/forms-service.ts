@@ -25,7 +25,7 @@ export type FormKind = 'EIGHT_D' | 'ALERT' | 'MOM' | 'CI';
 export const FORM_KINDS: FormKind[] = ['EIGHT_D', 'ALERT', 'MOM', 'CI'];
 export const PAGE_OF_FORM: Record<FormKind, string> = {
   EIGHT_D: 'qms-capa',
-  CI: 'qms-capa',
+  CI: 'qms-ci',
   MOM: 'qms-mom',
   ALERT: 'qms-ncr',
 };
@@ -58,6 +58,17 @@ function meetingSummary(data: Record<string, unknown>) {
     openActions: open.length,
     owners: list(actions.map((a) => a.responsible)),
     targetDate: open.map((a) => S(a.due_date)).filter(Boolean).sort()[0] ?? '',
+  };
+}
+
+/** The columns of the improvement register, read from the project's own fields. */
+function improvementSummary(data: Record<string, unknown>) {
+  return {
+    theme: S(data.theme),
+    projectNo: S(data.project_no),
+    category: S(data.category),
+    team: S(data.team),
+    endDate: S(data.end_date),
   };
 }
 
@@ -128,6 +139,7 @@ export const formsService = {
         data: undefined,
         templateSnapshot: undefined,
         ...(S(r.kind) === 'MOM' ? { meeting: meetingSummary(r.data as Record<string, unknown>) } : {}),
+        ...(S(r.kind) === 'CI' ? { improvement: improvementSummary(r.data as Record<string, unknown>) } : {}),
       })),
       total,
     };

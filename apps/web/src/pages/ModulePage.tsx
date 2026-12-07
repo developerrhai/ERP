@@ -107,7 +107,7 @@ import {
   SparesPage,
   WorkOrdersPage as MaintWorkOrdersPage,
 } from './assets/MaintPages';
-import { CapaPage, MomPage } from './qms/FormPages';
+import { CapaPage, ImprovementPage, MomPage } from './qms/FormPages';
 import { InspectionPage } from './qms/InspectionPages';
 import { NcrPage } from './qms/RegisterPages';
 import { CalibrationPage, PlansPage } from './qms/SetupPages';
@@ -482,6 +482,8 @@ function PageBody({
       return <NcrPage actions={actions} />;
     case 'qms-capa':
       return <CapaPage actions={actions} />;
+    case 'qms-ci':
+      return <ImprovementPage actions={actions} />;
     case 'qms-mom':
       return <MomPage actions={actions} />;
     case 'qms-5why':

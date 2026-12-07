@@ -246,7 +246,7 @@ export const dashboardService = {
     );
     for (const [kind, page, label] of [
       ['EIGHT_D', 'qms-capa', '8D report'],
-      ['CI', 'qms-capa', 'Improvement'],
+      ['CI', 'qms-ci', 'Improvement'],
       ['MOM', 'qms-mom', 'Minutes of meeting'],
       ['ALERT', 'qms-ncr', 'Quality alert'],
     ] as const)

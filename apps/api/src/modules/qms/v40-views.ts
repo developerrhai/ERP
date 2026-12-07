@@ -277,7 +277,7 @@ const NCR: PageDef = {
   ],
 };
 
-// ------------------------------------------------------------------------------------------------ CAPA (8D and continuous-improvement forms)
+// ------------------------------------------------------------------------------------------------ CAPA (8D forms; continuous improvement has its own page, qms-ci)
 const CAPA_C = [
   'CAPA No',
   'NCR Ref',
@@ -291,7 +291,7 @@ const CAPA_C = [
 ];
 const CAPA: PageDef = {
   from: `qms_forms t ${apJoin('qms-capa')}`,
-  base: [`t.kind IN ('EIGHT_D','CI')`],
+  base: [`t.kind = 'EIGHT_D'`],
   number: 't.number',
   status: 't.status',
   search: ['t.number', 't.title', 't.capa_ref'],
@@ -304,7 +304,7 @@ const CAPA: PageDef = {
     'Corrective Action': t(`COALESCE(t.data->>'d5_corrective', t.data->>'actions')`),
     'Preventive Action': t(`t.data->>'d7_prevent'`),
     Owner: t(`COALESCE(t.data->>'d1_team', t.data->>'team')`),
-    Type: t(`CASE t.kind WHEN 'EIGHT_D' THEN '8D' ELSE 'Continuous improvement' END`),
+    Type: t(`'8D'`),
     'CAPA Reference': t('t.capa_ref'),
     'Effectiveness Check': t(`COALESCE(t.data->>'d6_implemented', t.data->>'after')`),
     Date: d('t.doc_date'),

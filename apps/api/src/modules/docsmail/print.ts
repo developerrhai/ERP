@@ -131,6 +131,7 @@ export const TYPED_DOCS: readonly CatalogDoc[] = [
   { pageId: 'qms-plans', title: 'Inspection Plan', group: 'Quality', table: 'qms_plans', numberCol: 'code', dateCol: 'created_at', statusCol: 'status', unitCol: null },
   { pageId: 'qms-ncr', title: 'Non-Conformance Report', group: 'Quality', table: 'qms_rejections', numberCol: 'number', dateCol: 'reject_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-capa', title: 'CAPA Report', group: 'Quality', table: 'qms_forms', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'qms-ci', title: 'Continuous Improvement', group: 'Quality', table: 'qms_forms', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-mom', title: 'Minutes of Meeting', group: 'Quality', table: 'qms_forms', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-customer-ncr', title: 'Customer NCR', group: 'Quality', table: 'qms_ncrs', numberCol: 'number', dateCol: 'ncr_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-conformance-ncr', title: 'Conformance NCR', group: 'Quality', table: 'qms_ncrs', numberCol: 'number', dateCol: 'ncr_date', statusCol: 'status', unitCol: 'unit_id' },
