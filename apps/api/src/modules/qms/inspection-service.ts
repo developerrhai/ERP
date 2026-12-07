@@ -427,7 +427,9 @@ export async function headerLabels(
     const sql =
       f.type === 'instrument'
         ? `SELECT equipment_no AS code, name FROM qms_instruments WHERE id=$1::uuid`
-        : `SELECT code, name FROM ${t} WHERE id=$1::uuid`;
+        : f.type === 'item'
+          ? `SELECT code, name || COALESCE(' · Part no ' || NULLIF(part_number,''), '') AS name FROM items WHERE id=$1::uuid`
+          : `SELECT code, name FROM ${t} WHERE id=$1::uuid`;
     const r = (await query(db, sql, id))[0];
     if (r) out[f.key] = `${S(r.code)} · ${S(r.name)}`;
   }

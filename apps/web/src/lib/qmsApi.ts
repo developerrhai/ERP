@@ -103,10 +103,14 @@ export async function lookupRef(
   q: string,
 ): Promise<Option[]> {
   if (kind === 'item') {
-    const r = await request<{ id: string; code: string; name: string }[]>(
+    const r = await request<{ id: string; code: string; name: string; partNumber?: string }[]>(
       `/lookups/items${qs({ q, limit: 30 })}`,
     );
-    return r.data.map((x) => ({ id: x.id, label: `${x.code} · ${x.name}` }));
+    // the item code is the ERP's own number; the part number is the drawing / customer number typed on the item
+    return r.data.map((x) => ({
+      id: x.id,
+      label: `${x.code} · ${x.name}${x.partNumber ? ` · Part no ${x.partNumber}` : ''}`,
+    }));
   }
   if (kind === 'customer') {
     const r = await request<{ id: string; code: string; name: string }[]>(

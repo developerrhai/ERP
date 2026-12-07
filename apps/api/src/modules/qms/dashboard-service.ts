@@ -231,10 +231,7 @@ export const dashboardService = {
           'qms_inspections t LEFT JOIN suppliers s ON s.id=t.supplier_id LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN items i ON i.id=t.item_id')}
           WHERE t.deleted_at IS NULL AND t.kind='${kind}'${u}`,
       );
-    for (const [type, label] of [
-      ['CUSTOMER', 'Customer NCR'],
-      ['CONFORMANCE', 'Conformance NCR'],
-    ] as const)
+    for (const [type, label] of [['CUSTOMER', 'Customer NCR']] as const)
       await add(PAGE_OF_NCR[type], (u) =>
         `${row(`'${label}'`, PAGE_OF_NCR[type], 't.number', 't.ncr_date', 'c.name', 't.title', 't.status', 't.priority', 't.department',
           'qms_ncrs t LEFT JOIN customers c ON c.id=t.customer_id')} WHERE t.deleted_at IS NULL AND t.type='${type}'${u}`,

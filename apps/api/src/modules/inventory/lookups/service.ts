@@ -28,13 +28,14 @@ export const lookupService = {
                 { code: { contains: like, mode: 'insensitive' } },
                 { name: { contains: like, mode: 'insensitive' } },
                 { barcode: { contains: like, mode: 'insensitive' } },
+                { partNumber: { contains: like, mode: 'insensitive' } },
               ],
             }
           : {}),
       },
       orderBy: [{ code: 'asc' }],
       take: query.limit,
-      select: { id: true, code: true, name: true, baseUom: true },
+      select: { id: true, code: true, name: true, baseUom: true, partNumber: true },
     });
     const tax = query.tax ? await itemTaxToday(rows.map((r) => r.id)) : null;
     return rows.map((r) => ({
@@ -42,6 +43,7 @@ export const lookupService = {
       code: r.code,
       name: r.name,
       uom: r.baseUom,
+      ...(r.partNumber ? { partNumber: r.partNumber } : {}),
       ...(tax ? { hsnSac: tax.get(r.id)?.hsnSac ?? null, gstPct: tax.get(r.id)?.gstPct ?? null } : {}),
     }));
   },

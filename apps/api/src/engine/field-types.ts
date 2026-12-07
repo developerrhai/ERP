@@ -47,6 +47,8 @@ export interface FieldMeta {
    * GET /lookups/<lookup>?q=. Without it a `ref` is free text.
    */
   lookup?: string;
+  /** The form shows this field only while another field has this value. */
+  showWhen?: { key: string; equals: string };
   /** Display-only suffix shown next to input, e.g. '/10'. */
   suffix?: string;
 }

@@ -16,6 +16,8 @@ import type { FeatureKey } from './common';
 import { copqService } from './copq-service';
 import { DASHBOARD_PAGE, DRILLS, IMPORT_KINDS, dashboardService } from './dashboard-service';
 import { FORMAT_TYPES, formatService } from './format-service';
+import { evaluateMonth } from '../procurement/jobs';
+import { reportsService } from '../procurement/reports-service';
 import { PAGE_OF_NCR, STAGE_KEYS, ncrService } from './ncr-service';
 import type { NcrType } from './ncr-service';
 import { COST_CATEGORIES, registersService } from './registers-service';
@@ -50,6 +52,30 @@ const anyOf = (pages: string[], action: Action): RequestHandler =>
   });
 
 export function mountQualityV2(router: Router): void {
+  // ---------------------------------------------------------------- Supplier Rating (the monthly supplier evaluation)
+  const monthZ = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a month like 2026-10.');
+  const ratingQ = z.object({ period: monthZ.optional() }).strict();
+  router.get(
+    '/qms/supplier-rating',
+    requirePageAction('qms-supplier-rating', 'view'),
+    validate({ query: ratingQ }),
+    asyncHandler(async (req, res) => {
+      res.json({ data: { rows: await reportsService.supplierScorecard(callerOf(req), validated(res, 'query', ratingQ).period) } });
+    }),
+  );
+  const ratingB = z.object({ period: monthZ }).strict();
+  router.post(
+    '/qms/supplier-rating/run',
+    requirePageAction('qms-supplier-rating', 'add'),
+    validate({ body: ratingB }),
+    asyncHandler(async (req, res) => {
+      const unitId = callerOf(req).ctx.unitId;
+      if (!unitId) throw Errors.validation({ unit: 'Choose one unit in the top bar first.' });
+      const { period } = validated(res, 'body', ratingB);
+      res.json({ data: { period, evaluated: await evaluateMonth(period, unitId) } });
+    }),
+  );
+
   // ---------------------------------------------------------------- Customer NCR / Conformance NCR
   const typeZ = z.enum(['CUSTOMER', 'CONFORMANCE']);
   const ncrBody = z

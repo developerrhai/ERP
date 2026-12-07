@@ -137,13 +137,42 @@ function stockData(s: ItemStat | undefined): Record<string, unknown> {
   };
 }
 
+/** The item's supplier: the link changed last (the same one the stock screens show as vendor). */
+async function suppliersOf(ids: string[]): Promise<Map<string, { id: string; code: string; name: string }>> {
+  if (ids.length === 0) return new Map();
+  // unpaginated: bounded by the page of items the caller passes in
+  const rows = await prisma.$queryRaw<{ item_id: string; id: string; code: string; name: string }[]>`
+    SELECT DISTINCT ON (si.item_id) si.item_id::text, s.id::text, s.code, s.name
+      FROM supplier_items si JOIN suppliers s ON s.id = si.supplier_id
+     WHERE si.item_id = ANY(${ids}::uuid[]) ORDER BY si.item_id, si.updated_at DESC`;
+  return new Map(rows.map((r) => [r.item_id, { id: r.id, code: r.code, name: r.name }]));
+}
+
+async function assertSupplier(id: string): Promise<void> {
+  if (!(await prisma.supplier.findFirst({ where: { id, deletedAt: null }, select: { id: true } })))
+    throw Errors.validation({ supplierId: 'This supplier does not exist.' });
+}
+
+/** Makes `supplierId` the item's supplier; null takes the present one off. */
+async function setSupplier(tx: Prisma.TransactionClient, itemId: string, supplierId: string | null, previous: string | null, userId: string): Promise<void> {
+  if (supplierId === null) {
+    if (previous) await tx.$executeRaw`DELETE FROM supplier_items WHERE item_id = ${itemId}::uuid AND supplier_id = ${previous}::uuid`;
+    return;
+  }
+  await tx.$executeRaw`
+    INSERT INTO supplier_items (supplier_id, item_id, created_by_id, updated_by_id, updated_at)
+    VALUES (${supplierId}::uuid, ${itemId}::uuid, ${userId}::uuid, ${userId}::uuid, now())
+    ON CONFLICT (supplier_id, item_id) DO UPDATE SET updated_by_id = ${userId}::uuid, updated_at = now(), version = supplier_items.version + 1`;
+}
+
 async function toDtos(
   rows: Item[],
   stats?: ReadonlyMap<string, ItemStat>,
 ): Promise<TypedRecordDto[]> {
-  const [names, extras] = await Promise.all([
+  const [names, extras, suppliers] = await Promise.all([
     userNames(rows.map((r) => r.createdById)),
     itemExtras(rows),
+    suppliersOf(rows.map((r) => r.id)),
   ]);
   return rows.map((row) => ({
     id: row.id,
@@ -156,6 +185,7 @@ async function toDtos(
       ...toData(row),
       ...extraData(row, extras.get(row.id)),
       ...stockData(stats?.get(row.id)),
+      supplierId: suppliers.get(row.id)?.id ?? null,
       status: masterStatusLabel(row.status),
     },
     version: row.version,
@@ -164,7 +194,7 @@ async function toDtos(
     createdBy: { id: row.createdById, name: names.get(row.createdById) ?? '' },
     updatedAt: row.updatedAt.toISOString(),
     deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
-    refs: {},
+    refs: suppliers.has(row.id) ? { supplierId: suppliers.get(row.id)! } : {},
   }));
 }
 
@@ -291,6 +321,8 @@ export const itemHandler: TypedHandler = {
       throw Errors.duplicate({ barcode: 'This barcode is already in use.' });
     }
     const refs = await resolveItemRefs(values, [], null);
+    const supplierId = values.itemType === 'Raw Material' && typeof values.supplierId === 'string' ? values.supplierId : null;
+    if (supplierId) await assertSupplier(supplierId);
     const gst = typeof values.gstPct === 'string' && values.gstPct ? await gstChoice(values.gstPct, hsnId) : {};
     try {
       const created = await prisma.$transaction(async (tx) => {
@@ -308,8 +340,9 @@ export const itemHandler: TypedHandler = {
           } as Prisma.ItemUncheckedCreateInput,
           tx,
         );
+        if (supplierId) await setSupplier(tx, row.id, supplierId, null, caller.auth.userId);
         await writeAudit(tx, caller, 'ITEM_CREATED', 'Item', row, PAGE, {
-          after: { ...toData(row) } as Prisma.InputJsonObject,
+          after: { ...toData(row), ...(supplierId ? { supplierId } : {}) } as Prisma.InputJsonObject,
         });
         return row;
       }, TX);
@@ -387,6 +420,16 @@ export const itemHandler: TypedHandler = {
         }
       }
     }
+    const previousSupplier = (await suppliersOf([id])).get(id)?.id ?? null;
+    before.supplierId = previousSupplier;
+    after.supplierId = previousSupplier;
+    // the field is on the form for a raw material only: for another type what is saved stays as it is
+    if (after.itemType === 'Raw Material') {
+      if (typeof v.values.supplierId === 'string') after.supplierId = v.values.supplierId;
+      else if (v.cleared.includes('supplierId')) after.supplierId = null;
+    }
+    const supplierChanged = after.supplierId !== previousSupplier;
+    if (supplierChanged && typeof after.supplierId === 'string') await assertSupplier(after.supplierId);
     const changed = Object.keys(after).filter(
       (k) => JSON.stringify(after[k]) !== JSON.stringify(before[k]),
     );
@@ -405,7 +448,8 @@ export const itemHandler: TypedHandler = {
           throw Errors.versionConflict();
         }
         const fresh = await tx.item.findUniqueOrThrow({ where: { id } });
-        const freshData = toData(fresh);
+        if (supplierChanged) await setSupplier(tx, id, after.supplierId as string | null, previousSupplier, caller.auth.userId);
+        const freshData: Record<string, unknown> = { ...toData(fresh), supplierId: after.supplierId };
         await writeAudit(tx, caller, 'ITEM_UPDATED', 'Item', fresh, PAGE, {
           before: Object.fromEntries(
             changed.map((k) => [k, before[k] ?? null]),

@@ -135,7 +135,8 @@ export function RecordFormModal({ schema, row: initialRow, defaults, unitId, onC
     return { ...f, label: o.label ?? f.label, required: f.required || o.required === true };
   };
   const hiddenByFormat = (f: FieldMeta): boolean =>
-    overrides[f.key]?.hidden === true && !f.required;
+    (overrides[f.key]?.hidden === true && !f.required) ||
+    (f.showWhen !== undefined && values[f.showWhen.key] !== f.showWhen.equals);
 
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
   useUnsavedGuard(dirty);

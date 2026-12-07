@@ -91,6 +91,13 @@ const canPickCustomers = asyncHandler(async (req: Request, _res: Response, next)
   throw Errors.forbidden();
 });
 const customersQuery = z.object({ q: z.string().trim().max(100).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).strict();
+/** The Item Master picks the supplier of a raw material: code and name only, not the supplier master. */
+const canPickSuppliers = asyncHandler(async (req: Request, _res: Response, next) => {
+  if (!req.auth) throw Errors.unauthenticated();
+  const user = accessUserOf(req.auth);
+  if ((await can(user, 'inv-items', 'add')) || (await can(user, 'inv-items', 'edit'))) return next();
+  throw Errors.forbidden();
+});
 const termsQuery = z.object({ page: z.coerce.number().int().min(1).default(1), size: z.coerce.number().int().min(1).max(100).default(100) }).strict();
 
 export function createLookupsRouter(): Router {
@@ -116,6 +123,26 @@ export function createLookupsRouter(): Router {
       const rows = await prisma.customer.findMany({
         where: {
           deletedAt: null,
+          ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { code: { contains: q, mode: 'insensitive' as const } }] } : {}),
+        },
+        select: { id: true, code: true, name: true },
+        orderBy: { code: 'asc' },
+        take: limit,
+      });
+      res.json({ data: rows });
+    }),
+  );
+
+  router.get(
+    '/suppliers',
+    canPickSuppliers,
+    validate({ query: customersQuery }),
+    asyncHandler(async (_req: Request, res: Response) => {
+      const { q, limit } = validated(res, 'query', customersQuery);
+      const rows = await prisma.supplier.findMany({
+        where: {
+          deletedAt: null,
+          status: 'ACTIVE',
           ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' as const } }, { code: { contains: q, mode: 'insensitive' as const } }] } : {}),
         },
         select: { id: true, code: true, name: true },

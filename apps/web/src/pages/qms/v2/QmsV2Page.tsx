@@ -4,6 +4,7 @@ import { CopqPage } from './CopqPage';
 import { QualityDashboard } from './DashboardPage';
 import { NcrDesk } from './NcrDesk';
 import { RevokeDesk } from './RevokeDesk';
+import { SupplierRatingPage } from './SupplierRatingPage';
 import { TemplatesDesk } from './TemplatesDesk';
 
 export const QMS_V2_PAGES: ReadonlySet<string> = new Set([
@@ -12,6 +13,7 @@ export const QMS_V2_PAGES: ReadonlySet<string> = new Set([
   'qms-templates',
   'qms-rejection-revoke',
   'qms-copq',
+  'qms-supplier-rating',
   'qms-dashboard',
 ]);
 
@@ -28,6 +30,8 @@ export function QmsV2Page({ pageId, title, sub, actions }: { pageId: string; tit
       return <RevokeDesk {...p} />;
     case 'qms-copq':
       return <CopqPage {...p} />;
+    case 'qms-supplier-rating':
+      return <SupplierRatingPage {...p} />;
     default:
       return <QualityDashboard actions={actions} />;
   }

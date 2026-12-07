@@ -46,6 +46,8 @@ export interface FieldMeta {
   refPage?: string;
   lookup?: string;
   suffix?: string;
+  /** Shown only while another field of the form has this value. */
+  showWhen?: { key: string; equals: string };
 }
 
 export interface PayloadField {

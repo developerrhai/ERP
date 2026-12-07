@@ -430,7 +430,12 @@ export const recordsController = {
     });
     // "Status on Save" is a form control, not a column of the record
     const columns = { ...schema, fields: schema.fields.filter((f) => f.key !== 'recordStatus') };
-    const buffer = await buildTypedWorkbook(columns, picked, wanted ? undefined : totals);
+    // a chosen record (the item's supplier) is written by its name, not its id
+    const named = picked.map((r) => {
+      const refs = (r as { refs?: Record<string, { name?: string } | undefined> }).refs;
+      return refs?.supplierId ? { ...r, data: { ...r.data, supplierId: refs.supplierId.name ?? '' } } : r;
+    });
+    const buffer = await buildTypedWorkbook(columns, named, wanted ? undefined : totals);
     sendXlsx(res, buffer, `${pageId}-${new Date().toISOString().slice(0, 10)}.xlsx`);
   },
 

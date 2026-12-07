@@ -123,7 +123,7 @@ function AllData({ department, canExport }: { department: string; canExport: boo
           </button>
         ) : null}
       </div>
-      {department ? <p className="qv-note">Only records that carry a department are listed for {department}: customer and conformance NCRs and meeting minutes.</p> : null}
+      {department ? <p className="qv-note">Only records that carry a department are listed for {department}: customer NCRs and meeting minutes.</p> : null}
       <ErrorBox message={load.error} />
       <div className="card table-wrap">
         <table className="register-table plain">
@@ -414,7 +414,7 @@ export function QualityDashboard({ actions }: { actions: ActionSet }) {
           </Card>
         </div>
       )}
-      {importing ? <ImportDialog kinds={['customer-ncr', 'conformance-ncr', 'cost']} onClose={() => setImporting(false)} onDone={() => setTick((n) => n + 1)} /> : null}
+      {importing ? <ImportDialog kinds={['customer-ncr', 'cost']} onClose={() => setImporting(false)} onDone={() => setTick((n) => n + 1)} /> : null}
     </div>
   );
 }

@@ -850,17 +850,25 @@ export const PHASE_ADDED_PAGES: readonly {
     purpose: 'Customer complaints with the D1-D8 corrective workflow, gate chart, customer-wise summary and open / closed gauge.',
   },
   {
+    id: 'qms-supplier-rating',
+    title: 'Supplier Rating',
+    family: 'Quality / QMS',
+    after: 'qms-customer-ncr',
+    purpose: 'Monthly supplier rating: quality, delivery, cost and response scores with an overall score, grade and rank.',
+  },
+  {
     id: 'qms-conformance-ncr',
     title: 'Conformance NCR',
     family: 'Quality / QMS',
     after: 'qms-customer-ncr',
     purpose: 'Internal process conformance and non-conformance register with root cause and closure tracking.',
+    hidden: true, // taken off the menu (owner, 2026-12-07); its records stay and the old links still open
   },
   {
     id: 'qms-templates',
     title: 'Template & Feature',
     family: 'Quality / QMS',
-    after: 'qms-conformance-ncr',
+    after: 'qms-supplier-rating',
     purpose: 'Standard quality checklists, audit forms, record document formats by category, and the Quality feature switches.',
   },
   {

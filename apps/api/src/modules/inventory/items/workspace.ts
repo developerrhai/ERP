@@ -21,6 +21,8 @@ const field = (key: string, label: string, type: FieldMeta['type'], o: Partial<F
 const GST_PCT_OPTIONS = ['0', '0.25', '3', '5', '12', '18', '28', '40'];
 
 export const ITEM_WORKSPACE_FIELDS: readonly FieldMeta[] = [
+  // asked for a raw material only; saved as the item's supplier link, which the stock and planning screens read
+  field('supplierId', 'Supplier', 'ref', { lookup: 'suppliers', sortable: false, showWhen: { key: 'itemType', equals: 'Raw Material' } }),
   field('partNumber', 'Part Number', 'text', { maxLength: 60 }),
   field('minStock', 'Minimum Stock', 'qty', { min: 0, max: 99_999_999_999_999 }),
   field('taxPct', 'Tax / GST % (from HSN)', 'text', { readOnly: true }),
@@ -39,8 +41,9 @@ export function itemSchemaFull(): TypedSchema {
     const base = TYPED_SCHEMAS['inv-items'];
     // GST % and the material class sit next to the HSN code they belong to; the other fields follow the frozen ones
     const near = ITEM_WORKSPACE_FIELDS.filter((f) => f.key === 'gstPct' || f.key === 'materialClass');
-    const rest = ITEM_WORKSPACE_FIELDS.filter((f) => !near.includes(f));
-    const fields = base.fields.flatMap((f) => (f.key === 'hsnSac' ? [f, ...near] : [f]));
+    const supplier = ITEM_WORKSPACE_FIELDS.filter((f) => f.key === 'supplierId');
+    const rest = ITEM_WORKSPACE_FIELDS.filter((f) => !near.includes(f) && !supplier.includes(f));
+    const fields = base.fields.flatMap((f) => (f.key === 'hsnSac' ? [f, ...near] : f.key === 'itemType' ? [f, ...supplier] : [f]));
     full = { ...base, fields: [...fields, ...rest] };
   }
   return full;
