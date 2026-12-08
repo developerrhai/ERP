@@ -697,9 +697,11 @@ export const crmActions = {
     return (
       await query(
         prisma,
-        `SELECT id, name FROM users WHERE status='ACTIVE' ORDER BY name LIMIT 300`,
+        `SELECT id, name,
+                (department = 'Sales' OR EXISTS (SELECT 1 FROM user_departments d WHERE d.user_id = users.id AND d.department_name = 'Sales')) IS TRUE AS sales
+           FROM users WHERE status='ACTIVE' ORDER BY name LIMIT 300`,
       )
-    ).map((r) => ({ id: S(r.id), name: S(r.name) }));
+    ).map((r) => ({ id: S(r.id), name: S(r.name), sales: r.sales === true }));
   },
 
   async history(caller: Caller, id: string) {

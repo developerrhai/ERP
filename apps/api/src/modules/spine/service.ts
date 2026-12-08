@@ -441,9 +441,11 @@ export const spineService = {
     const insp = moIds.length ? await query(prisma, `SELECT number, kind, status, result FROM qms_inspections WHERE source_id = ANY($1::uuid[]) AND deleted_at IS NULL`, moIds) : [];
     const quote = so.quotation_id ? (await query(prisma, `SELECT id, number, status FROM sales_quotations WHERE id = $1::uuid`, so.quotation_id))[0] : null;
     const enq = quote ? (await query(prisma, `SELECT id, number, status FROM sales_enquiries WHERE quotation_id = $1::uuid`, quote.id))[0] : null;
-    const prs = so.project_id ? await query(prisma, `SELECT id, number, status FROM purchase_requisitions WHERE project_id = $1::uuid AND deleted_at IS NULL`, so.project_id) : [];
-    const pos = so.project_id ? await query(prisma, `SELECT id, number, status FROM purchase_orders WHERE project_id = $1::uuid AND deleted_at IS NULL`, so.project_id) : [];
-    const grns = so.project_id ? await query(prisma, `SELECT id, number, status, qc_status FROM goods_receipts WHERE project_id = $1::uuid AND deleted_at IS NULL`, so.project_id) : [];
+    // bought for this order (its "Customer PO" link) or for its project
+    const projectId = so.project_id ?? randomUuidNil;
+    const prs = await query(prisma, `SELECT id, number, status FROM purchase_requisitions WHERE (sales_order_id = $1::uuid OR project_id = $2::uuid) AND deleted_at IS NULL`, soId, projectId);
+    const pos = await query(prisma, `SELECT id, number, status FROM purchase_orders WHERE (sales_order_id = $1::uuid OR project_id = $2::uuid) AND deleted_at IS NULL`, soId, projectId);
+    const grns = await query(prisma, `SELECT id, number, status, qc_status FROM goods_receipts g WHERE (g.project_id = $2::uuid OR g.po_id IN (SELECT id FROM purchase_orders WHERE sales_order_id = $1::uuid AND deleted_at IS NULL)) AND g.deleted_at IS NULL`, soId, projectId);
     const dcs = await query(prisma, `SELECT id, number, status FROM sales_dispatches WHERE order_id = $1::uuid AND deleted_at IS NULL`, soId);
     const invs = await query(prisma, `SELECT id, number, status, grand_total, received_amount FROM sales_invoices WHERE order_id = $1::uuid AND deleted_at IS NULL AND status <> 'Cancelled'`, soId);
     const holders = await query(prisma, `SELECT m.doc_type, m.doc_no, m.state, d.name AS department, m.sent_at FROM work_movements m JOIN departments d ON d.id = m.to_department_id WHERE m.doc_id = $1::uuid AND m.state IN ('SENT','RECEIVED','ACCEPTED','IN_WORK')`, soId);
@@ -451,9 +453,9 @@ export const spineService = {
     const mrp = moIds.length
       ? await query(prisma, `SELECT i.code, i.name AS material, sum(mm.required_qty) AS required, sum(LEAST(mm.issued_qty, mm.required_qty)) AS reserved,
             coalesce((SELECT sum(b.on_hand) FROM stock_balances b JOIN warehouses w ON w.id = b.warehouse_id WHERE b.item_id = mm.item_id AND w.unit_id = $2::uuid), 0) AS on_hand,
-            coalesce((SELECT sum(pl.qty) FROM purchase_order_lines pl JOIN purchase_orders po ON po.id = pl.po_id WHERE pl.item_id = mm.item_id AND po.project_id = $3::uuid AND po.deleted_at IS NULL), 0) AS purchased,
-            (SELECT string_agg(DISTINCT pr.number, ', ') FROM purchase_requisition_lines rl JOIN purchase_requisitions pr ON pr.id = rl.pr_id WHERE rl.item_id = mm.item_id AND pr.project_id = $3::uuid AND pr.deleted_at IS NULL) AS pr_numbers
-          FROM mfg_order_materials mm JOIN items i ON i.id = mm.item_id WHERE mm.order_id = ANY($1::uuid[]) GROUP BY mm.item_id, i.code, i.name ORDER BY i.name`, moIds, so.unit_id, so.project_id ?? randomUuidNil)
+            coalesce((SELECT sum(pl.qty) FROM purchase_order_lines pl JOIN purchase_orders po ON po.id = pl.po_id WHERE pl.item_id = mm.item_id AND (po.project_id = $3::uuid OR po.sales_order_id = $4::uuid) AND po.deleted_at IS NULL), 0) AS purchased,
+            (SELECT string_agg(DISTINCT pr.number, ', ') FROM purchase_requisition_lines rl JOIN purchase_requisitions pr ON pr.id = rl.pr_id WHERE rl.item_id = mm.item_id AND (pr.project_id = $3::uuid OR pr.sales_order_id = $4::uuid) AND pr.deleted_at IS NULL) AS pr_numbers
+          FROM mfg_order_materials mm JOIN items i ON i.id = mm.item_id WHERE mm.order_id = ANY($1::uuid[]) GROUP BY mm.item_id, i.code, i.name ORDER BY i.name`, moIds, so.unit_id, projectId, soId)
           .catch(() => [] as Row[])
       : [];
     // V40 360 page: every handover of this order (not only the open one) for the Department Movement Journey

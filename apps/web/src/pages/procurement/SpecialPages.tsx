@@ -166,6 +166,7 @@ function ReceiveForm({
       open: string;
       qty: string;
       batches: string;
+      expiry: string;
       serials: string;
       tracked: string;
     }[]
@@ -188,6 +189,7 @@ function ReceiveForm({
           open: s(l.openQty),
           qty: s(l.openQty),
           batches: '',
+          expiry: '',
           serials: '',
           tracked: l.batchTracked === true ? 'batch' : l.serialTracked === true ? 'serial' : '',
         })),
@@ -217,6 +219,7 @@ function ReceiveForm({
                     .map((x) => ({
                       batchNo: x.split(':')[0] ?? '',
                       qty: x.split(':')[1] ?? l.qty,
+                      ...(l.expiry ? { expiryDate: l.expiry } : {}),
                     })),
                 }
               : {}),
@@ -303,6 +306,7 @@ function ReceiveForm({
               <th>Still to receive</th>
               <th>Received now</th>
               <th>Batch / serial numbers</th>
+              <th>Expiry date (batch items)</th>
             </tr>
           </thead>
           <tbody>
@@ -342,6 +346,22 @@ function ReceiveForm({
                       onChange={(e) =>
                         setLines((ls) =>
                           ls.map((x, j) => (j === i ? { ...x, serials: e.target.value } : x)),
+                        )
+                      }
+                    />
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td>
+                  {l.tracked === 'batch' ? (
+                    <input
+                      aria-label={`Expiry date ${l.label}`}
+                      type="date"
+                      value={l.expiry}
+                      onChange={(e) =>
+                        setLines((ls) =>
+                          ls.map((x, j) => (j === i ? { ...x, expiry: e.target.value } : x)),
                         )
                       }
                     />

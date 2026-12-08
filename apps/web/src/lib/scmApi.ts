@@ -100,10 +100,16 @@ export const lookupLeads = async (q = ''): Promise<Option[]> => {
     .map((l) => ({ id: l.id, label: `${l.number} · ${l.name}` }));
 };
 
-export const lookupSalespeople = async (): Promise<Option[]> => {
-  const r = await request<{ id: string; name: string }[]>('/crm/salespeople');
-  return r.data.map((u) => ({ id: u.id, label: u.name }));
+export type Person = Option & { sales?: boolean | undefined };
+
+export const lookupSalespeople = async (): Promise<Person[]> => {
+  const r = await request<{ id: string; name: string; sales?: boolean }[]>('/crm/salespeople');
+  return r.data.map((u) => ({ id: u.id, label: u.name, sales: u.sales }));
 };
+
+/** Sales department people, plus whoever is already chosen. With no Sales user at all, everyone is offered. */
+export const salesOnly = (people: Person[], chosen: string): Person[] =>
+  people.some((p) => p.sales) ? people.filter((p) => p.sales || p.id === chosen) : people;
 
 export const lookupCustomers = async (q = ''): Promise<Option[]> => {
   const r = await request<{ id: string; code: string; name: string }[]>(

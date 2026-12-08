@@ -47,6 +47,7 @@ import {
   quotationCrud,
   rfqActions,
   rfqCrud,
+  gstTypeFor,
 } from './docs-service';
 import { poBalance } from './po-balance';
 import { pageInfo } from '../../core/registry';
@@ -406,6 +407,15 @@ export function createSalesRouter(): Router {
     h(async (req, res) =>
       res.json({ data: await crmActions.history(callerOf(req), String(req.params.id)) }),
     ),
+  );
+  router.get(
+    '/sales/gst-type',
+    g('sales-quotations', 'view'),
+    validate({ query: z.object({ customerId: uuid }).strict() }),
+    h(async (req, res) => {
+      const { customerId } = validated(res, 'query', z.object({ customerId: uuid }));
+      res.json({ data: await gstTypeFor(customerId, callerOf(req).ctx.unitId) });
+    }),
   );
   router.get(
     '/crm/salespeople',

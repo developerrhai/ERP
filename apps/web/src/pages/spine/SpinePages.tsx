@@ -9,7 +9,7 @@ import { useLoad } from '../../lib/useLoad';
 import { usePagePermissions } from '../../lib/usePagePermissions';
 import { Combobox, DateField } from '../../ui/components';
 import { lookupItems, type Ref } from '../../lib/inventoryApi';
-import { lookupCustomers, type Option, lookupSalespeople } from '../../lib/scmApi';
+import { lookupCustomers, type Option, lookupSalespeople, salesOnly } from '../../lib/scmApi';
 import { Modal } from '../../components/Modal';
 import { LookupCombo } from '../procurement/DocPage';
 import type { ActionSet } from '../../types';
@@ -563,7 +563,7 @@ export function SalesEnquiriesPage({ actions }: { actions?: ActionSet } = {}) {
               <label htmlFor="enq-owner">Sales person</label>
               <select id="enq-owner" value={form.assignedToId} onChange={(e) => setForm({ ...form, assignedToId: e.target.value })}>
                 <option value="">Not assigned</option>
-                {(people.data ?? []).map((o) => (
+                {salesOnly(people.data ?? [], form.assignedToId).map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.label}
                   </option>

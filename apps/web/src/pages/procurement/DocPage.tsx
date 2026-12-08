@@ -24,6 +24,8 @@ import {
   lookupCustomers,
   lookupLeads,
   lookupSalespeople,
+  salesOnly,
+  type Person,
   lookupSuppliers,
   updateDoc,
   verb,
@@ -479,7 +481,7 @@ function Input({
         : Promise.resolve([]),
     [f.type, f.refPath, f.refLabel],
   );
-  const people = useLoad<Option[]>(
+  const people = useLoad<Person[]>(
     () => (f.type === 'user' ? lookupSalespeople() : Promise.resolve([])),
     [f.type],
   );
@@ -543,7 +545,7 @@ function Input({
     control = (
       <select {...common} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{f.key === 'ownerId' && f.label === 'Organizer' ? 'Choose an organizer…' : 'Choose a salesperson…'}</option>
-        {(people.data ?? []).map((o) => (
+        {(f.label === 'Organizer' ? (people.data ?? []) : salesOnly(people.data ?? [], value)).map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
           </option>
@@ -684,8 +686,22 @@ export function docTotals(
   return priced ? { taxable, gst, total: taxable + gst, priced } : null;
 }
 
-function TotalsPanel({ lines, landed }: { lines: Record<string, string>[]; landed?: { freight: number } | undefined }) {
+function TotalsPanel({
+  lines,
+  landed,
+  customerId,
+}: {
+  lines: Record<string, string>[];
+  landed?: { freight: number } | undefined;
+  customerId?: string | undefined;
+}) {
   const t = docTotals(lines);
+  // sales documents: CGST + SGST or IGST by the customer's place of supply; otherwise one GST line
+  const tax = useLoad<boolean | null>(
+    () => (customerId ? getJson<{ intra: boolean | null }>(`/sales/gst-type?customerId=${customerId}`).then((r) => r.intra) : Promise.resolve(null)),
+    [customerId],
+  );
+  const intra = customerId && !tax.loading && !tax.error ? tax.data : null;
   if (!t) return null;
   const half = t.gst / 2;
   if (landed) {
@@ -721,14 +737,15 @@ function TotalsPanel({ lines, landed }: { lines: Record<string, string>[]; lande
         <span>Taxable value</span>
         <b>₹ {formatINR(t.taxable)}</b>
       </div>
-      <div>
-        <span>CGST</span>
-        <b>₹ {formatINR(half)}</b>
-      </div>
-      <div>
-        <span>SGST / IGST</span>
-        <b>₹ {formatINR(half)}</b>
-      </div>
+      {(intra === true
+        ? ([['CGST', half], ['SGST', half]] as const)
+        : ([[intra === false ? 'IGST' : 'GST', t.gst]] as const)
+      ).map(([label, amount]) => (
+        <div key={label}>
+          <span>{label}</span>
+          <b>₹ {formatINR(amount)}</b>
+        </div>
+      ))}
       <div className="grand">
         <span>Grand total</span>
         <b>₹ {formatINR(t.total)}</b>
@@ -1152,7 +1169,11 @@ export function DocForm({
           >
             ＋ Add line
           </button>
-          <TotalsPanel lines={lines} landed={cfg.landedTotals ? { freight: Number(head.freight) || 0 } : undefined} />
+          <TotalsPanel
+            lines={lines}
+            landed={cfg.landedTotals ? { freight: Number(head.freight) || 0 } : undefined}
+            customerId={head.customerId || undefined}
+          />
         </>
       ) : null}
     </Modal>

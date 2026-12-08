@@ -7,11 +7,13 @@ import { Drawer } from '../components/Drawer';
 import { useToast } from '../components/Toast';
 import { ApiError, logout, logoutAll } from '../lib/api';
 import { clearPushAndSwOnLogout } from '../lib/pushClient';
+import { useAppContext } from '../lib/context';
 import { initials } from '../lib/format';
 import type { User } from '../types';
 
 export function AccountDrawer({ user, onClose }: { user: User; onClose: () => void }) {
   const toast = useToast();
+  const units = useAppContext().data?.units ?? [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [installPrompt, setInstallPrompt] = useState<any>(null);
@@ -60,6 +62,10 @@ export function AccountDrawer({ user, onClose }: { user: User; onClose: () => vo
         <div className="detail">
           <small>Role</small>
           <b>{user.roleLabel}</b>
+        </div>
+        <div className="detail">
+          <small>Unit / Plant</small>
+          <b>{units.map((u) => u.name).join(', ') || '—'}</b>
         </div>
       </div>
       <section className="drawer-section" aria-labelledby="acct-pw">

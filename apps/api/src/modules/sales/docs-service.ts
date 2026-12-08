@@ -158,6 +158,17 @@ registerDoc(SQ_DEF);
 registerDoc(SO_DEF);
 
 /** Fills hsn, rate (price list when none typed), GST, tax and totals for quotation / order lines. */
+/** Supplies to a SEZ or abroad are inter-state whatever the customer's state (IGST Act s.7(5)). */
+const isIntraState = (cust: Row, plantState: string): boolean =>
+  S(cust.state_code) === plantState && !['SEZ', 'OVERSEAS'].includes(S(cust.gst_registration_type));
+
+/** For the entry form: CGST + SGST (true), IGST (false), or not known yet (null). */
+export async function gstTypeFor(customerId: string, unitId: string | null): Promise<{ intra: boolean | null }> {
+  if (!unitId) return { intra: null };
+  const cust = (await query(prisma, `SELECT state_code, gst_registration_type FROM customers WHERE id=$1::uuid AND deleted_at IS NULL`, customerId))[0];
+  return { intra: cust ? isIntraState(cust, await unitState(prisma, unitId)) : null };
+}
+
 async function priceLines(
   tx: Db,
   customerId: string,
@@ -174,8 +185,7 @@ async function priceLines(
     )
   )[0];
   if (!cust) throw Errors.validation({ customerId: 'Choose a customer.' });
-  // supplies to a SEZ or abroad are inter-state whatever the customer's state (IGST Act s.7(5))
-  const intra = S(cust.state_code) === (await unitState(tx, unitId)) && !['SEZ', 'OVERSEAS'].includes(S(cust.gst_registration_type));
+  const intra = isIntraState(cust, await unitState(tx, unitId));
   const out: Row[] = [];
   const taxes: LineTax[] = [];
   for (let i = 0; i < lines.length; i += 1) {
