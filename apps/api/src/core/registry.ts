@@ -968,6 +968,10 @@ export function loadRegistry(file: string = process.env.REGISTRY_PATH ?? DEFAULT
 
 export const registry = loadRegistry();
 
+/** Pages that stay reachable by their records but are not offered in any menu (owner, QA Dec 2026): there is no
+ *  Engineering department, and Engineering Change Orders is not part of the demo ERP. */
+export const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set(['dept-work-engineering', 'dept-inbox-engineering', 'mfg-ecn']);
+
 export const ADMIN_FAMILY = 'Administration';
 export const ADMIN_DEPARTMENT = 'Administration';
 

@@ -1,6 +1,6 @@
 // Shared pieces of the Phase 12 quality screens: tabs, a searchable picker for items / customers / suppliers / instruments,
 // and the form renderer that draws any template's fields (one engine, many forms: R-17).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { lookupRef } from '../../lib/qmsApi';
 import type { FieldColumn, FieldDef, Option } from '../../lib/qmsApi';
@@ -57,13 +57,19 @@ export function RefPicker({
 }) {
   const [q, setQ] = useState('');
   const [opts, setOpts] = useState<Option[]>([]);
+  const pick = useRef(onChange);
+  pick.current = onChange;
   useEffect(() => {
     if (disabled) return;
     let alive = true;
     const t = setTimeout(() => {
       lookupRef(kind, q)
         .then((o) => {
-          if (alive) setOpts(o);
+          if (!alive) return;
+          setOpts(o);
+          // typing something that only one record matches is choosing it
+          const only = o.length === 1 ? o[0] : undefined;
+          if (q.trim() && only) pick.current(only.id, only.label);
         })
         .catch(() => {
           if (alive) setOpts([]);
@@ -92,7 +98,9 @@ export function RefPicker({
           onChange(e.target.value, o?.label ?? '');
         }}
       >
-        <option value="">— choose —</option>
+        <option value="">
+          {q.trim() ? (opts.length ? `— choose from ${opts.length} found —` : `— no active ${kind} matches —`) : '— choose —'}
+        </option>
         {value && !known ? <option value={value}>{label || 'Selected'}</option> : null}
         {opts.map((o) => (
           <option key={o.id} value={o.id}>

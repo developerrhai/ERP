@@ -68,7 +68,7 @@ export interface PageAccess {
 }
 
 /** Assets and Logistics have their own Inbox / Work Center pages; their staff belong to the Maintenance and Warehouse departments. */
-const DEPT_PAGE_ALIAS: Readonly<Record<string, string>> = { assets: 'maintenance', logistics: 'warehouse', hrms: 'hr' };
+const DEPT_PAGE_ALIAS: Readonly<Record<string, string>> = { assets: 'maintenance', logistics: 'warehouse', hrms: 'hr', accounts: 'finance' };
 
 /** Pages every department works with although their family is not one of the department's: the role's own rights still apply. */
 const EVERY_DEPARTMENT_PAGES: ReadonlySet<string> = new Set(['dept-mail']);

@@ -13,6 +13,7 @@ import { StockService } from '../inventory/stock/stock-service';
 import { D } from '../inventory/money';
 import { istDate } from '../approvals/errors';
 import { fleetService } from './fleet-service';
+import { plantOf } from './forms';
 import {
   computeStatutoryDueDate,
   computeReturnableOverdue,
@@ -257,8 +258,7 @@ export class GateService {
       }>;
     },
   ): Promise<Row> {
-    const unitId = caller.ctx.unitId;
-    if (!unitId) throw Errors.validation({ unitId: 'Active unit context is required.' });
+    const unitId = plantOf(caller);
     const { id: fyId } = await fyOfCaller(caller);
 
     const pageId =
@@ -385,6 +385,7 @@ export class GateService {
       if (!gpRows[0]) throw Errors.notFound(`Gate pass not found: ${id}`);
       const gp = gpRows[0];
       if (gp.direction !== 'IN') throw Errors.validation({ direction: 'Only IN passes can enter.' });
+      if (gp.status !== 'DRAFT' && gp.status !== 'AT_GATE') throw Errors.conflict('This vehicle has already been entered.');
 
       await exec(
         tx,

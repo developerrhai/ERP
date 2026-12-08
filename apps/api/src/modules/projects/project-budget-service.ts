@@ -163,6 +163,17 @@ export class ProjectBudgetService {
       });
     }
 
+    // a budget saved as one total (the Project Budget screen) has no cost-head lines: show what is not split
+    const approved = (
+      await query(
+        prisma,
+        `SELECT COALESCE(SUM(total_budget), 0)::numeric AS total FROM project_budgets WHERE project_id = $1::uuid AND status = 'APPROVED'`,
+        projectId,
+      )
+    )[0];
+    const unsplit = Number(approved?.total ?? 0) - budgetLines.reduce((t, l) => t + Number(l.budgeted_amount ?? 0), 0);
+    if (unsplit > 0.005) result.push({ costHead: 'NOT SPLIT', budgeted: unsplit, actual: 0, variance: unsplit, pctUsed: 0 });
+
     return result;
   }
 

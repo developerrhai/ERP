@@ -111,24 +111,93 @@ export function BankRecoPage({ actions }: { actions: ActionSet }) {
   );
 }
 
-/** Pasted CSV: date,description,reference,withdrawal,deposit  (date as YYYY-MM-DD). */
+/** 2026-11-27, 27-11-2026 or 27/11/2026 as 2026-11-27; anything else is left as typed so it can be reported. */
+function isoOf(cell: string): string {
+  const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(cell);
+  return m ? `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}` : cell.replace(/\//g, '-');
+}
+
+/** "₹59,000.00", "Rs. 500" or "500 Dr" as a plain number, with the Dr / Cr mark if there is one. */
+function amountOf(cell: string): { value: string; mark: 'DR' | 'CR' | '' } {
+  const mark = /\bdr\.?$/i.test(cell) ? 'DR' : /\bcr\.?$/i.test(cell) ? 'CR' : '';
+  const value = cell.replace(/\b(dr|cr)\.?$/i, '').replace(/₹|rs\.?|inr|,|\s/gi, '');
+  return { value: value === '-' ? '' : value, mark };
+}
+
+/** One row per line: copied from Excel (tabs), typed with commas, or spaced out in columns. */
+function cellsOf(line: string): string[] {
+  if (line.includes('\t')) return line.split('\t');
+  if (/^[\d./-]+\s*,/.test(line)) {
+    // commas separate the columns; an amount with its own commas has to be in "quotes"
+    return (line.match(/("[^"]*"|[^,]*)(,|$)/g) ?? []).slice(0, line.endsWith(',') ? undefined : -1).map((c) => c.replace(/,$/, '').replace(/^\s*"|"\s*$/g, ''));
+  }
+  return line.split(/\s{2,}/);
+}
+
+/** date, description, reference, withdrawal, deposit. With only one amount, "Dr" or "Cr" after it says which it is. */
 function parseCsv(text: string) {
   return text
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
+    .filter((l) => l.trim())
     .map((l) => {
-      const [txnDate = '', description = '', refNo = '', withdrawal = '', deposit = ''] = l
-        .split(',')
-        .map((c) => c.trim());
+      const cells = cellsOf(l.replace(/^ +| +$/g, '')).map((c) => c.trim());
+      const [date = '', description = '', refNo = '', fourth = '', fifth = ''] = cells;
+      const first = amountOf(fourth);
+      const second = amountOf(fifth);
+      const oneAmount = cells.length === 4;
+      const withdrawal = oneAmount ? (first.mark === 'DR' ? first.value : '') : first.value;
+      const deposit = oneAmount ? (first.mark === 'CR' ? first.value : '') : second.value;
       return {
-        txnDate,
+        txnDate: isoOf(date),
         description,
         refNo,
         withdrawal: withdrawal || undefined,
         deposit: deposit || undefined,
       };
     });
+}
+
+const LINE_HELP = 'date, description, reference, withdrawal, deposit (fill one of the two amounts, or write Dr / Cr after a single amount)';
+
+/** Shows how the pasted rows were understood and whether they add up to the closing balance. */
+function ReadBack({ text, opening, closing }: { text: string; opening: string; closing: string }) {
+  const lines = parseCsv(text);
+  if (lines.length === 0) return null;
+  const sum = (key: 'withdrawal' | 'deposit'): number => lines.reduce((t, l) => t + (Number(l[key]) || 0), 0);
+  const expected = Math.round((Number(opening || 0) + sum('deposit') - sum('withdrawal')) * 100) / 100;
+  const balances = closing.trim() !== '' && Math.abs(expected - Number(closing)) < 0.005;
+  return (
+    <>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Reference</th>
+              <th>Withdrawal</th>
+              <th>Deposit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.slice(0, 5).map((l, i) => (
+              <tr key={i}>
+                <td>{/^\d{4}-\d{2}-\d{2}$/.test(l.txnDate) ? dmy(l.txnDate) : `? ${l.txnDate}`}</td>
+                <td>{l.description}</td>
+                <td>{l.refNo}</td>
+                <td>{l.withdrawal ?? ''}</td>
+                <td>{l.deposit ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">
+        {lines.length} line(s). Opening + deposits − withdrawals = {expected.toFixed(2)}
+        {closing.trim() === '' ? '' : balances ? ', which matches the closing balance.' : `, but the closing balance entered is ${closing}. They must match.`}
+      </p>
+    </>
+  );
 }
 
 function ImportForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
@@ -153,8 +222,11 @@ function ImportForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
     if (!number.test(closingBalance.trim())) out.closingBalance = 'Enter an amount, for example 12500.00.';
     const lines = parseCsv(csv);
     const wrong = lines.findIndex((l) => !/^\d{4}-\d{2}-\d{2}$/.test(l.txnDate) || (!l.withdrawal && !l.deposit));
+    const outside = lines.findIndex((l) => periodFrom && periodTo && (l.txnDate < periodFrom || l.txnDate > periodTo));
     if (lines.length === 0) out.lines = 'Paste at least one line.';
-    else if (wrong >= 0) out.lines = `Line ${wrong + 1} must be: date as YYYY-MM-DD, description, reference, withdrawal, deposit (fill one of the two amounts).`;
+    else if (wrong >= 0) out.lines = `Line ${wrong + 1} is not complete. Each line is: ${LINE_HELP}.`;
+    else if (outside >= 0)
+      out.lines = `Line ${outside + 1} is dated ${dmy(lines[outside]!.txnDate)}, outside the statement period ${dmy(periodFrom)} to ${dmy(periodTo)}.`;
     return out;
   };
   const submit = async (e: FormEvent) => {
@@ -193,7 +265,7 @@ function ImportForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
   return (
     <Modal
       title="Import bank statement"
-      sub="Paste one line per row: date (YYYY-MM-DD), description, reference, withdrawal, deposit."
+      sub="Paste the rows from your bank sheet, or type one line per row."
       onClose={onClose}
       footer={
         <>
@@ -256,10 +328,12 @@ function ImportForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
             value={csv}
             aria-invalid={bad.lines ? true : undefined}
             onChange={(e) => setCsv(e.target.value)}
-            placeholder="2026-11-05,NEFT to vendor,UTR123,5000.00,"
+            placeholder={'05-11-2026, NEFT to vendor, UTR123, 5000.00,\n06-11-2026, Receipt from customer, UTR456, , 12000.00'}
           />
+          <div className="hint">Order: {LINE_HELP}.</div>
           {bad.lines ? <span className="field-error">{bad.lines}</span> : null}
         </div>
+        <ReadBack text={csv} opening={openingBalance} closing={closingBalance} />
       </form>
     </Modal>
   );

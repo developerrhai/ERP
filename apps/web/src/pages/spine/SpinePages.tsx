@@ -730,7 +730,10 @@ export function StageGatesPage({
 }) {
   const toast = useToast();
   // approving a specification or a document needs the approve right of that page (the server enforces it)
-  const mayApproveSpec = usePagePermissions('proj-specifications').actions.approve;
+  const specRights = usePagePermissions('proj-specifications').actions;
+  const mayApproveSpec = specRights.approve;
+  // the draft line being corrected, if any
+  const [editing, setEditing] = useState('');
   const mayApproveDoc = usePagePermissions('proj-documents').actions.approve;
   const [project, setProject] = useState<ProjectOption | null>(null);
   const pid = project?.id ?? '';
@@ -753,22 +756,27 @@ export function StageGatesPage({
   });
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
-  async function run(fn: () => Promise<unknown>, ok: string, reload: (() => void)[]) {
+  async function run(fn: () => Promise<unknown>, ok: string, reload: (() => void)[], after?: () => void) {
     try {
       await fn();
       toast(ok);
+      after?.();
       reload.forEach((r) => r());
     } catch (e) {
       toast(errText(e));
     }
   }
   const reloadAll = () => [gates.reload, specs.reload, tests.reload, docs.reload];
+  const clearSpec = () => {
+    setEditing('');
+    setF((p) => ({ ...p, parameter: '', target: '', tol: '', unit: '' }));
+  };
 
   return (
     <div className="dash-page">
       <div className="page-head">
         <div>
-          <h1>Project Stage Gates</h1>
+          <h1>{tab === 'specs' ? 'Engineering Specifications' : tab === 'tests' ? 'Test Records' : tab === 'docs' ? 'Project Documents' : 'Project Stage Gates'}</h1>
           <p className="muted">
             A gate can be submitted only when its deliverable is approved, its tests passed and the
             earlier gates are approved. Nothing moves by itself.
@@ -821,9 +829,10 @@ export function StageGatesPage({
       ) : null}
       {project && tab === 'gates' ? (
         <>
-          {(gates.data ?? []).length === 0 ? (
+          {gates.error ? <p role="alert">{gates.error}</p> : null}
+          {!gates.error && !gates.loading && (gates.data ?? []).length === 0 ? (
             <div className="panel">
-              <p>This project has no gates yet.</p>
+              <p>This project has no gates yet, so there is nothing to submit. Choose a template to create its gate list.</p>
               {['BLDC', 'SPPM', 'CUSTOM'].map((t) => (
                 <button
                   key={t}
@@ -942,24 +951,34 @@ export function StageGatesPage({
             <button
               type="button"
               className="btn primary"
-              onClick={() =>
+              onClick={() => {
+                const body = {
+                  parameter: f.parameter,
+                  target: f.target ? Number(f.target) : null,
+                  tolMinus: f.tol ? Number(f.tol) : null,
+                  tolPlus: f.tol ? Number(f.tol) : null,
+                  unit: f.unit || null,
+                };
                 void run(
-                  () =>
-                    spineApi.addSpec(pid, {
-                      parameter: f.parameter,
-                      target: f.target ? Number(f.target) : null,
-                      tolMinus: f.tol ? Number(f.tol) : null,
-                      tolPlus: f.tol ? Number(f.tol) : null,
-                      unit: f.unit || null,
-                    }),
-                  'Specification added.',
+                  () => (editing ? spineApi.updateSpec(pid, editing, body) : spineApi.addSpec(pid, body)),
+                  editing ? 'Specification changed.' : 'Specification added.',
                   [specs.reload],
-                )
-              }
+                  clearSpec,
+                );
+              }}
             >
-              Add
+              {editing ? 'Save changes' : 'Add'}
             </button>
+            {editing ? (
+              <button type="button" className="btn" onClick={clearSpec}>
+                Cancel
+              </button>
+            ) : null}
           </div>
+          <p className="muted">
+            A line is added as Draft. Press Submit when it is ready; a different person with approval rights then
+            approves it or sends it back.
+          </p>
           <table className="register-table">
             <thead>
               <tr>
@@ -985,20 +1004,65 @@ export function StageGatesPage({
                   <td>{s.unit ?? ''}</td>
                   <td>{s.revision}</td>
                   <td>{s.status}</td>
-                  <td>
-                    {s.status === 'Draft' && mayApproveSpec ? (
+                  <td className="row-actions">
+                    {s.status === 'Draft' && specRights.edit ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() => {
+                            setEditing(s.id);
+                            setF((p) => ({
+                              ...p,
+                              parameter: s.parameter,
+                              target: s.target === null ? '' : String(Number(s.target)),
+                              tol: s.tol_plus === null ? '' : String(Number(s.tol_plus)),
+                              unit: s.unit ?? '',
+                            }));
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sm danger"
+                          onClick={() => {
+                            if (window.confirm(`Delete ${s.spec_no}?`))
+                              void run(() => spineApi.deleteSpec(pid, s.id), 'Deleted.', [specs.reload], clearSpec);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    ) : null}
+                    {s.status === 'Draft' && specRights.submit ? (
                       <button
                         type="button"
-                        className="btn"
-                        onClick={() =>
-                          void run(() => spineApi.approveSpec(pid, s.id), 'Approved.', [
-                            specs.reload,
-                          ])
-                        }
+                        className="btn sm primary"
+                        onClick={() => void run(() => spineApi.submitSpec(pid, s.id), 'Submitted for checking.', [specs.reload], clearSpec)}
                       >
-                        Approve
+                        Submit
                       </button>
                     ) : null}
+                    {s.status === 'Submitted' && mayApproveSpec ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn sm primary"
+                          onClick={() => void run(() => spineApi.approveSpec(pid, s.id), 'Approved.', [specs.reload])}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() => void run(() => spineApi.returnSpec(pid, s.id), 'Sent back.', [specs.reload])}
+                        >
+                          Send back
+                        </button>
+                      </>
+                    ) : null}
+                    {s.status === 'Submitted' && !mayApproveSpec ? <span className="muted">Waiting for approval</span> : null}
                   </td>
                 </tr>
               ))}

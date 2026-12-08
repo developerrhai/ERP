@@ -5,7 +5,6 @@
 import { AccountTree } from './AccountTree';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { EmailDocDialog } from '../../components/EmailDocDialog';
 import { Modal } from '../../components/Modal';
 import { MoveForwardDialog } from '../../components/MoveForward';
@@ -17,12 +16,10 @@ import { AllocateInvoiceDialog } from './AllocateInvoice';
 import { formatDateTime } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
-import { DocumentsPanel } from '../generic/DocumentsPanel';
-import { RecordDocsModal } from '../../components/workspace/RecordDialogs';
+import { DocumentsTabBar, RecordDocsModal } from '../../components/workspace/RecordDialogs';
 import { HolderNote, useHolders } from '../../components/HolderNote';
 import { TabInsights, insightKind } from '../frame/TabInsights';
 import { listPageAudit } from '../generic/engineApi';
-import type { PageSchema } from '../generic/engineApi';
 import { ClassicViewSwitch, useClassic } from '../frame/ClassicView';
 import { useFrame, v40TabsFor } from '../frame/V40TabFrame';
 import { getFinV40, hasFinV40 } from './finV40Api';
@@ -270,7 +267,6 @@ function Body({
 }: FinV40Props & { tabName: string; first: boolean; claim: () => void }) {
   const classic = useClassic();
   const toast = useToast();
-  const [params] = useSearchParams();
   const [dlg, setDlg] = useState<RowDialog | null>(null);
   const [panelRow, setPanelRow] = useState<PanelRow | null>(null);
   const [allocId, setAllocId] = useState<string | null>(null);
@@ -412,11 +408,6 @@ function Body({
     else setDetail(r);
   };
   const showDocs = /^documents$/i.test(tabName);
-  const docParam = params.get('doc');
-  const docRow = rows.find((r) => r.id === docParam) ?? selectedRows[0] ?? rows[0];
-  const docRec = docRow ? recordOf(docRow) : null;
-  const docPage = docRec?.page ?? recPage;
-  const docSchema = useMemo(() => ({ pageId: docPage }) as unknown as PageSchema, [docPage]);
 
   /** Why a record's Edit / Delete / Submit can not run: said on the click instead of a silent grey button. */
   const whyNot = (label: string, r: FinRow): string => {
@@ -520,6 +511,17 @@ function Body({
         />
       ) : null}
       {pageId === 'fin-coa' && first ? <AccountTree reloadKey={tick} onShow={setQ} /> : null}
+      {showDocs ? (
+        <DocumentsTabBar
+          records={rows.flatMap((r) => {
+            const rec = recordOf(r);
+            return rec ? [{ key: r.id, docType: rec.page, docId: rec.id, docNo: r.number, status: r.status ?? '' }] : [];
+          })}
+          // a report line's documents belong to the record behind it: the server checks that page's rights
+          canEdit={(actions?.edit ?? false) || LEDGER_PAGES.has(pageId)}
+          onChanged={reload}
+        />
+      ) : null}
       <div className="toolbar fv40-toolbar">
         <select
           aria-label="Select record"
@@ -701,19 +703,6 @@ function Body({
               ))}
           </dl>
         </Modal>
-      ) : null}
-      {showDocs ? (
-        docRow && docRec ? (
-          <DocumentsPanel
-            schema={docSchema}
-            row={{ id: docRec.id, code: docRow.number, status: docRow.status }}
-            // a report line's documents belong to the record behind it: the server checks that page's rights
-            canEdit={(actions?.edit ?? false) || LEDGER_PAGES.has(pageId)}
-            onChanged={reload}
-          />
-        ) : (
-          <p className="v8-sub">{docRow ? 'This line is a total worked out from the books, so it has no documents of its own.' : 'There is no record yet to add documents to.'}</p>
-        )
       ) : null}
       {data?.audit ? <AuditEntries pageId={pageId} /> : null}
       {docsOf && recordOf(docsOf) ? (

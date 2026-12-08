@@ -152,6 +152,12 @@ async function enquiryAudit(caller: Caller, e: Row, action: string, extra: Recor
   });
 }
 
+async function moveSpec(projectId: string, specId: string, from: string, to: string, why: string): Promise<Row> {
+  const r = await query(prisma, `UPDATE project_specs SET status = $4 WHERE id = $2::uuid AND project_id = $1::uuid AND status = $3 RETURNING *`, projectId, specId, from, to);
+  if (!r[0]) throw Errors.conflict(why);
+  return r[0];
+}
+
 export const spineService = {
   // ---------------------------------------------------------------- gate templates / gates
   async templates() {
@@ -236,7 +242,7 @@ export const spineService = {
   },
   async addSpec(caller: Caller, projectId: string, b: { parameter: string; target?: number | null; tolMinus?: number | null; tolPlus?: number | null; unit?: string | null; specNo?: string }): Promise<Row> {
     assertPlant(caller, (await projectOf(prisma, projectId)).unit_id);
-    const next = Number((await query(prisma, `SELECT count(DISTINCT spec_no)::int + 1 AS n FROM project_specs WHERE project_id = $1::uuid`, projectId))[0]!.n);
+    const next = Number((await query(prisma, `SELECT COALESCE(MAX(substring(spec_no FROM '^SPEC-([0-9]{1,6})$')::int), 0) + 1 AS n FROM project_specs WHERE project_id = $1::uuid`, projectId))[0]!.n);
     const no = b.specNo?.trim() || `SPEC-${String(next).padStart(3, '0')}`;
     const r = await query(
       prisma,
@@ -252,9 +258,37 @@ export const spineService = {
     assertPlant(caller, (await projectOf(prisma, projectId)).unit_id);
     const made = (await query(prisma, `SELECT created_by_id::text AS by FROM project_specs WHERE id = $2::uuid AND project_id = $1::uuid`, projectId, specId))[0];
     assertNotOwnRecord(caller.auth, [made?.by], 'specification');
-    const r = await query(prisma, `UPDATE project_specs SET status = 'Approved' WHERE id = $2::uuid AND project_id = $1::uuid AND status = 'Draft' RETURNING *`, projectId, specId);
-    if (!r[0]) throw Errors.conflict('Only a draft specification can be approved.');
+    return moveSpec(projectId, specId, 'Submitted', 'Approved', 'Submit the specification first; only a submitted one can be approved.');
+  },
+  /** Draft -> Submitted: the line is locked and waits for a checker who did not write it. */
+  async submitSpec(caller: Caller, projectId: string, specId: string): Promise<Row> {
+    assertPlant(caller, (await projectOf(prisma, projectId)).unit_id);
+    return moveSpec(projectId, specId, 'Draft', 'Submitted', 'Only a draft specification can be submitted.');
+  },
+  /** The checker sends a submitted line back to be corrected. */
+  async returnSpec(caller: Caller, projectId: string, specId: string): Promise<Row> {
+    assertPlant(caller, (await projectOf(prisma, projectId)).unit_id);
+    return moveSpec(projectId, specId, 'Submitted', 'Draft', 'Only a submitted specification can be sent back.');
+  },
+  async updateSpec(caller: Caller, projectId: string, specId: string, b: { parameter: string; target?: number | null; tolMinus?: number | null; tolPlus?: number | null; unit?: string | null }): Promise<Row> {
+    assertPlant(caller, (await projectOf(prisma, projectId)).unit_id);
+    const r = await query(
+      prisma,
+      `UPDATE project_specs SET parameter = $3, target = $4, tol_minus = $5, tol_plus = $6, unit = $7 WHERE id = $2::uuid AND project_id = $1::uuid AND status = 'Draft' RETURNING *`,
+      projectId, specId, b.parameter, b.target ?? null, b.tolMinus ?? null, b.tolPlus ?? null, b.unit ?? null,
+    );
+    if (!r[0]) throw Errors.conflict('Only a draft specification can be changed.');
     return r[0];
+  },
+  async deleteSpec(caller: Caller, projectId: string, specId: string): Promise<Row> {
+    assertPlant(caller, (await projectOf(prisma, projectId)).unit_id);
+    const cur = (await query(prisma, `SELECT status, revision, (SELECT count(*)::int FROM project_tests t WHERE t.spec_id = s.id) AS tests FROM project_specs s WHERE s.id = $2::uuid AND s.project_id = $1::uuid`, projectId, specId))[0];
+    if (!cur) throw Errors.notFound('Specification not found.');
+    if (S(cur.status) !== 'Draft') throw Errors.conflict('Only a draft specification can be deleted.');
+    if (N(cur.revision) > 1) throw Errors.conflict('This is a revision of an earlier line: correct it with Edit instead.');
+    if (N(cur.tests) > 0) throw Errors.conflict('Test results are recorded against this line, so it cannot be deleted.');
+    await query(prisma, `DELETE FROM project_specs WHERE id = $2::uuid AND project_id = $1::uuid AND status = 'Draft'`, projectId, specId);
+    return { id: specId };
   },
   /** A new revision supersedes the old one; the old row stays for the dossier. */
   async reviseSpec(caller: Caller, projectId: string, specId: string, b: { target?: number | null; tolMinus?: number | null; tolPlus?: number | null }): Promise<Row> {
@@ -655,6 +689,23 @@ export const spineService = {
   async setEnquiryStatus(caller: Caller, id: string, status: 'Qualified' | 'Won', ): Promise<Row> {
     await spineService.enquiry(caller, id);
     const ok = status === 'Qualified' ? ['New'] : ['Quoted'];
+    if (status === 'Won') {
+      // a deal is won only on a price that was approved and that the customer accepted
+      const q = (
+        await query(
+          prisma,
+          `SELECT q.number, q.status, q.customer_status FROM sales_enquiries e JOIN sales_quotations q ON q.id = e.quotation_id AND q.deleted_at IS NULL WHERE e.id = $1::uuid`,
+          id,
+        )
+      )[0];
+      if (!q || S(q.customer_status) !== 'ACCEPTED') {
+        throw Errors.conflict(
+          q
+            ? `Won needs the customer's acceptance. Quotation ${S(q.number)} is ${S(q.status)}: ${S(q.status) === 'Approved' ? '' : 'get it approved, then '}press “Customer accepted” on it.`
+            : 'Won needs an approved quotation that the customer accepted. Create the quotation for this enquiry first.',
+        );
+      }
+    }
     const r = await query(prisma, `UPDATE sales_enquiries SET status = $2, version = version + 1, updated_at = now(), updated_by_id = $3::uuid WHERE id = $1::uuid AND status = ANY($4::text[]) RETURNING *`, id, status, caller.auth.user.id, ok);
     if (!r[0]) throw Errors.conflict(`An enquiry can only become ${status} from ${ok.join(' / ')}.`);
     await enquiryAudit(caller, r[0], status === 'Qualified' ? 'enquiry.qualified' : 'enquiry.won', { from: ok[0], to: status });
@@ -689,6 +740,8 @@ export const spineService = {
       } as never);
       const qid = S((q as { id?: string }).id);
       await query(prisma, `UPDATE sales_enquiries SET quotation_id = $2::uuid WHERE id = $1::uuid`, id, qid);
+      // a quotation of an enquiry that already has a project belongs to that project, and so does its order
+      if (e.project_id) await query(prisma, `UPDATE sales_quotations SET project_id = $2::uuid WHERE id = $1::uuid`, qid, S(e.project_id));
       await enquiryAudit(caller, e, 'enquiry.quoted', { quotationId: qid, to: 'Quoted' });
       return { ...(await spineService.enquiry(caller, id)), quotation: q } as Row;
     } catch (err) {
@@ -707,6 +760,11 @@ export const spineService = {
     const p = (await query(prisma, `INSERT INTO projects (code, name, customer_id, project_manager_id, unit_id, project_type, billing_method, contract_value, status, start_date, end_date, created_by_id)
       VALUES ($1, $2, $3::uuid, $4::uuid, $5::uuid, 'CUSTOMER', 'FIXED_MILESTONE', 0, 'DRAFT', CURRENT_DATE, COALESCE($7::date, CURRENT_DATE + 180), $6::uuid) RETURNING id, code`, code, S(e.product).slice(0, 120), e.customer_id, pm, e.unit_id, caller.auth.user.id, e.required_date ?? null).catch((err: Error) => { throw Errors.validation({ project: `Could not create the project: ${err.message.split('\n').pop()}` }); }))[0]!;
     await query(prisma, `UPDATE sales_enquiries SET project_id = $2::uuid, project_template = $3 WHERE id = $1::uuid`, id, p.id, template);
+    // the quotation and any order already made from it now belong to the project
+    if (e.quotation_id) {
+      await query(prisma, `UPDATE sales_quotations SET project_id = $2::uuid WHERE id = $1::uuid AND project_id IS NULL`, S(e.quotation_id), p.id);
+      await query(prisma, `UPDATE sales_orders SET project_id = $2::uuid WHERE quotation_id = $1::uuid AND project_id IS NULL`, S(e.quotation_id), p.id);
+    }
     if (template !== 'CUSTOM') await spineService.applyTemplate(caller, S(p.id), template);
     await recordEvent(prisma, { projectId: S(p.id), unitId: S(e.unit_id), actorId: caller.auth.user.id, kind: 'DOC_CREATED', docType: 'sales_enquiries', docId: id, docNo: S(e.number), text: `Project created from enquiry ${S(e.number)}`, sourceEventId: `enq:${id}:project` });
     await enquiryAudit(caller, e, 'enquiry.project_created', { projectId: S((p as { id?: string }).id), template });

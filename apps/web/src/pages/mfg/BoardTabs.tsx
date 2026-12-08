@@ -1,7 +1,7 @@
 // The daily board and the capacity view kept from the first build (they sit under Production Planning as two tabs).
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
+import { toUiMessage } from '../../lib/errors';
 import { mdelete, mget, mlist, mpatch, mpost } from '../../lib/mfgApi';
 import type { Row } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
@@ -218,7 +218,7 @@ export function DailyBoard({ actions }: { actions: ActionSet }) {
                             toast('Removed');
                             list.reload();
                           })
-                          .catch((e: unknown) => setMsg(toUiError(e).message));
+                          .catch((e: unknown) => setMsg(toUiMessage(e)));
                       }}
                     >
                       Remove

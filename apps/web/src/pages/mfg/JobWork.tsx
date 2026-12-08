@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
+import { toUiMessage } from '../../lib/errors';
 import { mdelete, mget, mlist, mpatch, mpost } from '../../lib/mfgApi';
 import type { Row } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
@@ -165,7 +165,7 @@ function LinePanel({
                               toast('Entry cancelled');
                               refresh();
                             })
-                            .catch((e: unknown) => setMsg(toUiError(e).message));
+                            .catch((e: unknown) => setMsg(toUiMessage(e)));
                         }}
                       >
                         Cancel
@@ -191,7 +191,7 @@ function LinePanel({
                 onChanged();
                 onClose();
               })
-              .catch((e: unknown) => setMsg(toUiError(e).message));
+              .catch((e: unknown) => setMsg(toUiMessage(e)));
           }}
         />
       ) : null}
@@ -558,7 +558,7 @@ export function ChallanReworkTab({ actions }: { actions: ActionSet }) {
                 toast('Challan deleted');
                 list.reload();
               })
-              .catch((e: unknown) => setMsg(toUiError(e).message));
+              .catch((e: unknown) => setMsg(toUiMessage(e)));
           }}
         />
       ) : null}

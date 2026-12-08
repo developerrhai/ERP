@@ -13,6 +13,7 @@ import { docsMailApi, type CatalogEntry, type CatalogRecord } from '../../lib/do
 import { movementApi, type MovementCounts, type MovementKind, type MovementLine, type MovementRow, type MovementView } from '../../lib/movementApi';
 import { workApi, type AuditRow, type Dept } from '../../lib/workApi';
 import './movements.css';
+import { MovementOpen } from './MovementOpen';
 
 export type MovementPageId = 'maint-part-movement' | 'plant-process-movement' | 'plant-department-movement' | 'plant-interplant-movement';
 
@@ -627,7 +628,7 @@ export function MovementRegisterPage({ pageId }: { pageId: MovementPageId }) {
                   <Cells page={pageId} m={m} />
                   <td className="row-actions">
                     <button type="button" className="btn" disabled title={NO_APPROVAL}>Send for Approval</button>
-                    <Link className="btn" to={`/m/${m.doc_type}`}>Edit</Link>
+                    <MovementOpen movement={m} className="btn">Edit</MovementOpen>
                     {m.state === 'SENT' ? (
                       <>
                         <button type="button" className="btn primary" onClick={() => (physical(m) ? setReceiving(m) : void act(m, 'receive'))}>Received</button>

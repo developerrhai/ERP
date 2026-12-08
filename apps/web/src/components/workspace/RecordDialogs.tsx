@@ -46,6 +46,67 @@ export function RecordDocsModal({
   );
 }
 
+export interface DocTarget {
+  key: string;
+  docType: string;
+  docId: string;
+  docNo: string;
+  status: string;
+}
+
+/** The Documents tab: pick a record and its documents open in the same pop-up as the row's Docs button. */
+export function DocumentsTabBar({
+  records,
+  canEdit,
+  onChanged,
+  openKey,
+}: {
+  records: DocTarget[];
+  canEdit: boolean;
+  onChanged?: () => void;
+  /** a record another button asked to see the documents of: its pop-up opens at once */
+  openKey?: string;
+}) {
+  const [chosen, setChosen] = useState('');
+  const [open, setOpen] = useState(false);
+  const asked = records.some((t) => t.key === openKey) ? openKey : undefined;
+  useEffect(() => {
+    if (!asked) return;
+    setChosen(asked);
+    setOpen(true);
+  }, [asked]);
+  const target = records.find((t) => t.key === chosen) ?? records[0];
+  if (!target) return <p className="v8-sub">There is no record yet to add documents to.</p>;
+  return (
+    <div className="toolbar sv40-doc-pick">
+      <label className="v8-sub">
+        Record{' '}
+        <select aria-label="Record for documents" value={target.key} onChange={(e) => setChosen(e.target.value)}>
+          {records.map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.docNo}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className="btn primary" onClick={() => setOpen(true)}>
+        Add / view documents
+      </button>
+      {open ? (
+        <RecordDocsModal
+          docType={target.docType}
+          docId={target.docId}
+          docNo={target.docNo}
+          status={target.status}
+          canEdit={canEdit}
+          onClose={() => setOpen(false)}
+          {...(onChanged ? { onChanged } : {})}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export interface SubmitTarget {
   docId: string;
   docNo: string;

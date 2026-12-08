@@ -177,8 +177,12 @@ export const faService = {
       residualOverridePct?: string | number | undefined;
       residualJustification?: string | undefined;
     },
+    editing?: { id: string; version: number | undefined },
   ): Promise<Row> {
-    const unitId = oneUnit(caller);
+    const old = editing
+      ? await editableDraft(prisma, caller, 'asset_capitalisations', editing.id, editing.version)
+      : null;
+    const unitId = old ? S(old.unit_id) : oneUnit(caller);
     const fy = await fyOfCaller(caller);
     const a = (
       await query(
@@ -197,8 +201,9 @@ export const faService = {
       (
         await query(
           prisma,
-          `SELECT 1 FROM asset_capitalisations WHERE asset_id=$1::uuid AND status <> 'CANCELLED' AND deleted_at IS NULL`,
+          `SELECT 1 FROM asset_capitalisations WHERE asset_id=$1::uuid AND status <> 'CANCELLED' AND deleted_at IS NULL AND id IS DISTINCT FROM $2::uuid`,
           b.assetId,
+          editing?.id ?? null,
         )
       ).length
     )
@@ -228,11 +233,8 @@ export const faService = {
       a.itc_eligible === true,
     );
     const id = await prisma.$transaction(async (tx) => {
-      const no = await nextNo(tx, unitId, fy.id, 'CAP');
-      const cid = await insertRow(tx, 'asset_capitalisations', {
-        unitId,
-        fyId: fy.id,
-        capNo: no,
+      const no = old ? S(old.cap_no) : await nextNo(tx, unitId, fy.id, 'CAP');
+      const values = {
         assetId: b.assetId,
         capitalisationDate: b.capitalisationDate,
         source: b.source,
@@ -240,9 +242,24 @@ export const faService = {
         residualOverridePct:
           b.residualOverridePct === undefined ? null : D(String(b.residualOverridePct)).toFixed(4),
         residualJustification: b.residualJustification?.slice(0, 300) ?? null,
-        createdById: caller.auth.userId,
         updatedById: caller.auth.userId,
-      });
+      };
+      let cid: string;
+      if (editing) {
+        cid = editing.id;
+        // checked again under the lock: it may have been sent for approval meanwhile
+        await editableDraft(tx, caller, 'asset_capitalisations', cid, editing.version);
+        await updateDraft(tx, 'asset_capitalisations', cid, values);
+        await exec(tx, `DELETE FROM asset_cap_cost_lines WHERE cap_id=$1::uuid`, cid);
+      } else {
+        cid = await insertRow(tx, 'asset_capitalisations', {
+          unitId,
+          fyId: fy.id,
+          capNo: no,
+          createdById: caller.auth.userId,
+          ...values,
+        });
+      }
       for (const l of b.lines)
         await insertRow(tx, 'asset_cap_cost_lines', {
           capId: cid,
@@ -257,7 +274,7 @@ export const faService = {
         tx,
         caller,
         caller.auth.userId,
-        'ASSET_CAP_CREATED',
+        editing ? 'ASSET_CAP_CHANGED' : 'ASSET_CAP_CREATED',
         'asset_capitalisation',
         { id: cid, code: no },
         pageId,
@@ -602,6 +619,58 @@ export const faService = {
     );
   },
 
+  async updateAlloc(
+    caller: Caller,
+    pageId: string,
+    id: string,
+    version: number | undefined,
+    b: {
+      employeeId?: string | undefined;
+      department?: string | undefined;
+      location?: string | undefined;
+      allocatedOn?: string | undefined;
+      conditionOut?: string | undefined;
+      handoverDoc?: string | undefined;
+      returnDue?: string | undefined;
+    },
+  ): Promise<Row> {
+    if (!b.employeeId && !b.department && !b.location)
+      throw Errors.validation({ employeeId: 'Choose who or where the asset is handed to.' });
+    const personId = await resolvePerson(b.employeeId, 'employeeId');
+    await prisma.$transaction(async (tx) => {
+      const d = await lockDoc(tx, caller, 'asset_allocations', id);
+      checkVersion(norm<Row>(d), version);
+      if (S(d.status) !== 'ALLOCATED')
+        throw Errors.conflict('This asset was already taken back, so the hand-over can no longer be changed.');
+      await updateDraft(tx, 'asset_allocations', id, {
+        employeeId: personId,
+        department: b.department ?? null,
+        location: b.location ?? null,
+        allocatedOn: b.allocatedOn ?? todayIst(),
+        conditionOut: b.conditionOut ?? null,
+        handoverDoc: b.handoverDoc ?? null,
+        returnDue: b.returnDue ?? null,
+        updatedById: caller.auth.userId,
+      });
+      await audit(tx, caller, caller.auth.userId, 'ASSET_ALLOCATION_CHANGED', 'asset_allocation', { id, code: S(d.alloc_no) }, pageId, {});
+    }, TX);
+    return faService.getAlloc(caller, pageId, id);
+  },
+
+  async getAlloc(caller: Caller, pageId: string, id: string): Promise<Row> {
+    const sc = await scopeSql(caller, pageId);
+    const r = (
+      await query(
+        prisma,
+        `SELECT t.*, a.asset_no, a.name AS asset_name FROM asset_allocations t JOIN assets a ON a.id=t.asset_id WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql}`,
+        ...sc.args,
+        id,
+      )
+    )[0];
+    if (!r) throw Errors.notFound('Allocation not found.');
+    return norm<Row>(r);
+  },
+
   async returnAlloc(
     caller: Caller,
     pageId: string,
@@ -697,8 +766,12 @@ export const faService = {
       toCostCentreId?: string | undefined;
       condition?: string | undefined;
     },
+    editing?: { id: string; version: number | undefined },
   ): Promise<Row> {
-    const unitId = oneUnit(caller);
+    const old = editing
+      ? await editableDraft(prisma, caller, 'asset_transfers', editing.id, editing.version)
+      : null;
+    const unitId = old ? S(old.unit_id) : oneUnit(caller);
     const fy = await fyOfCaller(caller);
     const a = (
       await query(
@@ -717,11 +790,8 @@ export const faService = {
     if (to === unitId && !b.toLocation && !b.toEmployeeId && !b.toCostCentreId)
       throw Errors.validation({ toLocation: 'Say where the asset goes.' });
     const id = await prisma.$transaction(async (tx) => {
-      const no = await nextNo(tx, unitId, fy.id, 'TRF');
-      const tid = await insertRow(tx, 'asset_transfers', {
-        unitId,
-        fyId: fy.id,
-        trNo: no,
+      const no = old ? S(old.tr_no) : await nextNo(tx, unitId, fy.id, 'TRF');
+      const values = {
         assetId: b.assetId,
         fromUnitId: unitId,
         toUnitId: to,
@@ -729,14 +799,28 @@ export const faService = {
         toEmployeeId: await resolvePerson(b.toEmployeeId, 'toEmployeeId'),
         toCostCentreId: b.toCostCentreId ?? null,
         condition: b.condition ?? null,
-        createdById: caller.auth.userId,
         updatedById: caller.auth.userId,
-      });
+      };
+      let tid: string;
+      if (editing) {
+        tid = editing.id;
+        // checked again under the lock: it may have been sent for approval meanwhile
+        await editableDraft(tx, caller, 'asset_transfers', tid, editing.version);
+        await updateDraft(tx, 'asset_transfers', tid, values);
+      } else {
+        tid = await insertRow(tx, 'asset_transfers', {
+          unitId,
+          fyId: fy.id,
+          trNo: no,
+          createdById: caller.auth.userId,
+          ...values,
+        });
+      }
       await audit(
         tx,
         caller,
         caller.auth.userId,
-        'ASSET_TRANSFER_CREATED',
+        editing ? 'ASSET_TRANSFER_CHANGED' : 'ASSET_TRANSFER_CREATED',
         'asset_transfer',
         { id: tid, code: no },
         pageId,
@@ -1004,8 +1088,12 @@ export const faService = {
       itcTaken?: string | number | undefined;
       quartersUsed?: number | undefined;
     },
+    editing?: { id: string; version: number | undefined },
   ): Promise<Row> {
-    const unitId = oneUnit(caller);
+    const old = editing
+      ? await editableDraft(prisma, caller, 'asset_disposals', editing.id, editing.version)
+      : null;
+    const unitId = old ? S(old.unit_id) : oneUnit(caller);
     const fy = await fyOfCaller(caller);
     const a = (
       await query(
@@ -1022,8 +1110,9 @@ export const faService = {
       (
         await query(
           prisma,
-          `SELECT 1 FROM asset_disposals WHERE asset_id=$1::uuid AND status <> 'CANCELLED' AND deleted_at IS NULL`,
+          `SELECT 1 FROM asset_disposals WHERE asset_id=$1::uuid AND status <> 'CANCELLED' AND deleted_at IS NULL AND id IS DISTINCT FROM $2::uuid`,
           b.assetId,
+          editing?.id ?? null,
         )
       ).length
     )
@@ -1054,11 +1143,8 @@ export const faService = {
         ? s18_6({ itc: String(b.itcTaken), quarters: b.quartersUsed ?? 0, taxOnSale: gst })
         : null;
     const id = await prisma.$transaction(async (tx) => {
-      const no = await nextNo(tx, unitId, fy.id, 'DSP');
-      const did = await insertRow(tx, 'asset_disposals', {
-        unitId,
-        fyId: fy.id,
-        dispNo: no,
+      const no = old ? S(old.disp_no) : await nextNo(tx, unitId, fy.id, 'DSP');
+      const values = {
         assetId: b.assetId,
         method: b.method,
         disposalDate: b.disposalDate ?? todayIst(),
@@ -1069,22 +1155,35 @@ export const faService = {
         proceedsAccount: b.proceedsAccount ?? null,
         itcTaken: D(String(b.itcTaken ?? 0)).toFixed(2),
         quartersUsed: b.quartersUsed ?? 0,
-        createdById: caller.auth.userId,
         updatedById: caller.auth.userId,
-      });
-      if (calc)
-        await exec(
-          tx,
-          `UPDATE asset_disposals SET s18_6_calc=$1::numeric, s18_6_payable_extra=$2::numeric WHERE id=$3::uuid`,
-          calc.payable.toFixed(2),
-          calc.extra.toFixed(2),
-          did,
-        );
+      };
+      let did: string;
+      if (editing) {
+        did = editing.id;
+        // checked again under the lock: it may have been sent for approval meanwhile
+        await editableDraft(tx, caller, 'asset_disposals', did, editing.version);
+        await updateDraft(tx, 'asset_disposals', did, values);
+      } else {
+        did = await insertRow(tx, 'asset_disposals', {
+          unitId,
+          fyId: fy.id,
+          dispNo: no,
+          createdById: caller.auth.userId,
+          ...values,
+        });
+      }
+      await exec(
+        tx,
+        `UPDATE asset_disposals SET s18_6_calc=$1::numeric, s18_6_payable_extra=$2::numeric WHERE id=$3::uuid`,
+        calc ? calc.payable.toFixed(2) : null,
+        calc ? calc.extra.toFixed(2) : null,
+        did,
+      );
       await audit(
         tx,
         caller,
         caller.auth.userId,
-        'ASSET_DISPOSAL_CREATED',
+        editing ? 'ASSET_DISPOSAL_CHANGED' : 'ASSET_DISPOSAL_CREATED',
         'asset_disposal',
         { id: did, code: no },
         pageId,
@@ -1881,6 +1980,32 @@ async function lockDoc(tx: Db, caller: Caller, table: string, id: string): Promi
   return r;
 }
 
+/** A document may be changed only while nobody is deciding on it: a draft, or one that was sent back. */
+async function editableDraft(db: Db, caller: Caller, table: string, id: string, version: number | undefined): Promise<Row> {
+  const d = await lockDoc(db, caller, table, id);
+  checkVersion(norm<Row>(d), version);
+  if (S(d.status) !== 'DRAFT' || !['DRAFT', 'REJECTED'].includes(S(d.approval_status)))
+    throw Errors.conflict('Only a draft that is not waiting for approval or approved can be changed.');
+  return d;
+}
+
+/** Writes the changed columns (camelCase keys) of one record and moves its version on. */
+async function updateDraft(tx: Db, table: string, id: string, values: Record<string, unknown>): Promise<void> {
+  const keys = Object.keys(values);
+  const types = new Map(
+    (await query(tx, `SELECT column_name, udt_name FROM information_schema.columns WHERE table_name=$1`, table)).map(
+      (c) => [S(c.column_name), S(c.udt_name)],
+    ),
+  );
+  const columns = keys.map((k) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`));
+  await exec(
+    tx,
+    `UPDATE ${table} SET ${columns.map((c, i) => `${c}=$${i + 1}::${types.get(c) ?? 'text'}`).join(', ')}, updated_at=now(), version=version+1 WHERE id=$${keys.length + 1}::uuid`,
+    ...keys.map((k) => values[k]),
+    id,
+  );
+}
+
 async function docStep(
   table: string,
   entity: string,
@@ -1925,7 +2050,9 @@ async function approveStep(
     checkVersion(norm<Row>(d), version);
     if (S(d.approval_status) !== 'PENDING')
       throw Errors.conflict('This document is not waiting for approval.');
-    assertNotOwnRecord(caller.auth, [d.created_by_id], 'asset document');
+    // whoever rewrote the draft is a maker too, not only who first saved it
+    const editors = await query(tx, `SELECT actor_id::text AS id FROM audit_logs WHERE target_id=$1 AND action LIKE '%\_CHANGED'`, id);
+    assertNotOwnRecord(caller.auth, [d.created_by_id, ...editors.map((e) => e.id)], 'asset document');
     await exec(
       tx,
       `UPDATE ${table} SET approval_status=$1, approved_by_id=$2::uuid, updated_by_id=$2::uuid, updated_at=now(), version=version+1 WHERE id=$3::uuid`,

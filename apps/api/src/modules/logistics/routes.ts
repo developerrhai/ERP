@@ -16,6 +16,7 @@ import { fleetService } from './fleet-service';
 import { logisticsService } from './logistics-service';
 import { gateService } from './gate-service';
 import { dmsService } from './dms-service';
+import { editRecord, optionList, readRecord } from './forms';
 import { mountFamV40 } from '../v40fam';
 
 // Register Phase 18 background workers
@@ -51,8 +52,37 @@ export function createPhase18Router(): Router {
     '/gate',
     '/dms',
     '/fam',
+    '/logistics',
   ];
   router.use(PHASE18_PREFIXES, authenticate, requirePasswordChanged, resolveContext);
+
+  // ========================================================================= FORMS (lists, View, Edit)
+  const FORM_PAGES = [
+    'log-shipments', 'log-tracking', 'log-freight', 'log-routes', 'log-transporters', 'log-pod', 'customer-receipts', 'container-track',
+    'fleet-vehicles', 'fleet-drivers', 'fleet-fuel', 'fleet-service', 'fleet-documents', 'gate-in', 'gate-out', 'gate-return', 'gate-nonreturn',
+  ];
+  router.get(
+    '/logistics/options/:list',
+    requireAnyPageAction(FORM_PAGES, 'view'),
+    asyncHandler(async (req: Request, res: Response) => {
+      res.json({ data: await optionList(callerOf(req), req.params.list!) });
+    }),
+  );
+  // the right is the one of the page the record is opened on
+  router.get(
+    '/logistics/records/:pageId/:id',
+    (req, res, next) => requireAnyPageAction([String(req.params.pageId)], 'view')(req, res, next),
+    asyncHandler(async (req: Request, res: Response) => {
+      res.json({ data: await readRecord(callerOf(req), req.params.pageId!, req.params.id!) });
+    }),
+  );
+  router.patch(
+    '/logistics/records/:pageId/:id',
+    (req, res, next) => requireAnyPageAction([String(req.params.pageId)], 'edit')(req, res, next),
+    asyncHandler(async (req: Request, res: Response) => {
+      res.json({ data: await editRecord(callerOf(req), req.params.pageId!, req.params.id!, (req.body ?? {}) as Record<string, unknown>) });
+    }),
+  );
 
   // ========================================================================= FLEET
   router.get(
@@ -320,7 +350,7 @@ export function createPhase18Router(): Router {
 
   router.post(
     '/pods',
-    requireAnyPageAction(['log-pod'], 'add'),
+    requireAnyPageAction(['log-pod', 'customer-receipts'], 'add'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await logisticsService.recordPod(callerOf(req), req.body);
       res.status(201).json({ data });
@@ -329,7 +359,7 @@ export function createPhase18Router(): Router {
 
   router.post(
     '/pods/:id/release-billing',
-    requireAnyPageAction(['log-pod'], 'approve'),
+    requireAnyPageAction(['log-pod', 'customer-receipts'], 'approve'),
     asyncHandler(async (req: Request, res: Response) => {
       const data = await logisticsService.releasePodBilling(callerOf(req), req.params.id!);
       res.json({ data });

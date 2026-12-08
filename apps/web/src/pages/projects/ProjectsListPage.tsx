@@ -5,8 +5,11 @@ import type { ActionSet } from '../../types';
 import { projectsApi, type Project } from '../../lib/projectsApi';
 import { DateField } from '../../ui/components';
 import { todayIst } from '../../lib/ist';
+import { useFrame } from '../frame/V40TabFrame';
+import { ProjectTab } from './ProjectTabs';
 
 export function ProjectsListPage({ actions }: { actions?: ActionSet } = {}) {
+  const frame = useFrame();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -64,6 +67,17 @@ export function ProjectsListPage({ actions }: { actions?: ActionSet } = {}) {
     }
   };
 
+  // every tab after the register has its own view of the projects
+  if (frame && frame.index > 0) {
+    return (
+      <div className="page-body">
+        <PageHead title="Customer Projects" sub={frame.tabName} />
+        {error && <div className="notice error">{error}</div>}
+        {loading ? <p>Loading projects...</p> : <ProjectTab tabName={frame.tabName} projects={projects} actions={actions} onChanged={loadProjects} />}
+      </div>
+    );
+  }
+
   return (
     <div className="page-body">
       <PageHead
@@ -94,6 +108,7 @@ export function ProjectsListPage({ actions }: { actions?: ActionSet } = {}) {
               <th>Project No</th>
               <th>Project Name</th>
               <th>Customer</th>
+              <th>Sales Order / Client PO</th>
               <th>Timeline</th>
               <th style={{ textAlign: 'right' }}>Contract Value</th>
               <th style={{ textAlign: 'right' }}>Approved Budget</th>
@@ -110,6 +125,10 @@ export function ProjectsListPage({ actions }: { actions?: ActionSet } = {}) {
                 </td>
                 <td>{p.name}</td>
                 <td>{p.customer_name || '—'}</td>
+                <td>
+                  {p.so_numbers || '—'}
+                  {p.client_po_nos ? <div className="muted">PO {p.client_po_nos}</div> : null}
+                </td>
                 <td>
                   {dmy(p.start_date)} to {dmy(p.end_date)}
                 </td>
@@ -132,7 +151,7 @@ export function ProjectsListPage({ actions }: { actions?: ActionSet } = {}) {
             ))}
             {projects.length === 0 && (
               <tr>
-                <td colSpan={9} style={{ textAlign: 'center', padding: '2rem' }}>
+                <td colSpan={10} style={{ textAlign: 'center', padding: '2rem' }}>
                   No customer projects found. Click "+ New Project" to create one.
                 </td>
               </tr>

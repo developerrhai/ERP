@@ -115,7 +115,7 @@ export function DocumentCenterPage() {
               <label>Send to department
                 <select value={to} onChange={(e) => setTo(e.target.value)}>
                   <option value="">Choose a department</option>
-                  {(depts.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  {(depts.data ?? []).filter((d) => d.name !== 'Logistics').map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </label>
               <button

@@ -1018,6 +1018,40 @@ export const maintService = {
     return maintService.getWorkOrder(caller, pageId, id);
   },
 
+  /** A job that has not started and is not being approved can be corrected. The asset stays. */
+  async updateWorkOrder(
+    caller: Caller,
+    pageId: string,
+    id: string,
+    version: number | undefined,
+    b: Omit<WoInput, 'assetId' | 'checklistTemplateId'>,
+  ): Promise<Row> {
+    await maintService.getWorkOrder(caller, pageId, id);
+    await prisma.$transaction(async (tx) => {
+      const w = (
+        await query(tx, `SELECT * FROM maint_work_orders WHERE id=$1::uuid FOR UPDATE`, id)
+      )[0]!;
+      checkVersion(norm<Row>(w), version);
+      if (S(w.status) !== 'PLANNED' || !['NOT_REQUIRED', 'REJECTED'].includes(S(w.approval_status)))
+        throw Errors.conflict('Only a planned job that is not waiting for approval or approved can be changed.');
+      await exec(
+        tx,
+        `UPDATE maint_work_orders SET wo_type = CASE WHEN wo_type = 'BREAKDOWN' THEN wo_type ELSE $1 END, description=$2, priority=$3,
+         planned_start=$4::timestamptz, planned_end=COALESCE($5::timestamptz, planned_end), est_cost=$6::numeric, updated_by_id=$7::uuid, updated_at=now(), version=version+1 WHERE id=$8::uuid`,
+        b.woType,
+        b.description.slice(0, 400),
+        b.priority ?? 'P2',
+        b.plannedStart ?? null,
+        b.plannedEnd ?? null,
+        D(String(b.estCost ?? 0)).toFixed(2),
+        caller.auth.userId,
+        id,
+      );
+      await audit(tx, caller, caller.auth.userId, 'MWO_CHANGED', 'maint_work_order', { id, code: S(w.mwo_no) }, pageId, {});
+    }, TX);
+    return maintService.getWorkOrder(caller, pageId, id);
+  },
+
   async submitWo(
     caller: Caller,
     pageId: string,
@@ -1044,7 +1078,8 @@ export const maintService = {
       checkVersion(norm<Row>(w), version);
       if (S(w.approval_status) !== 'PENDING')
         throw Errors.conflict('This work order is not waiting for approval.');
-      assertNotOwnRecord(caller.auth, [w.created_by_id], 'work order');
+      const editors = await query(tx, `SELECT actor_id::text AS id FROM audit_logs WHERE target_id=$1 AND action = 'MWO_CHANGED'`, id);
+      assertNotOwnRecord(caller.auth, [w.created_by_id, ...editors.map((e) => e.id)], 'work order');
       await exec(
         tx,
         approve

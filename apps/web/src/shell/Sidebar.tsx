@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { refreshMenu, resetMenu, useMenu } from '../lib/menu';
-import { filterMenu, registry, withRegistryLabels, type RegistryFamily } from '../lib/registry';
+import { filterMenu, menuOrder, registry, withRegistryLabels, type RegistryFamily } from '../lib/registry';
 import type { User } from '../types';
 
 interface SidebarProps {
@@ -18,6 +18,7 @@ const OWN_INBOX: Readonly<Record<string, { id: string; title: string }>> = {
   'Warehouse / WMS': { id: 'dept-inbox-warehouse', title: 'Warehouse Inbox' },
   'Quality / QMS': { id: 'dept-inbox-quality', title: 'Quality Inbox' },
   Maintenance: { id: 'dept-inbox-maintenance', title: 'Maintenance Inbox' },
+  Manufacturing: { id: 'dept-inbox-production', title: 'Production Inbox' },
 };
 
 export function Sidebar({ user, open, onNavigate }: SidebarProps) {
@@ -56,14 +57,15 @@ export function Sidebar({ user, open, onNavigate }: SidebarProps) {
         }
       }
     }
-    // The Warehouse and Maintenance sections start with their own inbox, for the people the server lets into it
+    // These sections start with their own inbox, for the people the server lets into it; the server's order is
+    // the registry's, so the inbox-first rule is applied here
     if (menu.status !== 'ready') return labeled;
     const allowed = new Set(menu.families.flatMap((f) => f.items.map((i) => i.id)));
     return labeled.map((f: RegistryFamily) => {
       const inbox = OWN_INBOX[f.name];
-      return inbox && allowed.has(inbox.id) && !f.items.some((i) => i.id === inbox.id)
-        ? { ...f, items: [inbox, ...f.items] }
-        : f;
+      const items =
+        inbox && allowed.has(inbox.id) && !f.items.some((i) => i.id === inbox.id) ? [inbox, ...f.items] : f.items;
+      return { ...f, items: menuOrder(items) };
     });
   }, [menu.families]);
   // The Approval Center (where documents are approved) is not a module page, so the server's menu does not list it.

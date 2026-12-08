@@ -1,12 +1,12 @@
 // Phase 25 pages: Department Inbox, Work Center, All Department Movements and the Workflow Matrix.
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { HistoryDrawer, MoveForwardDialog, ReturnDialog } from '../../components/MoveForward';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { workApi, type Dept, type Movement, type WorkRule } from '../../lib/workApi';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
+import { MovementOpen } from './MovementOpen';
 
 const TABS: { key: string; label: string }[] = [
   { key: 'receive', label: 'To Receive' },
@@ -142,7 +142,7 @@ export function DeptInboxPage({ all = false }: { all?: boolean }) {
               <tr key={m.id}>
                 <td>{m.number}</td>
                 <td>
-                  <Link to={`/m/${m.doc_type}`}>{m.doc_no ?? m.doc_type}</Link>
+                  <MovementOpen movement={m}>{m.doc_no ?? m.doc_type}</MovementOpen>
                   {m.handover_note ? <div className="muted">{m.handover_note}</div> : null}
                 </td>
                 <td>{m.from_department}</td>
@@ -187,9 +187,9 @@ export function DeptInboxPage({ all = false }: { all?: boolean }) {
                       </button>
                     </>
                   ) : null}
-                  <Link className="btn" to={`/m/${m.doc_type}`}>
+                  <MovementOpen movement={m} className="btn">
                     Open
-                  </Link>
+                  </MovementOpen>
                   <button type="button" className="btn" onClick={() => setHistory(m)}>
                     History
                   </button>
@@ -272,9 +272,9 @@ export function DeptWorkPage() {
                     <td>{m.from_department}</td>
                     <td>{m.accepted_at ? new Date(m.accepted_at).toLocaleString('en-IN') : '—'}</td>
                     <td className="row-actions">
-                      <Link className="btn" to={`/m/${m.doc_type}`}>
+                      <MovementOpen movement={m} className="btn">
                         Open Work
-                      </Link>
+                      </MovementOpen>
                       <button type="button" className="btn primary" onClick={() => setForwarding(m)}>
                         Move Forward
                       </button>

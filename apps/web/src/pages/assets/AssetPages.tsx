@@ -7,7 +7,6 @@ import type { Row } from '../../lib/assetApi';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { dmy, ErrorBox, inr, PageHead, Pill } from '../finance/shared';
-import { Tabs } from '../qms/Shared';
 import { Act, Dialog, FormModal, Grid, TONE, num, s, todayIso, useAssetOptions } from './Shared';
 import { withPlantV40 } from '../plant/PlantV40';
 
@@ -64,34 +63,6 @@ function EquipmentPageBody({ actions }: { actions: ActionSet }) {
     />
   );
 }
-export function AssetMasterPage({ actions }: { actions: ActionSet }) {
-  const [tab, setTab] = useState<'register' | 'categories'>('register');
-  return (
-    <>
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ['register', 'Asset register'],
-          ['categories', 'Categories and lives'],
-        ]}
-      />
-      {tab === 'register' ? (
-        <AssetListPage
-          page="asset-master"
-          base="/assets/register"
-          title="Asset Master"
-          sub="Every asset of the company with its cost, depreciation to date and book value. Book value is worked out, never typed."
-          actions={actions}
-          finance
-        />
-      ) : (
-        <CategoriesTab actions={actions} />
-      )}
-    </>
-  );
-}
-
 function AssetListPage({
   page,
   base,
@@ -199,7 +170,7 @@ function AssetListPage({
   );
 }
 
-function AssetForm({
+export function AssetForm({
   asset,
   base,
   finance,
@@ -286,7 +257,7 @@ function AssetForm({
   );
 }
 
-function AssetView({
+export function AssetView({
   id,
   base,
   actions,
@@ -460,7 +431,7 @@ function AssetView({
 }
 
 // ------------------------------------------------------------------------------------------------ categories
-function CategoriesTab({ actions }: { actions: ActionSet }) {
+export function CategoriesTab({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const list = useCategories();
   const [edit, setEdit] = useState<Row | 'new' | null>(null);
@@ -639,31 +610,7 @@ function CategoriesTab({ actions }: { actions: ActionSet }) {
 }
 
 // ------------------------------------------------------------------------------------------------ QR, scan, physical verification
-export function QrPage({ actions }: { actions: ActionSet }) {
-  const [tab, setTab] = useState<'labels' | 'scan' | 'verify'>('labels');
-  return (
-    <>
-      <PageHead
-        title="QR and Verification"
-        sub="Print labels for assets, scan them with a phone, and count the register against the floor."
-      />
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ['labels', 'Labels'],
-          ['scan', 'Scan'],
-          ['verify', 'Physical verification'],
-        ]}
-      />
-      {tab === 'labels' ? <Labels actions={actions} /> : null}
-      {tab === 'scan' ? <ScanTab /> : null}
-      {tab === 'verify' ? <Verification actions={actions} /> : null}
-    </>
-  );
-}
-
-function Labels({ actions }: { actions: ActionSet }) {
+export function Labels({ actions }: { actions: ActionSet }) {
   const list = useLoad(() => alist('/assets/register', { size: 200 }), []);
   const [picked, setPicked] = useState<string[]>([]);
   return (
@@ -713,7 +660,7 @@ function Labels({ actions }: { actions: ActionSet }) {
   );
 }
 
-function ScanTab() {
+export function ScanTab() {
   const [token, setToken] = useState('');
   const [found, setFound] = useState<Row | null>(null);
   const [msg, setMsg] = useState('');
@@ -757,7 +704,7 @@ function ScanTab() {
   );
 }
 
-function Verification({ actions }: { actions: ActionSet }) {
+export function Verification({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const list = useLoad(() => aget<Row[]>('/assets/verifications'), []);
   const [open, setOpen] = useState<string | null>(null);

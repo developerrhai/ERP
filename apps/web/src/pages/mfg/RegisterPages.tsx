@@ -2,7 +2,7 @@
 // costing (cost per order, variances, yield). Every figure is the server's (R-15); nothing here posts to the ledger by itself.
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
+import { toUiMessage } from '../../lib/errors';
 import { mget, mlist, mpost } from '../../lib/mfgApi';
 import type { Row } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
@@ -145,7 +145,7 @@ function ScrapForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
                 toast('Saved as a draft');
                 onSaved();
               })
-              .catch((e: unknown) => setMsg(toUiError(e).message));
+              .catch((e: unknown) => setMsg(toUiMessage(e)));
           }}
         >
           Save draft

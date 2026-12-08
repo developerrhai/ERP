@@ -915,6 +915,24 @@ export function createAssetsRouter(): Router {
         await idem(req, res, 'mwo-create', [b], () => maintService.createWorkOrder(C(req), P, b));
       }),
     );
+    const woU = woB.omit({ assetId: true, checklistTemplateId: true });
+    router.patch(
+      `${v.base}/:id`,
+      g(P, 'edit'),
+      validate({ params: idp, body: woU }),
+      h(async (req, res) =>
+        send(
+          res,
+          await maintService.updateWorkOrder(
+            C(req),
+            P,
+            String(req.params.id),
+            ver(req),
+            validated(res, 'body', woU),
+          ),
+        ),
+      ),
+    );
     router.post(
       `${v.base}/:id/submit`,
       g(P, 'submit'),
@@ -1289,6 +1307,20 @@ export function createAssetsRouter(): Router {
       );
     }),
   );
+  router.patch(
+    '/assets/capitalisations/:id',
+    g('asset-capitalization', 'edit'),
+    validate({ params: idp, body: capB }),
+    h(async (req, res) =>
+      send(
+        res,
+        await faService.createCap(C(req), 'asset-capitalization', validated(res, 'body', capB), {
+          id: String(req.params.id),
+          version: ver(req),
+        }),
+      ),
+    ),
+  );
   router.post(
     '/assets/capitalisations/:id/submit',
     g('asset-capitalization', 'submit'),
@@ -1399,6 +1431,32 @@ export function createAssetsRouter(): Router {
       ),
     ),
   );
+  router.get(
+    '/assets/allocations/:id',
+    g('asset-allocation', 'view'),
+    validate({ params: idp }),
+    h(async (req, res) =>
+      send(res, await faService.getAlloc(C(req), 'asset-allocation', String(req.params.id))),
+    ),
+  );
+  const alcU = alcB.omit({ assetId: true });
+  router.patch(
+    '/assets/allocations/:id',
+    g('asset-allocation', 'edit'),
+    validate({ params: idp, body: alcU }),
+    h(async (req, res) =>
+      send(
+        res,
+        await faService.updateAlloc(
+          C(req),
+          'asset-allocation',
+          String(req.params.id),
+          ver(req),
+          validated(res, 'body', alcU),
+        ),
+      ),
+    ),
+  );
   const retAB = z.object({ returnedOn: isoDate.optional(), conditionIn: opt(120) }).strict();
   router.post(
     '/assets/allocations/:id/return',
@@ -1448,6 +1506,28 @@ export function createAssetsRouter(): Router {
         res,
         await faService.createTransfer(C(req), 'asset-transfer', validated(res, 'body', trB)),
         201,
+      ),
+    ),
+  );
+  router.get(
+    '/assets/transfers/:id',
+    g('asset-transfer', 'view'),
+    validate({ params: idp }),
+    h(async (req, res) =>
+      send(res, await faService.getTransfer(C(req), 'asset-transfer', String(req.params.id))),
+    ),
+  );
+  router.patch(
+    '/assets/transfers/:id',
+    g('asset-transfer', 'edit'),
+    validate({ params: idp, body: trB }),
+    h(async (req, res) =>
+      send(
+        res,
+        await faService.createTransfer(C(req), 'asset-transfer', validated(res, 'body', trB), {
+          id: String(req.params.id),
+          version: ver(req),
+        }),
       ),
     ),
   );
@@ -1566,6 +1646,20 @@ export function createAssetsRouter(): Router {
         res,
         await faService.createDisposal(C(req), 'asset-disposal', validated(res, 'body', dpB)),
         201,
+      ),
+    ),
+  );
+  router.patch(
+    '/assets/disposals/:id',
+    g('asset-disposal', 'edit'),
+    validate({ params: idp, body: dpB }),
+    h(async (req, res) =>
+      send(
+        res,
+        await faService.createDisposal(C(req), 'asset-disposal', validated(res, 'body', dpB), {
+          id: String(req.params.id),
+          version: ver(req),
+        }),
       ),
     ),
   );

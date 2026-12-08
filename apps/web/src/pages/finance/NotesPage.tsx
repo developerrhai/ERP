@@ -14,12 +14,11 @@ import {
   deleteNote,
   getNote,
   listAccounts,
-  listCustomers,
+  listNoteParties,
   listNotes,
   noteSettlement,
   openBills,
   type NoteSettlement,
-  listSuppliers,
   postNote,
   submitNote,
   type Note,
@@ -309,7 +308,8 @@ function NoteForm({
 }) {
   const ctx = useAppContext().data;
   const credit = kind === 'CREDIT';
-  const parties = useLoad(credit ? listCustomers : listSuppliers, [kind]);
+  const parties = useLoad(() => listNoteParties(kind), [kind]);
+  const waiting = (parties.data ?? []).filter((p) => p.approvalStatus && p.approvalStatus !== 'APPROVED');
   const accounts = useLoad(() => listAccounts({ postable: true }), []);
   const [partyId, setPartyId] = useState('');
   const [effect, setEffect] = useState<'REDUCE' | 'ADD'>('REDUCE');
@@ -386,12 +386,26 @@ function NoteForm({
           error={err?.fields.partyId}
         >
           <option value="">Choose…</option>
-          {(parties.data ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.code} · {p.name}
-            </option>
-          ))}
+          {(parties.data ?? []).map((p) => {
+            const held = waiting.some((w) => w.id === p.id);
+            return (
+              <option key={p.id} value={p.id} disabled={held}>
+                {p.code} · {p.name}
+                {held ? ' (not approved yet)' : ''}
+              </option>
+            );
+          })}
         </SelectField>
+        {waiting.length > 0 ? (
+          <p className="hint">
+            {waiting.length} {credit ? 'customer' : 'supplier'}
+            {waiting.length === 1 ? ' is' : 's are'} not approved yet and cannot be used.{' '}
+            {credit ? null : 'On Supplier Master press "Submit for Approval", then approve it in the Approval Center.'}
+          </p>
+        ) : null}
+        {parties.data && parties.data.length === 0 ? (
+          <p className="hint">No {credit ? 'customer' : 'supplier'} has been added yet.</p>
+        ) : null}
         <SelectField
           label="What does this note do? *"
           value={effect}

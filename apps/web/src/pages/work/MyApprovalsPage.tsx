@@ -9,6 +9,7 @@ import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { getApprovalCounts } from '../../lib/approvalsApi';
 import { workApi, type AuditRow, type Dept, type Movement } from '../../lib/workApi';
+import { MovementOpen } from './MovementOpen';
 
 type View = 'pending' | 'received' | 'sent' | 'completed' | 'audit';
 
@@ -233,7 +234,7 @@ export function MyApprovalsPage() {
                   </td>
                   <td>{`${m.from_department} → ${m.to_department}`}</td>
                   <td>
-                    <Link to={`/m/${m.doc_type}`}>{m.doc_no ?? m.doc_type}</Link>
+                    <MovementOpen movement={m}>{m.doc_no ?? m.doc_type}</MovementOpen>
                     <div className="muted">{m.doc_type}</div>
                   </td>
                   <td>{when(m.sent_at)}</td>
@@ -248,9 +249,9 @@ export function MyApprovalsPage() {
                   </td>
                   <td>{m.state.replace('_', ' ')}</td>
                   <td className="row-actions">
-                    <Link className="btn" to={`/m/${m.doc_type}`}>
+                    <MovementOpen movement={m} className="btn">
                       Open
-                    </Link>
+                    </MovementOpen>
                     {/* only the steps the movement engine allows from this state: Sent → Received → Accepted */}
                     {m.state === 'SENT' ? (
                       <>

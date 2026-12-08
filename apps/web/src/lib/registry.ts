@@ -859,7 +859,8 @@ const PHASE_ADDED_PAGES = [
   },
 ] as const;
 
-const NO_SUCH_DEPARTMENT: ReadonlySet<string> = new Set(['dept-work-engineering', 'dept-inbox-engineering']);
+// the server hides the same pages (api core/registry HIDDEN_FROM_MENU)
+const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set(['dept-work-engineering', 'dept-inbox-engineering', 'mfg-ecn']);
 
 const builtFamilies = rawRegistry.families.map((f) => {
   const items = f.items.map((i) => ({ ...i, title: TITLE_OVERRIDES[i.id] ?? i.title }));
@@ -875,9 +876,9 @@ const builtFamilies = rawRegistry.families.map((f) => {
   return { ...f, items: menuOrder(items) };
 });
 
-/** Owner (QA, Nov 2026): a department's Inbox is the first line of its menu, and there is no Engineering department. */
-function menuOrder<T extends { id: string }>(items: T[]): T[] {
-  const kept = items.filter((i) => !NO_SUCH_DEPARTMENT.has(i.id));
+/** Owner (QA): a department's Inbox is the first line of its menu, and there is no Engineering department. */
+export function menuOrder<T extends { id: string }>(items: T[]): T[] {
+  const kept = items.filter((i) => !HIDDEN_FROM_MENU.has(i.id));
   const isInbox = (i: T): boolean => i.id.startsWith('dept-inbox-') && kept.some((k) => k.id.startsWith('dept-work-'));
   return [...kept.filter(isInbox), ...kept.filter((i) => !isInbox(i))];
 }

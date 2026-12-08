@@ -8,6 +8,31 @@ import type { Caller } from '../records/service';
 import { computeCpm, computeEvm } from './projects-calc';
 import type { CpmTaskInput, CpmDependencyInput } from './projects-calc';
 
+/**
+ * The approved budget of a project. The Project Budget screen saves one total with no cost-head lines; a budget made
+ * through the API has lines. Summing only the lines showed Rs 0 for every budget typed on the screen.
+ */
+const approvedBudgetSql = (project: string): string => `COALESCE((
+  SELECT SUM(COALESCE(NULLIF(b.total_budget, 0), (SELECT SUM(l.amount) FROM project_budget_lines l WHERE l.budget_id = b.id), 0))
+    FROM project_budgets b WHERE b.project_id = ${project} AND b.status = 'APPROVED'), 0)::numeric`;
+
+/** The sales orders of a project: linked directly, or through the enquiry the project was made from. */
+const ordersOf = (project: string, pick: string): string => `(SELECT ${pick} FROM sales_orders o
+  WHERE o.deleted_at IS NULL AND o.status <> 'Cancelled'
+    AND (o.project_id = ${project} OR o.quotation_id IN (
+      SELECT e.quotation_id FROM sales_enquiries e WHERE e.project_id = ${project} AND e.deleted_at IS NULL AND e.quotation_id IS NOT NULL)))`;
+
+const ORDER_COLUMNS = `
+        ${ordersOf('p.id', "string_agg(o.number, ', ' ORDER BY o.number)")} AS so_numbers,
+        ${ordersOf('p.id', "string_agg(DISTINCT NULLIF(o.customer_po_no, ''), ', ')")} AS client_po_nos,
+        ${ordersOf('p.id', 'SUM(o.taxable)')}::numeric AS order_value`;
+
+/** A project made from an enquiry has no contract value of its own: it is the value of its orders, before GST. */
+function withContractValue(row: Row): Row {
+  if (!Number(row.contractValue ?? 0) && Number(row.orderValue ?? 0) > 0) row.contractValue = row.orderValue;
+  return row;
+}
+
 export class ProjectService {
   async listProjects(
     caller: Caller,
@@ -35,12 +60,8 @@ export class ProjectService {
 
     const sql = `
       SELECT p.*, p.code AS project_no, p.project_manager_id AS manager_id, p.billing_method AS billing_type, c.name AS customer_name,
-        COALESCE((
-          SELECT SUM(l.amount)
-          FROM project_budgets b
-          JOIN project_budget_lines l ON l.budget_id = b.id
-          WHERE b.project_id = p.id AND b.status = 'APPROVED'
-        ), 0)::numeric AS approved_budget,
+        ${approvedBudgetSql('p.id')} AS approved_budget,
+        ${ORDER_COLUMNS},
         COALESCE((
           SELECT SUM(g.debit - g.credit)
           FROM gl_entries g
@@ -55,14 +76,15 @@ export class ProjectService {
     `;
 
     const rows = await query(prisma, sql, ...args);
-    return { rows: rows.map(norm), total };
+    return { rows: rows.map((r) => withContractValue(norm(r))), total };
   }
 
   async getProject(caller: Caller, id: string): Promise<Row> {
     const rows = await query(
       prisma,
       `SELECT p.*, p.code AS project_no, p.project_manager_id AS manager_id, p.billing_method AS billing_type,
-              c.name AS customer_name, m.first_name || ' ' || m.last_name AS manager_name
+              c.name AS customer_name, m.first_name || ' ' || m.last_name AS manager_name,
+              ${ORDER_COLUMNS}
        FROM projects p
        LEFT JOIN customers c ON c.id = p.customer_id
        LEFT JOIN employees m ON m.id = p.project_manager_id
@@ -70,7 +92,7 @@ export class ProjectService {
       id,
     );
     if (!rows[0]) throw Errors.notFound(`Project not found: ${id}`);
-    const project = norm(rows[0]);
+    const project = withContractValue(norm(rows[0]));
 
     const milestones = await query(
       prisma,
@@ -296,10 +318,7 @@ export class ProjectService {
     // 1. BAC from approved budget
     const bRows = await query(
       prisma,
-      `SELECT COALESCE(SUM(l.amount), 0)::numeric AS bac
-       FROM project_budgets b
-       JOIN project_budget_lines l ON l.budget_id = b.id
-       WHERE b.project_id = $1::uuid AND b.status = 'APPROVED'`,
+      `SELECT ${approvedBudgetSql('$1::uuid')} AS bac`,
       projectId,
     );
     const bac = Number(bRows[0]?.bac ?? 0);

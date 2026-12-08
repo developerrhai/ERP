@@ -59,6 +59,9 @@ const CAPITALIZATION: PageDef = {
     Installation: m(capLine('INSTALLATION')),
     'Other Cost': m(`(SELECT sum(cl.amount) FROM asset_cap_cost_lines cl WHERE cl.cap_id = t.id AND cl.component NOT IN ('BASE'))`),
     'Capitalized Value': m('t.total_cost'),
+    'Asset Account': t(`(SELECT ac.asset_account FROM asset_categories ac WHERE ac.id = a.category_id)`),
+    'Paid From': t(`(SELECT string_agg(DISTINCT cl.gl_source_account, ', ') FROM asset_cap_cost_lines cl WHERE cl.cap_id = t.id)`),
+    Approval: pill('t.approval_status'),
     Approver: t('apu.name'),
     'Project Number': none(),
     Status: pill('t.status'),
@@ -69,7 +72,7 @@ const CAPITALIZATION: PageDef = {
   views: [
     view('Capitalization Queue', CAP_REG),
     view('Purchase Link', [...ASSET5, 'Capitalization Date', 'Approver', 'Status', 'Project Number', 'Capitalization No', 'Purchase Ref', 'Actions']),
-    view('Capitalization Date', CAP_REG, { order: 't.capitalisation_date DESC, t.cap_no DESC' }),
+    view('Capitalization Date', ['Capitalization Date', 'Capitalization No', 'Asset', 'Capitalized Value', 'Approver', 'Approval', 'Status', 'Actions'], { order: 't.capitalisation_date DESC, t.cap_no DESC' }),
     view(
       'Cost Components',
       ['Base Cost', 'Other Cost', 'Capitalized Value', 'Capitalization No', 'Asset', 'Purchase Ref', 'Capitalization Date', 'Status', 'Actions'],
@@ -94,8 +97,9 @@ const CAPITALIZATION: PageDef = {
         },
       },
     ),
-    view('GL Mapping', CAP_REG, { order: 't.cap_no DESC' }),
+    view('GL Mapping', ['Capitalization No', 'Asset', 'Asset Account', 'Paid From', 'Capitalized Value', 'Status', 'Actions'], { order: 't.cap_no DESC' }),
     view('Capitalization Audit', CAP_REG, { audit: true }),
+    view('Approvals', ['Capitalization No', 'Asset', 'Capitalization Date', 'Capitalized Value', 'Approval', 'Approver', 'Status', 'Actions'], { where: [`t.approval_status IN ('PENDING','APPROVED','REJECTED')`] }),
   ],
 };
 
@@ -103,21 +107,25 @@ const CAPITALIZATION: PageDef = {
 const ALLOC_REG = ['Status', 'Allocation No', 'Asset', 'Employee', 'Department', 'Allocation Date', 'Actions'];
 const ALLOC_ASSET = [...ASSET5, 'Allocation No', 'Employee', 'Department', 'Allocation Date', 'Condition Out', 'Status', 'Actions'];
 const ALLOCATION: PageDef = {
-  from: `asset_allocations t JOIN assets a ON a.id = t.asset_id ${BV} LEFT JOIN employees em ON em.id = t.employee_id ${apJoin('asset-allocation')}`,
+  from: `asset_allocations t JOIN assets a ON a.id = t.asset_id ${BV} LEFT JOIN users em ON em.id = t.employee_id ${apJoin('asset-allocation')}`,
   unit: 't.unit_id',
   soft: 't.deleted_at',
   number: 't.alloc_no',
   status: 't.status',
-  search: ['t.alloc_no', 'a.asset_no', 'a.name', 't.department', 'em.first_name', 'em.last_name', 'em.emp_code'],
+  search: ['t.alloc_no', 'a.asset_no', 'a.name', 't.department', 'em.name'],
   order: 't.allocated_on DESC, t.alloc_no DESC',
   cols: {
     ...assetCols(),
     Location: t('COALESCE(t.location, a.location)'),
     'Allocation No': t('t.alloc_no'),
-    Employee: t(empName('em')),
+    Employee: t('em.name'),
     Department: t('t.department'),
     'Allocation Date': d('t.allocated_on'),
     'Condition Out': t('t.condition_out'),
+    'Handover Note': t('t.handover_doc'),
+    'Due Back': d('t.return_due'),
+    'Returned On': d('t.returned_on'),
+    'Condition In': t('t.condition_in'),
     Status: pill('t.status'),
     ...common('asset-allocation', 't.alloc_no'),
   },
@@ -127,16 +135,15 @@ const ALLOCATION: PageDef = {
     view('Allocation Register', ALLOC_REG, { panel: custodyPanel('Assets free to allocate and assets with someone') }),
     view('Employee Assignment', [...ASSET5.slice(0, 5), 'Employee', 'Department', 'Status', 'Allocation No', 'Allocation Date', 'Actions']),
     view('Department Location', ALLOC_ASSET, { order: 't.department, t.location, t.alloc_no DESC' }),
-    view('Handover', ALLOC_ASSET),
-    view('Return', ALLOC_ASSET, { where: [`t.status = 'RETURNED'`], order: 't.returned_on DESC NULLS LAST' }),
-    view('Allocation History', ALLOC_REG, { panel: custodyPanel('Assets free to allocate and assets with someone') }),
+    view('Handover', ['Allocation No', 'Asset', 'Employee', 'Department', 'Location', 'Allocation Date', 'Condition Out', 'Handover Note', 'Due Back', 'Status', 'Actions']),
+    view('Return', ['Allocation No', 'Asset', 'Employee', 'Allocation Date', 'Returned On', 'Condition Out', 'Condition In', 'Status', 'Actions'], { where: [`t.status = 'RETURNED'`], order: 't.returned_on DESC NULLS LAST' }),
+    view('Allocation History', ['Allocation No', 'Asset', 'Employee', 'Department', 'Allocation Date', 'Returned On', 'Status', 'Actions'], { panel: custodyPanel('Assets free to allocate and assets with someone') }),
   ],
 };
 
 const TR_REG = ['Transfer No', 'Asset', 'From Employee', 'From Location', 'To Employee', 'To Location', 'Request Date', 'Status', 'Actions'];
-const TR_ASSET = [...ASSET5, 'Transfer No', 'From Employee', 'From Location', 'To Employee', 'To Location', 'Request Date', 'Status', 'Actions'];
 const TRANSFER: PageDef = {
-  from: `asset_transfers t JOIN assets a ON a.id = t.asset_id ${BV} LEFT JOIN units fu ON fu.id = t.from_unit_id LEFT JOIN employees te ON te.id = t.to_employee_id ${apJoin('asset-transfer')}`,
+  from: `asset_transfers t JOIN assets a ON a.id = t.asset_id ${BV} LEFT JOIN units fu ON fu.id = t.from_unit_id LEFT JOIN users te ON te.id = t.to_employee_id LEFT JOIN users vu ON vu.id = t.verified_by_id LEFT JOIN cost_centers tc ON tc.id = t.to_cost_centre_id ${apJoin('asset-transfer')}`,
   unit: 't.unit_id',
   soft: 't.deleted_at',
   number: 't.tr_no',
@@ -146,9 +153,15 @@ const TRANSFER: PageDef = {
   cols: {
     ...assetCols(),
     'Transfer No': t('t.tr_no'),
-    'From Employee': none(),
+    'From Employee': t(`(SELECT fu2.name FROM asset_allocations fa JOIN users fu2 ON fu2.id = fa.employee_id
+      WHERE fa.asset_id = t.asset_id AND fa.deleted_at IS NULL AND fa.allocated_on <= t.request_date ORDER BY fa.allocated_on DESC, fa.created_at DESC LIMIT 1)`),
+    'To Cost Centre': t(`tc.code || ' - ' || tc.name`),
+    'Transfer Date': d('t.transfer_date'),
+    'Approval State': pill('t.approval_status'),
+    'Verified By': t('vu.name'),
+    Condition: t('t.condition'),
     'From Location': t('fu.name'),
-    'To Employee': t(empName('te')),
+    'To Employee': t('te.name'),
     'To Location': t('t.to_location'),
     'Request Date': d('t.request_date'),
     Status: pill('t.status'),
@@ -158,11 +171,11 @@ const TRANSFER: PageDef = {
   compact: TR_REG,
   views: [
     view('Transfer Requests', TR_REG, { panel: custodyPanel('Assets free to allocate and assets with someone') }),
-    view('Source Custodian', TR_ASSET),
-    view('Destination Custodian', TR_ASSET, { order: 't.to_location, t.tr_no DESC' }),
-    view('Approval', TR_REG, { where: [`t.approval_status IN ('PENDING','APPROVED','REJECTED')`] }),
-    view('Physical Verification', TR_ASSET, { order: `(t.verified_by_id IS NULL) DESC, t.request_date DESC` }),
-    view('Transfer History', TR_REG, { panel: custodyPanel('Assets free to allocate and assets with someone') }),
+    view('Source Custodian', ['Transfer No', 'Asset', 'From Employee', 'From Location', 'Request Date', 'Status', 'Actions']),
+    view('Destination Custodian', ['Transfer No', 'Asset', 'To Employee', 'To Location', 'To Cost Centre', 'Status', 'Actions'], { order: 't.to_location, t.tr_no DESC' }),
+    view(/^approvals?$/i, ['Transfer No', 'Asset', 'To Location', 'Request Date', 'Approval State', 'Status', 'Actions'], { where: [`t.approval_status IN ('PENDING','APPROVED','REJECTED')`] }),
+    view('Physical Verification', ['Transfer No', 'Asset', 'To Location', 'Condition', 'Verified By', 'Transfer Date', 'Status', 'Actions'], { order: `(t.verified_by_id IS NULL) DESC, t.request_date DESC` }),
+    view('Transfer History', ['Transfer No', 'Asset', 'From Location', 'To Location', 'Request Date', 'Transfer Date', 'Status', 'Actions'], { panel: custodyPanel('Assets free to allocate and assets with someone') }),
   ],
 };
 
@@ -206,6 +219,12 @@ const MAINTENANCE: PageDef = {
     'Parts Cost': m(`(SELECT sum(s.amount) FROM mwo_spares s WHERE s.wo_id = t.id)`),
     'Labor Cost': m(`(SELECT sum(l.amount) FROM mwo_labour l WHERE l.wo_id = t.id)`),
     Equipment: t('a.asset_no'),
+    'Planned Start': d('t.planned_start'),
+    'Approval State': pill('t.approval_status'),
+    Priority: t('t.priority'),
+    'Warranty Ends': d('a.warranty_end'),
+    Breakdowns: n(`(SELECT count(*) FROM maint_work_orders w2 WHERE w2.asset_id = t.asset_id AND w2.wo_type = 'BREAKDOWN' AND w2.deleted_at IS NULL)`),
+    'Downtime Hours': n(`(SELECT round(sum(e.duration_min) / 60.0, 1) FROM downtime_events e WHERE e.asset_id = t.asset_id AND e.deleted_at IS NULL)`),
     Status: pill('t.status'),
     ...common('asset-maintenance', 't.mwo_no'),
   },
@@ -213,13 +232,16 @@ const MAINTENANCE: PageDef = {
   compact: MNT_ASSET,
   views: [
     view('Asset Maintenance', MNT_REG, { panel: mntPanel() }),
-    view('Service Schedule', MNT_ASSET, { order: 't.planned_start NULLS LAST, t.mwo_no' }),
+    view('Service Schedule', ['Service No', 'Asset', 'Service Type', 'Priority', 'Planned Start', 'Due Date', 'Status', 'Actions'], { order: 't.planned_start NULLS LAST, t.mwo_no' }),
     view('Work History', MNT_ASSET, { where: [`t.status IN ('COMPLETED','CLOSED')`], order: 't.actual_end DESC NULLS LAST' }),
     view('Service Cost', ['Parts Cost', 'Labor Cost', 'Service No', 'Asset', 'Service Type', 'Due Date', 'Service Date', 'Status', 'Actions'], {
       order: `(SELECT COALESCE(sum(s.amount), 0) FROM mwo_spares s WHERE s.wo_id = t.id) DESC, t.mwo_no DESC`,
     }),
-    view('Warranty AMC Link', MNT_ASSET, { order: `(a.warranty_end IS NOT NULL) DESC, a.warranty_end, t.mwo_no DESC` }),
-    view('Asset Health', MNT_ASSET, { order: `(t.wo_type = 'BREAKDOWN') DESC, t.planned_start DESC NULLS LAST` }),
+    view('Warranty AMC Link', ['Service No', 'Asset', 'Service Type', 'Warranty Ends', 'Vendor Technician', 'Status', 'Actions'], { order: `(a.warranty_end IS NOT NULL) DESC, a.warranty_end, t.mwo_no DESC` }),
+    view('Approvals', ['Service No', 'Asset', 'Service Type', 'Due Date', 'Approval State', 'Status', 'Actions'], {
+      where: [`t.approval_status IN ('PENDING','APPROVED','REJECTED')`],
+    }),
+    view('Asset Health', ['Service No', 'Asset', 'Service Type', 'Breakdowns', 'Downtime Hours', 'Service Date', 'Status', 'Actions'], { order: `(t.wo_type = 'BREAKDOWN') DESC, t.planned_start DESC NULLS LAST` }),
   ],
 };
 
@@ -248,6 +270,7 @@ const DEPRECIATION: PageDef = {
     'Closing Book Value': m(runSum('closing_value')),
     Method: t(`(SELECT string_agg(DISTINCT l.method, ', ') FROM depreciation_run_lines l WHERE l.run_id = t.id)`),
     Rate: n(`(SELECT round(avg(l.rate), 2) FROM depreciation_run_lines l WHERE l.run_id = t.id)`),
+    'Useful Life (months)': n(`(SELECT round(avg(bp.life_months)) FROM depreciation_run_lines l JOIN asset_book_profile bp ON bp.asset_id = l.asset_id AND bp.area = t.area WHERE l.run_id = t.id)`),
     Status: pill('t.status'),
     ...common('asset-depreciation', 't.run_no'),
   },
@@ -256,8 +279,8 @@ const DEPRECIATION: PageDef = {
   views: [
     view('Depreciation Register', DEP_REG),
     view('Book Value', [...ASSET5, 'Opening Book Value', 'Rate', 'Closing Book Value', 'Run No', 'Period', 'Depreciable Base', 'Status', 'Actions']),
-    view('Useful Life', DEP_REG),
-    view('Method & Rate', DEP_REG, { order: `${runSum('rate')} DESC NULLS LAST` }),
+    view('Useful Life', ['Run No', 'Period', 'Asset', 'Useful Life (months)', 'Method', 'Depreciation', 'Status', 'Actions']),
+    view('Method & Rate', ['Run No', 'Period', 'Asset', 'Method', 'Rate', 'Depreciation', 'Status', 'Actions'], { order: `${runSum('rate')} DESC NULLS LAST` }),
     view('Monthly Posting', ['Run No', 'Period', 'Asset', 'Opening Book Value', 'Depreciable Base', 'Method', 'Rate', 'Status', 'Actions'], {
       panel: {
         title: 'Depreciation posted to the books',
@@ -277,7 +300,7 @@ const DEPRECIATION: PageDef = {
         ],
       },
     }),
-    view('Depreciation Forecast', DEP_REG),
+    view('Depreciation Forecast', ['Run No', 'Period', 'Opening Book Value', 'Depreciation', 'Closing Book Value', 'Status', 'Actions']),
   ],
 };
 
@@ -297,6 +320,8 @@ const DISPOSAL: PageDef = {
     'Disposal No': t('t.disp_no'),
     'Request Date': d('t.request_date'),
     'Disposal Method': t('t.method'),
+    'Disposal Date': d('t.disposal_date'),
+    'Approval State': pill('t.approval_status'),
     'Sale Scrap Value': m('t.sale_value'),
     'Gain Loss': m('t.gain_loss'),
     Status: pill('t.status'),
@@ -312,9 +337,10 @@ const DISPOSAL: PageDef = {
     view('Sale Scrap Value', ['Sale Scrap Value', 'Book Value', 'Disposal No', 'Asset', 'Request Date', 'Disposal Method', 'Gain Loss', 'Status', 'Actions'], {
       order: 't.sale_value DESC, t.disp_no DESC',
     }),
-    view('Gain Loss', DISP_REG, { order: 'abs(t.gain_loss) DESC NULLS LAST' }),
-    view('Asset Derecognition', DISP_REG, { where: [`t.status = 'POSTED'`] }),
+    view('Gain Loss', ['Disposal No', 'Asset', 'Book Value', 'Sale Scrap Value', 'Gain Loss', 'Status', 'Actions'], { order: 'abs(t.gain_loss) DESC NULLS LAST' }),
+    view('Asset Derecognition', ['Disposal No', 'Asset', 'Disposal Date', 'Disposal Method', 'Book Value', 'Gain Loss', 'Status', 'Actions'], { where: [`t.status = 'POSTED'`] }),
     view('Disposal Audit', DISP_REG, { audit: true }),
+    view('Approvals', ['Disposal No', 'Asset', 'Disposal Method', 'Sale Scrap Value', 'Approval State', 'Status', 'Actions'], { where: [`t.approval_status IN ('PENDING','APPROVED','REJECTED')`] }),
   ],
 };
 
@@ -339,6 +365,7 @@ const QR: PageDef = {
     'Printed Date': d('t.printed_at'),
     'Printed By': t('pu.name'),
     'Last Scan': tm(lastScan),
+    Scans: n(`(SELECT count(*) FROM asset_scans sc WHERE sc.asset_id = a.id)`),
     Status: pill(QR_STATUS),
     ...common('asset-qr', 't.token'),
   },
@@ -348,8 +375,8 @@ const QR: PageDef = {
     view('QR Register', QR_REG),
     view('Label Generation', QR_REG),
     view('Print Queue', QR_REG, { where: [`t.reprint_of_id IS NOT NULL`] }),
-    view('Scan History', QR_REG, { order: `${lastScan} DESC NULLS LAST` }),
-    view('Asset Verification', QR_REG, { order: `${lastScan} NULLS FIRST` }),
+    view('Scan History', ['QR Code', 'Asset ID', 'Asset Name', 'Last Scan', 'Scans', 'Status', 'Actions'], { order: `${lastScan} DESC NULLS LAST` }),
+    view('Asset Verification', ['Asset ID', 'Asset Name', 'Location', 'Last Scan', 'Scans', 'Status', 'Actions'], { order: `${lastScan} NULLS FIRST` }),
     view('Invalid Scans', QR_REG, {
       where: [`EXISTS (SELECT 1 FROM asset_scans sc WHERE sc.asset_id = a.id AND NOT sc.valid)`],
       panel: exceptionPanel({
@@ -374,7 +401,7 @@ const QR: PageDef = {
 const MASTER_REG = [...ASSET5, 'Asset ID', 'Asset Name', 'Category', 'Department', 'Custodian', 'Purchase Date', 'Status', 'Actions'];
 const MASTER: PageDef = {
   from: `assets t LEFT JOIN asset_categories ac ON ac.id = t.category_id LEFT JOIN v_asset_book_value bv ON bv.asset_id = t.id
-    LEFT JOIN LATERAL (SELECT ${empName('ce')} AS name FROM asset_allocations aa JOIN employees ce ON ce.id = aa.employee_id
+    LEFT JOIN LATERAL (SELECT ce.name FROM asset_allocations aa JOIN users ce ON ce.id = aa.employee_id
       WHERE aa.asset_id = t.id AND aa.status = 'ALLOCATED' AND aa.deleted_at IS NULL ORDER BY aa.allocated_on DESC LIMIT 1) cu ON true
     ${apJoin('asset-master')}`,
   unit: 't.unit_id',
@@ -392,6 +419,12 @@ const MASTER: PageDef = {
     'Asset ID': t('t.asset_no'),
     'Asset Name': t('t.name'),
     Category: t('ac.name'),
+    Class: t('ac.asset_class'),
+    Kind: t('t.asset_kind'),
+    Criticality: t('t.criticality'),
+    'Serial No': t('t.serial_no'),
+    'Warranty Ends': d('t.warranty_end'),
+    'Label Printed': d(`(SELECT max(q.printed_at) FROM asset_qr_labels q WHERE q.asset_id = t.id)`),
     Department: t('t.department'),
     Custodian: t('cu.name'),
     'Purchase Date': d('COALESCE(t.put_to_use_date, t.commission_date)'),
@@ -402,11 +435,11 @@ const MASTER: PageDef = {
   compact: MASTER_REG,
   views: [
     view('Asset Register', MASTER_REG),
-    view('Classification', MASTER_REG, { order: 'ac.name, t.asset_no' }),
-    view('Location & Custodian', MASTER_REG, { order: 't.location, t.asset_no' }),
-    view('Financial Details', MASTER_REG, { order: 'bv.cost DESC NULLS LAST, t.asset_no' }),
-    view('Documents & QR', MASTER_REG),
-    view('Lifecycle Status', MASTER_REG, { order: 't.status, t.asset_no' }),
+    view('Classification', ['Asset ID', 'Asset Name', 'Category', 'Class', 'Kind', 'Criticality', 'Status', 'Actions'], { order: 'ac.name, t.asset_no' }),
+    view('Location & Custodian', ['Asset ID', 'Asset Name', 'Location', 'Department', 'Custodian', 'Status', 'Actions'], { order: 't.location, t.asset_no' }),
+    view('Financial Details', ['Asset ID', 'Asset Name', 'Category', 'Cost', 'Depreciation', 'Book Value', 'Purchase Date', 'Status', 'Actions'], { order: 'bv.cost DESC NULLS LAST, t.asset_no' }),
+    view('Documents & QR', ['Asset ID', 'Asset Name', 'Serial No', 'Label Printed', 'Docs', 'Status', 'Actions']),
+    view('Lifecycle Status', ['Asset ID', 'Asset Name', 'Status', 'Purchase Date', 'Warranty Ends', 'Actions'], { order: 't.status, t.asset_no' }),
   ],
 };
 

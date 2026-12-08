@@ -13,6 +13,7 @@ import { lookupPage } from '../../lib/registry';
 import { getJson } from '../../lib/scmApi';
 import { workApi, type Dept, type InboxCounts, type Movement, type WorkRule } from '../../lib/workApi';
 import { deptFromPage, deptLabelFromPage } from './DeptMailboxPage';
+import { MovementOpen } from './MovementOpen';
 
 const when = (iso: string | null): string => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const pretty = (s: string): string => s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -288,7 +289,7 @@ export function DeptWorkCenterPage({ pageId }: { pageId: string }) {
                   <div className="muted">{m.priority}</div>
                 </td>
                 <td>
-                  <Link to={`/m/${m.doc_type}`}>{m.doc_no ?? m.doc_type}</Link>
+                  <MovementOpen movement={m}>{m.doc_no ?? m.doc_type}</MovementOpen>
                   <div className="muted">{lookupPage(m.doc_type)?.item.title ?? m.doc_type}</div>
                 </td>
                 <td>{`${m.from_department} → ${m.to_department}`}</td>
@@ -299,9 +300,9 @@ export function DeptWorkCenterPage({ pageId }: { pageId: string }) {
                 <td>{m.state === 'WAITING_APPROVAL' ? 'Waiting for approval' : m.is_late ? `Late · ${when(m.sla_due_at)}` : m.sla_due_at ? `Due ${when(m.sla_due_at)}` : '—'}</td>
                 <td className="row-actions">
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                    <Link to={`/m/${m.doc_type}`} className="btn sm" aria-label={`View ${m.doc_no ?? m.number}`}>
+                    <MovementOpen movement={m} className="btn sm" label={`View ${m.doc_no ?? m.number}`}>
                       View
-                    </Link>
+                    </MovementOpen>
                     <Link to={`/m/dept-inbox-${slug}`} className="btn sm">
                       Open Inbox
                     </Link>

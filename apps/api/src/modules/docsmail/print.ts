@@ -74,6 +74,29 @@ export const CATALOG: readonly CatalogDoc[] = [
  * Word / PDF / Excel and the Docs upload of their rows read the table row directly (no 'own storage' refusal).
  */
 export const TYPED_DOCS: readonly CatalogDoc[] = [
+  { pageId: 'asset-master', title: 'Asset', group: 'Assets', table: 'assets', numberCol: 'asset_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'asset-capitalization', title: 'Asset Capitalisation', group: 'Assets', table: 'asset_capitalisations', numberCol: 'cap_no', dateCol: 'capitalisation_date', statusCol: 'status', unitCol: 'unit_id', lines: { table: 'asset_cap_cost_lines', fk: 'cap_id' } },
+  { pageId: 'asset-allocation', title: 'Asset Hand-over', group: 'Assets', table: 'asset_allocations', numberCol: 'alloc_no', dateCol: 'allocated_on', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'asset-transfer', title: 'Asset Transfer', group: 'Assets', table: 'asset_transfers', numberCol: 'tr_no', dateCol: 'request_date', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'asset-maintenance', title: 'Maintenance Work Order', group: 'Assets', table: 'maint_work_orders', numberCol: 'mwo_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'asset-depreciation', title: 'Depreciation Run', group: 'Assets', table: 'depreciation_runs', numberCol: 'run_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id', lines: { table: 'depreciation_run_lines', fk: 'run_id' } },
+  { pageId: 'asset-disposal', title: 'Asset Disposal', group: 'Assets', table: 'asset_disposals', numberCol: 'disp_no', dateCol: 'request_date', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'asset-qr', title: 'Asset QR Label', group: 'Assets', table: 'asset_qr_labels', numberCol: 'token', dateCol: 'printed_at', statusCol: '', unitCol: 'unit_id', unitSql: 'SELECT a.unit_id FROM assets a WHERE a.id = t.asset_id' },
+  { pageId: 'log-transporters', title: 'Transporter', group: 'Logistics', table: 'suppliers', numberCol: 'code', dateCol: 'created_at', statusCol: 'status', unitCol: null },
+  { pageId: 'log-routes', title: 'Route', group: 'Logistics', table: 'routes', numberCol: 'code', dateCol: 'created_at', statusCol: 'status', unitCol: null, lines: { table: 'route_stops', fk: 'route_id' } },
+  { pageId: 'log-freight', title: 'Freight Calculation', group: 'Logistics', table: 'freight_calculations', numberCol: 'calc_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id', totalCol: 'total_amount' },
+  { pageId: 'log-tracking', title: 'Shipment Tracking', group: 'Logistics', table: 'shipments', numberCol: 'shipment_no', dateCol: 'planned_dispatch_at', statusCol: 'status', unitCol: 'unit_id', lines: { table: 'tracking_events', fk: 'shipment_id' } },
+  { pageId: 'log-pod', title: 'Proof of Delivery', group: 'Logistics', table: 'pods', numberCol: 'receiver_name', dateCol: 'delivered_at', statusCol: '', unitCol: 'unit_id', unitSql: 'SELECT s.unit_id FROM shipments s WHERE s.id = t.shipment_id', lines: { table: 'pod_lines', fk: 'pod_id' } },
+  { pageId: 'customer-receipts', title: 'Customer Material Receipt', group: 'Logistics', table: 'pods', numberCol: 'receiver_name', dateCol: 'delivered_at', statusCol: '', unitCol: 'unit_id', unitSql: 'SELECT s.unit_id FROM shipments s WHERE s.id = t.shipment_id', lines: { table: 'pod_lines', fk: 'pod_id' } },
+  { pageId: 'container-track', title: 'Container', group: 'Logistics', table: 'containers', numberCol: 'container_no', dateCol: 'created_at', statusCol: 'current_status', unitCol: null, lines: { table: 'container_movements', fk: 'container_id' } },
+  { pageId: 'fleet-vehicles', title: 'Vehicle', group: 'Logistics', table: 'vehicles', numberCol: 'reg_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'fleet-drivers', title: 'Driver', group: 'Logistics', table: 'drivers', numberCol: 'name', dateCol: 'created_at', statusCol: 'status', unitCol: null },
+  { pageId: 'fleet-fuel', title: 'Fuel Entry', group: 'Logistics', table: 'fuel_logs', numberCol: 'fuel_no', dateCol: 'filled_at', statusCol: 'status', unitCol: 'unit_id', totalCol: 'amount' },
+  { pageId: 'fleet-service', title: 'Vehicle Service Job', group: 'Logistics', table: 'vehicle_services', numberCol: 'service_no', dateCol: 'service_date', statusCol: 'status', unitCol: 'unit_id', lines: { table: 'vehicle_service_lines', fk: 'service_id' }, totalCol: 'total_amount' },
+  { pageId: 'fleet-documents', title: 'Vehicle Document', group: 'Logistics', table: 'vehicle_documents', numberCol: 'doc_no', dateCol: 'expiry_date', statusCol: 'status', unitCol: 'unit_id', unitSql: 'SELECT v.unit_id FROM vehicles v WHERE v.id = t.vehicle_id' },
+  { pageId: 'gate-in', title: 'Inward Gate Pass', group: 'Logistics', table: 'gate_passes', numberCol: 'pass_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id', lines: { table: 'gate_pass_lines', fk: 'gate_pass_id' } },
+  { pageId: 'gate-return', title: 'Returnable Gate Pass', group: 'Logistics', table: 'gate_passes', numberCol: 'pass_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id', lines: { table: 'gate_pass_lines', fk: 'gate_pass_id' } },
+  { pageId: 'gate-nonreturn', title: 'Non-Returnable Gate Pass', group: 'Logistics', table: 'gate_passes', numberCol: 'pass_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id', lines: { table: 'gate_pass_lines', fk: 'gate_pass_id' } },
   { pageId: 'scm-vendorquote', title: 'Vendor Quotation', group: 'Procurement', table: 'vendor_quotes', numberCol: 'number', dateCol: 'quote_date', statusCol: 'status', unitCol: 'unit_id', lines: { table: 'vendor_quote_lines', fk: 'quote_id' } },
   { pageId: 'scm-comparison', title: 'Vendor Comparison', group: 'Procurement', table: 'vendor_comparisons', numberCol: 'number', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'inv-items', title: 'Item Master', group: 'Inventory', table: 'items', numberCol: 'code', dateCol: 'created_at', statusCol: 'status', unitCol: null },
@@ -257,6 +280,19 @@ async function linkedNames(r: Row): Promise<{ facts: { label: string; value: str
     ['requested_by_id', 'Requester', 'SELECT name AS label FROM users WHERE id = $1::uuid'],
     ['preferred_supplier_id', 'Preferred Vendor', 'SELECT name AS label FROM suppliers WHERE id = $1::uuid'],
     ['payment_term_id', 'Payment Terms', 'SELECT name AS label FROM payment_terms WHERE id = $1::uuid'],
+    // logistics records: who carries it, on what and along which route
+    ['transporter_id', 'Transporter', 'SELECT name AS label FROM suppliers WHERE id = $1::uuid'],
+    ['vehicle_id', 'Vehicle', 'SELECT reg_no AS label FROM vehicles WHERE id = $1::uuid'],
+    ['driver_id', 'Driver', 'SELECT name AS label FROM drivers WHERE id = $1::uuid'],
+    ['route_id', 'Route', "SELECT code || ' - ' || name AS label FROM routes WHERE id = $1::uuid"],
+    ['shipment_id', 'Shipment', 'SELECT shipment_no AS label FROM shipments WHERE id = $1::uuid'],
+    // asset records: the person is a login, and a transfer names both plants
+    ['employee_id', 'Given to', 'SELECT name AS label FROM users WHERE id = $1::uuid'],
+    ['to_employee_id', 'To person', 'SELECT name AS label FROM users WHERE id = $1::uuid'],
+    ['from_unit_id', 'From plant', 'SELECT name AS label FROM units WHERE id = $1::uuid'],
+    ['to_unit_id', 'To plant', 'SELECT name AS label FROM units WHERE id = $1::uuid'],
+    ['to_cost_centre_id', 'To cost centre', "SELECT code || ' - ' || name AS label FROM cost_centers WHERE id = $1::uuid"],
+    ['category_id', 'Category', 'SELECT name AS label FROM asset_categories WHERE id = $1::uuid'],
   ];
   const facts: { label: string; value: string }[] = [];
   let order = '';
@@ -398,9 +434,15 @@ const LINE_TABLES: ReadonlySet<string> = new Set(['mfg_order_ops', 'mfg_order_ma
 const POSTED = /^(posted|approved|issued|released|closed|accepted|active|pass)$/i;
 
 /** Builds the model once: typed print builder first, then the generic record, then the table row of the catalog. */
-export async function buildPrintDto(caller: Caller, pageId: string, id: string): Promise<{ dto: PrintDto; status: string }> {
+export async function buildPrintDto(
+  caller: Caller,
+  pageId: string,
+  id: string,
+  /** set by the hand-over view, which has already checked that the caller's department is part of the hand-over */
+  opts: { handedOver?: boolean } = {},
+): Promise<{ dto: PrintDto; status: string }> {
   const user = accessUserOf(caller.auth.user);
-  if (!(await can(user, pageId, 'view'))) throw Errors.forbidden();
+  if (!opts.handedOver && !(await can(user, pageId, 'view'))) throw Errors.forbidden();
   if (pageId === 'hr-offer-letter') {
     const l = (await query(prisma, `SELECT * FROM issued_letters WHERE id = $1::uuid`, id))[0];
     if (!l || !caller.ctx.unitIds.includes(String(l.unit_id))) throw Errors.notFound('Letter not found.');

@@ -62,6 +62,10 @@ export const SALES_V40_IDS: ReadonlySet<string> = new Set([
   'sales-pricelist',
 ]);
 
+/** Warehouse, Logistics, Fleet and Gate pages (served by /fam, with their own analytics and reports). */
+export const isStockOrTransport = (pageId: string): boolean =>
+  /^(wms|log|fleet|gate|asset)-|^(container-track|customer-receipts|ops-visitors)$/.test(pageId);
+
 export interface V40Summary {
   total: number;
   byStatus: { status: string; count: number }[];
@@ -76,7 +80,7 @@ export interface V40Summary {
 
 /** Whole-set counts of a page (GET /sales/v40/:pageId/summary) for its Analytics and Reports tabs. */
 export async function getSalesV40Summary(pageId: string): Promise<V40Summary> {
-  return (await request<V40Summary>(`${pageId.startsWith('wms-') ? '/fam' : '/sales'}/v40/${pageId}/summary`)).data;
+  return (await request<V40Summary>(`${isStockOrTransport(pageId) ? '/fam' : '/sales'}/v40/${pageId}/summary`)).data;
 }
 
 export async function getSalesV40(pageId: string, p: V40Params): Promise<V40Page> {
@@ -192,8 +196,8 @@ export async function getSalesV40(pageId: string, p: V40Params): Promise<V40Page
       ...(meta.recordPage ? { recordPage: meta.recordPage } : {}),
     };
   } catch (err) {
-    // a warehouse page says what went wrong instead of looking empty
-    if (pageId.startsWith('wms-')) throw err;
+    // a warehouse or logistics page says what went wrong instead of looking empty
+    if (isStockOrTransport(pageId)) throw err;
     const profileFields = registry.profiles[pageId]?.fields ?? [];
     const cols: V40Column[] = profileFields.map((fld) => {
       const isNum = /amount|total|cost|price|gross|net|tax|gst|score|percent|%|qty|quantity|count|hours|rate|value/i.test(fld);

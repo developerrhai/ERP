@@ -87,7 +87,7 @@ export const PART2: DocSource[] = [
   { pageId: 'log-shipments', table: 'shipments', numberCol: 'shipment_no', statusCol: 'status', dateCol: 'planned_dispatch_at', unitCol: 'unit_id' },
   { pageId: 'log-tracking', table: 'shipments', numberCol: 'shipment_no', statusCol: 'status', dateCol: 'planned_dispatch_at', unitCol: 'unit_id' },
   { pageId: 'log-pod', table: 'pods', numberCol: 'receiver_name', dateCol: 'delivered_at' },
-  { pageId: 'customer-receipts', table: 'sales_receipts', numberCol: 'number', statusCol: 'status', dateCol: 'receipt_date', unitCol: 'unit_id' },
+  { pageId: 'customer-receipts', table: 'pods', numberCol: 'receiver_name', dateCol: 'delivered_at' },
   { pageId: 'fleet-vehicles', table: 'vehicles', numberCol: 'reg_no', statusCol: 'status', dateCol: 'created_at', unitCol: 'unit_id', where: 'deleted_at IS NULL' },
   { pageId: 'fleet-drivers', table: 'drivers', numberCol: 'name', statusCol: 'status', dateCol: 'created_at', where: 'deleted_at IS NULL' },
   { pageId: 'fleet-fuel', table: 'fuel_logs', numberCol: 'fuel_no', statusCol: 'status', dateCol: 'filled_at', unitCol: 'unit_id' },

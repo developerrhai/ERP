@@ -29,6 +29,7 @@ const comm = (pageId: string, channel?: string): DocSource => ({
 export const PART3: DocSource[] = [
   // Logistics / Fleet
   { pageId: 'gate-nonreturn', table: 'gate_passes', numberCol: 'pass_no', statusCol: 'status', dateCol: 'entry_at', unitCol: 'unit_id', where: `pass_type = 'NON_RETURNABLE' AND ${NOT_DELETED}` },
+  { pageId: 'ops-visitors', table: 'visitor_passes', numberCol: 'pass_no', statusCol: 'status', dateCol: 'visit_date', unitCol: 'unit_id' },
   { pageId: 'container-track', table: 'containers', numberCol: 'container_no', statusCol: 'current_status', dateCol: 'created_at' },
 
   // Business Documents / Integrated Plant Flow (all read work_movements)

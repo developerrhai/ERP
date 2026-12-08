@@ -2,7 +2,7 @@
 // complete with the counts. Used by the Work Orders screen and, with big buttons, by the tablet shop floor.
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
+import { toUiMessage } from '../../lib/errors';
 import { mget, mpost } from '../../lib/mfgApi';
 import type { Row } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
@@ -205,7 +205,7 @@ export function JobCardPanel({
                         setLog(null);
                         after();
                       })
-                      .catch((e: unknown) => setMsg(toUiError(e).message));
+                      .catch((e: unknown) => setMsg(toUiMessage(e)));
                   }}
                 >
                   Save

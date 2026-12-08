@@ -5,7 +5,7 @@ import { Modal } from '../../components/Modal';
 import type { ReactNode } from 'react';
 
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
+import { toUiMessage } from '../../lib/errors';
 import { Empty, ErrorBox } from '../finance/shared';
 
 export interface Col<T> {
@@ -80,7 +80,7 @@ export function Act({
         toast(ok ?? 'Done');
         done?.();
       })
-      .catch((e: unknown) => toast(toUiError(e).message))
+      .catch((e: unknown) => toast(toUiMessage(e)))
       .finally(() => setBusy(false));
   };
   return (
@@ -164,7 +164,7 @@ export function ReasonAct({
                     setReason('');
                     done?.();
                   })
-                  .catch((e: unknown) => setMsg(toUiError(e).message))
+                  .catch((e: unknown) => setMsg(toUiMessage(e)))
                   .finally(() => setBusy(false));
               }}
             >

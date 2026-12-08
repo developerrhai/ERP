@@ -89,14 +89,8 @@ import { FgPage, OrdersPage, WorkOrdersPage } from './mfg/OrderPages';
 import { MrpPage, ProductionPlansPage } from './mfg/PlanPages';
 import { CostingPage, ReworkPage, ScrapPage, WipPage } from './mfg/RegisterPages';
 import { ShopFloorPage } from './mfg/ShopFloor';
-import { AssetMasterPage, EquipmentPage, MachinesPage, QrPage } from './assets/AssetPages';
-import {
-  AllocationPage,
-  CapitalisationPage,
-  DepreciationPage,
-  DisposalPage,
-  TransferPage,
-} from './assets/DocPages';
+import { EquipmentPage, MachinesPage } from './assets/AssetPages';
+import { ASSET_DESK_PAGES, AssetDesk } from './assets/AssetDesk';
 import {
   AlertsPage as MaintAlertsPage,
   BreakdownPage,
@@ -134,9 +128,7 @@ import { TechnicianBoardPage } from './service/TechnicianBoardPage';
 import { MobileVisitsPage } from './service/MobileVisitsPage';
 import { AmcPage } from './service/AmcPage';
 import { WarrantyClaimsPage } from './service/WarrantyClaimsPage';
-import { LogisticsPage } from './logistics/LogisticsPage';
-import { FleetPage } from './logistics/FleetPage';
-import { GateKioskPage } from './logistics/GateKioskPage';
+import { LOGISTICS_DESK_PAGES, LogisticsDesk } from './logistics/LogisticsDesk';
 import { DmsPage } from './logistics/DmsPage';
 import { AutomationStudioPage } from './bi/AutomationStudioPage';
 import { CommCenterPage } from './bi/CommCenterPage';
@@ -181,7 +173,7 @@ import { ProcessExceptionsPage, SalesEnquiriesPage, StageGatesPage } from './spi
 import { IntegrationsPage, WebhooksPage } from './integrations/IntegrationPages';
 import { ApiKeysPage, CustomFieldsPage, FormRulesPage, HealthPage, LoginPoliciesPage, ModulePlantsPage, NumberingPage, SessionsPage, ViewAsPage } from './control/ControlPages';
 import { BillsPage, ClAttendancePage, ClCommandPage, ClWagesPage, CompliancePage, ContractorsPage, IncidentsPage, ClWorkOrdersPage, WorkersPage } from './contractlabour/ClPages';
-import { CanteenPage, HandoverPage, TasksPage, VisitorsPage } from './ops/OpsPages';
+import { CanteenPage, HandoverPage, TasksPage } from './ops/OpsPages';
 import { DevicesPage, LiveBoardPage, PoliciesPage, PunchSitesPage } from './attendance/AttendancePages';
 import { DeptMailPage, DocumentCenterPage, LettersPage, MailAutomationPage } from './docsmail/DocsMailPages';
 import { CertificatesPage } from './qms/CertificatesPage';
@@ -233,6 +225,8 @@ export const V40_ALIASES: readonly (readonly [RegExp, string])[] = [
   [/^cl-exit$/, '/m/cl-workers'],
   [/^fin-credit-notes$/, '/m/fin-creditnote'],
   [/^fin-debit-notes$/, '/m/fin-debitnote'],
+  // there is no Engineering department: its work is Manufacturing's
+  [/^dept-work-engineering$/, '/m/dept-work-production'],
   [/^fin-reconciliation$/, '/m/fin-bankreco'],
   [/^fin-cost-centers$/, '/m/fin-costcenter'],
   [/^fin-profit-centers$/, '/m/fin-profitcenter'],
@@ -317,6 +311,14 @@ function PageBody({
   // Warehouse / WMS pages inside their V40 tabs: one register with the same buttons everywhere (wms/WmsPage.tsx)
   if (WMS_PAGES.has(pageId)) {
     return <WmsPage pageId={pageId} title={page.item.title} sub={page.purpose ?? page.family.name} actions={actions} />;
+  }
+  // Logistics, Fleet, Gate and Visitor pages: the same register and buttons (logistics/LogisticsDesk.tsx)
+  if (LOGISTICS_DESK_PAGES.has(pageId)) {
+    return <LogisticsDesk pageId={pageId} actions={actions} />;
+  }
+  // Assets pages: the same register with the asset forms and steps (assets/AssetDesk.tsx)
+  if (ASSET_DESK_PAGES.has(pageId)) {
+    return <AssetDesk pageId={pageId} actions={actions} />;
   }
   // Quality / QMS pages of the v2 specification (qms/v2)
   if (QMS_V2_PAGES.has(pageId)) {
@@ -547,29 +549,6 @@ function PageBody({
       return <MtbfPage />;
     case 'maint-alerts':
       return <MaintAlertsPage actions={actions} />;
-    case 'asset-master':
-      return <AssetMasterPage actions={actions} />;
-    case 'asset-capitalization':
-      return <CapitalisationPage actions={actions} />;
-    case 'asset-allocation':
-      return <AllocationPage actions={actions} />;
-    case 'asset-transfer':
-      return <TransferPage actions={actions} />;
-    case 'asset-maintenance':
-      return (
-        <MaintWorkOrdersPage
-          actions={actions}
-          page="asset-maintenance"
-          base="/assets/maintenance"
-          title="Asset Maintenance"
-        />
-      );
-    case 'asset-depreciation':
-      return <DepreciationPage actions={actions} />;
-    case 'asset-disposal':
-      return <DisposalPage actions={actions} />;
-    case 'asset-qr':
-      return <QrPage actions={actions} />;
     case 'fin-trial':
       return <TrialBalancePage />;
     case 'fin-pnl':
@@ -734,39 +713,8 @@ function PageBody({
       return <WarrantyClaimsPage actions={actions} />;
 
     // Phase 18 Logistics, Fleet, Gate & DMS screens
-    case 'log-shipments':
-    case 'log-tracking':
-      return <LogisticsPage initialTab="SHIPMENTS" />;
-    case 'log-freight':
-      return <LogisticsPage initialTab="FREIGHT" />;
-    case 'log-routes':
-      return <LogisticsPage initialTab="ROUTES" />;
-    case 'log-transporters':
-      return <LogisticsPage initialTab="TRANSPORTERS" />;
-    case 'log-pod':
-      return <LogisticsPage initialTab="POD" />;
-    case 'customer-receipts':
-      return <LogisticsPage initialTab="POD" />;
-    case 'container-track':
-      return <LogisticsPage initialTab="CONTAINERS" />;
 
-    case 'fleet-vehicles':
-    case 'fleet-documents':
-      return <FleetPage initialTab="VEHICLES" />;
-    case 'fleet-drivers':
-      return <FleetPage initialTab="DRIVERS" />;
-    case 'fleet-fuel':
-      return <FleetPage initialTab="FUEL" />;
-    case 'fleet-service':
-      return <FleetPage initialTab="SERVICE" />;
 
-    case 'gate-in':
-      return <GateKioskPage initialMode="IN" />;
-    case 'gate-out':
-    case 'gate-nonreturn':
-      return <GateKioskPage initialMode="OUT" />;
-    case 'gate-return':
-      return <GateKioskPage initialMode="RETURN" />;
 
     case 'dms-folders':
     case 'dms-docs':
@@ -899,8 +847,6 @@ function PageBody({
       return <TasksPage />;
     case 'ops-shift-roster':
       return <HandoverPage />;
-    case 'ops-visitors':
-      return <VisitorsPage />;
     case 'ops-canteen':
       return <CanteenPage />;
     case 'hr-attendance-devices':

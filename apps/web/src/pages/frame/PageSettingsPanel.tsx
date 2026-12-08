@@ -1,6 +1,6 @@
 // The "⚙ Settings" tab that closes the tab strip of every page:
 //  1. Columns - tick what to show on this page's register; unticked columns are hidden for this user (saved).
-//  2. Lists - Items, Categories, Vendors and Manufacturers: add, rename or remove an entry; the company's lists are
+//  2. Lists (Inventory, Purchase and Master pages only) - Items, Categories, Vendors and Manufacturers: add, rename or remove an entry; the company's lists are
 //     saved on the server (needs the Admin Settings "controls" right; everybody else sees the lists read-only).
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../lib/api';
@@ -209,10 +209,15 @@ function ListEditor({
   );
 }
 
+/** Departments that keep no items or vendors: their Settings tab has the column choice only. */
+const NO_LISTS = /^(log|fleet|gate|container|customer|ops|wms|qms|quality|maint|mfg|plant|flow|sales|crm|fin|tax|pay|hr|proj|service|auto|dms|asset|dept|exec|admin)-/;
+
 export function PageSettingsPanel({ pageId }: { pageId: string }) {
+  const hasLists = !NO_LISTS.test(pageId);
   const [lists, setLists] = useState<PickLists | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (!hasLists) return;
     let live = true;
     listsApi
       .get()
@@ -221,13 +226,15 @@ export function PageSettingsPanel({ pageId }: { pageId: string }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [hasLists]);
 
   return (
     <div className="page-settings" data-testid="page-settings">
       <ColumnsSection pageId={pageId} />
       {error ? <p role="alert">{error}</p> : null}
-      {lists
+      {!hasLists
+        ? null
+        : lists
         ? LIST_KINDS.map((k) => <ListEditor key={k.kind} kind={k.kind} label={k.label} values={lists[k.kind]} onSaved={setLists} />)
         : !error
           ? <p className="muted">Loading lists…</p>

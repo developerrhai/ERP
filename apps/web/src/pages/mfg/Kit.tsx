@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Modal } from '../../components/Modal';
-import { toUiError } from '../../lib/errors';
+import { toUiError, toUiMessage } from '../../lib/errors';
 import { useToast } from '../../components/Toast';
-import { lookupWarehouseOptions, lookupWorkCentreOptions, saveMfgFile } from '../../lib/mfgApi';
+import { lookupWarehouseOptions, lookupWorkCentreOptions, mlist, saveMfgFile } from '../../lib/mfgApi';
 import type { Option } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
 import { ErrorBox } from '../finance/shared';
@@ -173,7 +173,11 @@ export function FormModal({
             onSubmit(out)
               .catch((e: unknown) => {
                 const u = toUiError(e);
-                setMsg(u.message);
+                // "fix the highlighted fields" is useless when the field at fault has no box here
+                const unseen = Object.entries(u.fields)
+                  .filter(([key]) => !fields.some((f) => f.key === key))
+                  .map(([, text]) => text);
+                setMsg(unseen.length ? unseen.join(' ') : u.message);
                 setErrors(u.fields);
               })
               .finally(() => setBusy(false));
@@ -289,11 +293,24 @@ export function FileButton({ path, name, label }: { path: string; name: string; 
       onClick={() => {
         setBusy(true);
         saveMfgFile(path, name)
-          .catch((e: unknown) => toast(toUiError(e).message))
+          .catch((e: unknown) => toast(toUiMessage(e)))
           .finally(() => setBusy(false));
       }}
     >
       {label}
     </button>
+  );
+}
+
+/** Plans and orders need a released BOM: say so as soon as the item is chosen, with the way to get one. */
+export function NoBomHint({ itemId }: { itemId: string }) {
+  const released = useLoad(() => mlist('/boms', { status: 'RELEASED' }), []);
+  const rows = released.data?.rows;
+  if (!rows || !itemId || rows.some((r) => String(r.itemId) === itemId) || rows.length >= 100) return null;
+  return (
+    <div className="field-error">
+      This item has no released bill of materials. Go to Bill of Materials, create it, press "Send for approval", and
+      have it released by an approver.
+    </div>
   );
 }

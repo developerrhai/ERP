@@ -148,61 +148,6 @@ export function HandoverPage() {
   );
 }
 
-// ---------------------------------------------------------------------------------------------- Visitors
-export function VisitorsPage() {
-  const toast = useToast();
-  const [tab, setTab] = useState<'register' | 'inside'>('register');
-  const list = useLoad(() => opsApi.visitors({}), []);
-  const inside = useLoad(() => (tab === 'inside' ? opsApi.inside() : Promise.resolve([])), [tab]);
-  const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ visitorName: '', company: '', mobile: '', purpose: '', visitDate: todayIst(), plannedOut: '', vehicleNo: '', idLast4: '' });
-  const [qr, setQr] = useState<string | null>(null);
-  async function run(fn: () => Promise<unknown>, ok: string) {
-    try {
-      await fn();
-      toast(ok);
-      list.reload();
-      inside.reload();
-    } catch (e) {
-      toast(errText(e));
-    }
-  }
-  const rows = tab === 'inside' ? inside.data ?? [] : list.data ?? [];
-  return (
-    <div className="dash-page">
-      <div className="page-head"><div><h1>Visitor Management</h1><p className="muted">Pre-register, host approves, gate checks in, check out. Only the last 4 characters of the ID are kept.</p></div><button type="button" className="btn primary" onClick={() => setAdding(true)}>＋ Pre-register</button></div>
-      <div role="tablist" className="tabs-row">{(['register', 'inside'] as const).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`btn${tab === t ? ' primary' : ''}`} onClick={() => setTab(t)}>{t === 'register' ? 'Visitor Register' : 'Inside Plant'}</button>)}</div>
-      {qr ? <p role="status">QR code for the gate (shown once): <code>{qr}</code></p> : null}
-      <table className="register-table"><thead><tr><th>Pass</th><th>Visitor</th><th>Host</th><th>Date</th><th>Planned out</th><th>Status</th><th /></tr></thead><tbody>
-        {rows.map((v) => (
-          <tr key={v.id} className={v.overstay ? 'unread' : undefined}>
-            <td>{v.pass_no}</td><td>{v.visitor_name}{v.company ? ` · ${v.company}` : ''}<div className="muted">{v.purpose}</div></td><td>{v.host}</td><td>{day(v.visit_date)}</td>
-            <td>{when(v.planned_out)}{v.overstay ? <span className="rag rag-red"> Overstay</span> : null}</td><td>{v.status}{v.minutes_inside !== undefined ? ` · ${v.minutes_inside} min` : ''}</td>
-            <td className="row-actions">
-              {v.status === 'PRE_REGISTERED' ? <><button type="button" className="btn primary" onClick={() => void run(() => opsApi.visitorAction(v.id, 'approve'), 'Approved.')}>Approve</button><button type="button" className="btn" onClick={() => void run(() => opsApi.visitorAction(v.id, 'reject'), 'Rejected.')}>Reject</button></> : null}
-              {v.status === 'APPROVED' ? <><button type="button" className="btn primary" onClick={() => void run(() => opsApi.checkIn({ id: v.id }), 'Checked in.')}>Check in</button><button type="button" className="btn" onClick={() => void opsApi.qr(v.id).then((r) => setQr(r.token), (e: unknown) => toast(errText(e)))}>QR</button></> : null}
-              {v.status === 'INSIDE' ? <button type="button" className="btn" onClick={() => void run(() => opsApi.visitorAction(v.id, 'check-out'), 'Checked out.')}>Check out</button> : null}
-            </td>
-          </tr>
-        ))}
-        {rows.length === 0 ? <tr><td colSpan={7}>No visitors.</td></tr> : null}
-      </tbody></table>
-      {adding ? (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Pre-register visitor">
-          <div className="modal">
-            <h2>Pre-register a visitor</h2>
-            {([['visitorName', 'Visitor name'], ['company', 'Company'], ['mobile', 'Mobile'], ['purpose', 'Purpose'], ['vehicleNo', 'Vehicle no.'], ['idLast4', 'ID: last 4 characters only']] as const).map(([k, l]) => <label key={k}>{l}<input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
-            <label>Visit date<DateField value={f.visitDate} onChange={(e) => setF({ ...f, visitDate: e.target.value })} /></label>
-            <label>Planned out<input type="datetime-local" value={f.plannedOut} onChange={(e) => setF({ ...f, plannedOut: e.target.value })} /></label>
-            <div className="modal-actions"><button type="button" className="btn" onClick={() => setAdding(false)}>Cancel</button>
-              <button type="button" className="btn primary" onClick={() => void run(() => opsApi.addVisitor({ visitorName: f.visitorName, company: f.company || null, mobile: f.mobile || null, purpose: f.purpose, visitDate: f.visitDate, plannedOut: f.plannedOut ? new Date(f.plannedOut).toISOString() : null, vehicleNo: f.vehicleNo || null, idLast4: f.idLast4 || null }).then(() => setAdding(false)), 'Pass created.')}>Save</button></div>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------------------------------------- Canteen (counter + rates + month)
 export function CanteenPage() {
   const toast = useToast();

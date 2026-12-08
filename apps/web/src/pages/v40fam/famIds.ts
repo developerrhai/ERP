@@ -140,12 +140,24 @@ const NOUNS: Record<string, string> = {
   'scm-approval': 'Purchase Approval',
 };
 
+/** Why a row's Edit button is greyed out. */
+const LOCKED_EDIT: Record<string, string> = {
+  'asset-master': 'A disposed asset can no longer be edited.',
+  'asset-capitalization': 'Only a draft can be edited.',
+  'asset-allocation': 'The asset was taken back, so the hand-over can no longer be edited.',
+  'asset-transfer': 'Only a draft can be edited.',
+  'asset-maintenance': 'Only a planned job can be edited.',
+  'asset-depreciation': 'A run is calculated, not typed. To change it, reverse it and run the month again.',
+  'asset-disposal': 'Only a draft can be edited.',
+  'asset-qr': 'A printed label is not edited. Print a new label if the asset details change.',
+};
+
 export const FAM_V40_IDS: ReadonlySet<string> = new Set(Object.keys(NOUNS));
 
-export const FAM_PAGE_CFG: Record<string, { noun: string; print?: boolean; move?: boolean }> = Object.fromEntries(
+export const FAM_PAGE_CFG: Record<string, { noun: string; print?: boolean; move?: boolean; locked?: { edit: string } }> = Object.fromEntries(
   Object.entries(NOUNS).map(([id, noun]) => [
     id,
-    // every warehouse page prints and e-mails its rows and moves them to the next department
-    id.startsWith('wms-') ? { noun, print: true, move: true } : id === 'gate-out' || id === 'log-shipments' || id.startsWith('sales-') || id.startsWith('crm-') || id.startsWith('tax-') || id.startsWith('inv-') || id.startsWith('auto-') || id.startsWith('pay-') || id.startsWith('fin-') || id.startsWith('scm-') ? { noun, print: true } : { noun },
+    // every warehouse, logistics and asset page prints and e-mails its rows and moves them to the next department
+    /^(wms|log|fleet|gate|asset)-|^(container-track|customer-receipts|ops-visitors)$/.test(id) ? { noun, print: true, move: true, ...(LOCKED_EDIT[id] ? { locked: { edit: LOCKED_EDIT[id] } } : {}) } : id.startsWith('sales-') || id.startsWith('crm-') || id.startsWith('tax-') || id.startsWith('inv-') || id.startsWith('auto-') || id.startsWith('pay-') || id.startsWith('fin-') || id.startsWith('scm-') ? { noun, print: true } : { noun },
   ]),
 );

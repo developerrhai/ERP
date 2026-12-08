@@ -8,7 +8,8 @@ export function dataEnvelope(_req: Request, res: Response, next: NextFunction): 
   res.json = ((body?: unknown): Response => {
     const isEnveloped =
       body !== null && typeof body === 'object' && !Array.isArray(body) && 'data' in (body as object);
-    return original(isEnveloped || body === undefined ? body : { data: body });
+    // a refusal keeps its own { error } shape: wrapped, the screens could only say "Something went wrong"
+    return original(isEnveloped || body === undefined || res.statusCode >= 400 ? body : { data: body });
   }) as typeof res.json;
   next();
 }

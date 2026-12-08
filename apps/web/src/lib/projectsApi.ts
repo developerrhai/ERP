@@ -22,6 +22,8 @@ export interface Project {
   billing_type: string;
   status: 'DRAFT' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'CLOSED';
   approved_budget?: number;
+  so_numbers?: string;
+  client_po_nos?: string;
   actual_cost?: number;
   milestones?: any[];
   team?: any[];

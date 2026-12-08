@@ -14,6 +14,9 @@ import { isElevated, usersOf } from '../work/service';
 const S = (v: unknown): string => String(v ?? '');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** The id the "Logistics" entry of the department list carries; it delivers to the Warehouse department. */
+const LOGISTICS_MAILBOX = '00000000-0000-4000-8000-000000000106';
+
 export const DEFAULT_SUBJECT = 'Department Document • Review / Action';
 export const DEFAULT_BODY = 'Please review the attached ERP document(s) and complete the required action.';
 
@@ -35,7 +38,10 @@ async function holdsPlant(userId: string, unitId: string): Promise<boolean> {
 
 export const mailService27 = {
   async departments(): Promise<{ id: string; name: string }[]> {
-    return (await query(prisma, `SELECT id::text AS id, name FROM departments ORDER BY name`)).map((d) => ({ id: S(d.id), name: S(d.name) }));
+    const list = (await query(prisma, `SELECT id::text AS id, name FROM departments ORDER BY name`)).map((d) => ({ id: S(d.id), name: S(d.name) }));
+    // Logistics has its own Inbox but its people belong to Warehouse: mail can be addressed to it by name
+    if (!list.some((d) => d.name.toLowerCase() === 'logistics')) list.push({ id: LOGISTICS_MAILBOX, name: 'Logistics' });
+    return list.sort((a, b) => a.name.localeCompare(b.name));
   },
 
   /** Compose and send an internal message. */
@@ -55,7 +61,10 @@ export const mailService27 = {
     const recipients = new Map<string, string>();
     const toNames: string[] = [];
     for (const dep of b.toDepartmentIds ?? []) {
-      const d = (await query(prisma, `SELECT id::text AS id, name FROM departments WHERE id = $1::uuid`, dep))[0];
+      const d =
+        dep === LOGISTICS_MAILBOX
+          ? (await query(prisma, `SELECT id::text AS id, 'Logistics' AS name FROM departments WHERE lower(name) = 'warehouse'`))[0]
+          : (await query(prisma, `SELECT id::text AS id, name FROM departments WHERE id = $1::uuid`, dep))[0];
       if (!d) throw Errors.validation({ to: 'That department does not exist.' });
       toNames.push(S(d.name));
       for (const u of await usersOf(prisma, S(d.id), unitId)) recipients.set(u.id, u.name);
@@ -102,7 +111,8 @@ export const mailService27 = {
       prisma,
       `${select}
         WHERE m.unit_id = ANY($2::uuid[]) AND (
-              (lower($3) = ANY(string_to_array(lower(COALESCE(m.to_department, '')), ', ')) AND ($4::boolean OR $1::uuid = ANY(m.to_user_ids)))
+              ((lower($3) = ANY(string_to_array(lower(COALESCE(m.to_department, '')), ', '))
+                 OR (lower($3) = 'warehouse' AND 'logistics' = ANY(string_to_array(lower(COALESCE(m.to_department, '')), ', ')))) AND ($4::boolean OR $1::uuid = ANY(m.to_user_ids)))
            OR ($5::boolean AND m.to_department IS NULL AND $1::uuid = ANY(m.to_user_ids)))
         ORDER BY m.created_at DESC LIMIT 100`,
       caller.auth.user.id,
@@ -129,7 +139,7 @@ export const mailService27 = {
     const me = caller.auth.user.id;
     // department mail is also open to the members of a department it was sent to, and to Owner / Admin
     const mailbox = S(m?.to_department).split(', ').filter(Boolean);
-    const ofMyDepartment = mailbox.length > 0 && (isElevated(caller) || accessUserOf(caller.auth.user).departments.some((d) => mailbox.some((x) => x.toLowerCase() === d.toLowerCase())));
+    const ofMyDepartment = mailbox.length > 0 && (isElevated(caller) || accessUserOf(caller.auth.user).departments.some((d) => mailbox.some((x) => (x === 'Logistics' ? 'warehouse' : x.toLowerCase()) === d.toLowerCase())));
     if (!m || !caller.ctx.unitIds.includes(S(m.unit_id)) || (S(m.from_user_id) !== me && !(m.to_user_ids as string[]).includes(me) && !ofMyDepartment)) throw Errors.notFound('Message not found.');
     if ((m.to_user_ids as string[]).includes(me)) await query(prisma, `INSERT INTO internal_message_reads (message_id, user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, id, me);
     const attachments = await query(prisma, `SELECT label, page_id, record_id, format FROM internal_message_attachments WHERE message_id = $1::uuid`, id);

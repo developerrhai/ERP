@@ -552,6 +552,19 @@ export const listCustomers = () =>
 export const listSuppliers = () =>
   api<PartyOption[]>(`/suppliers${qs({ size: 100, status: 'ACTIVE', approval: 'APPROVED' })}`);
 
+/** Every active customer / supplier, approved or not, so a note can say why one cannot be chosen yet. */
+export const listNoteParties = async (kind: 'CREDIT' | 'DEBIT') => {
+  type Party = PartyOption & { approvalStatus?: string };
+  const path = `/${kind === 'CREDIT' ? 'customers' : 'suppliers'}${qs({ size: 100, status: 'ACTIVE' })}`;
+  try {
+    return await api<Party[]>(path);
+  } catch (e) {
+    // Finance people without the Customer Master still pick the customer, by name
+    if (kind === 'CREDIT') return api<Party[]>(`/lookups/customers${qs({ limit: 100 })}`);
+    throw e;
+  }
+};
+
 // ---- expense claims -----------------------------------------------------------------------------------------
 export interface ExpensePolicy {
   category: string;

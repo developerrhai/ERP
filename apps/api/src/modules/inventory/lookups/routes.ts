@@ -80,7 +80,7 @@ const canPickTerms = asyncHandler(async (req: Request, _res: Response, next) => 
   throw Errors.forbidden();
 });
 /** Quality forms that name a customer (customer NCR, sheets, formats): their users need the code and name, not the customer master. */
-const CUSTOMER_PICKER_PAGES = ['qms-customer-ncr', 'qms-templates', 'qms-final', 'qms-process', 'qms-incoming', 'qms-inspections', 'qms-plans'] as const;
+const CUSTOMER_PICKER_PAGES = ['qms-customer-ncr', 'qms-templates', 'qms-final', 'qms-process', 'qms-incoming', 'qms-inspections', 'qms-plans', 'fin-creditnote'] as const;
 
 const canPickCustomers = asyncHandler(async (req: Request, _res: Response, next) => {
   if (!req.auth) throw Errors.unauthenticated();

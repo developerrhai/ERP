@@ -13,6 +13,7 @@ import { StockService } from '../inventory/stock/stock-service';
 import { D } from '../inventory/money';
 import { analyzeFuelLog, evaluateDocumentExpiry } from './logistics-calc';
 import { istDate } from '../approvals/errors';
+import { plantOf } from './forms';
 
 function fmtDateIn(d: Date | string): string {
   const iso = typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10);
@@ -78,8 +79,7 @@ export class FleetService {
       costCenterId?: string;
     },
   ): Promise<Row> {
-    const unitId = input.unitId || caller.ctx.unitId;
-    if (!unitId) throw Errors.validation({ unitId: 'Unit is required.' });
+    const unitId = input.unitId || plantOf(caller);
     const regNo = input.regNo.trim().toUpperCase();
     const rows = await query(
       prisma,
@@ -288,12 +288,12 @@ export class FleetService {
       vendorId?: string;
     },
   ): Promise<Row> {
-    const unitId = caller.ctx.unitId;
     const { id: fyId } = await fyOfCaller(caller);
 
     const vehRows = await query(prisma, `SELECT * FROM vehicles WHERE id = $1::uuid`, input.vehicleId);
     if (!vehRows[0]) throw Errors.notFound(`Vehicle not found: ${input.vehicleId}`);
     const veh = vehRows[0];
+    const unitId = caller.ctx.unitId ?? String(veh.unit_id);
 
     const prevRows = await query(
       prisma,
@@ -325,7 +325,7 @@ export class FleetService {
 
     const fuelNo = await NumberingService.allocate(prisma as any, {
       pageId: 'fleet-fuel',
-      unitId: unitId || '',
+      unitId,
       fyId,
     });
     const amount = Math.round(input.litres * input.rate * 100) / 100;
@@ -453,7 +453,9 @@ export class FleetService {
       lines: Array<{ lineType: 'PART' | 'LABOUR'; itemId?: string; description: string; qty: number; rate: number }>;
     },
   ): Promise<Row> {
-    const unitId = caller.ctx.unitId || '';
+    const own = (await query(prisma, `SELECT unit_id::text AS unit FROM vehicles WHERE id = $1::uuid`, input.vehicleId))[0];
+    if (!own) throw Errors.notFound(`Vehicle not found: ${input.vehicleId}`);
+    const unitId = caller.ctx.unitId ?? String(own.unit);
     const { id: fyId } = await fyOfCaller(caller);
     const serviceNo = await NumberingService.allocate(prisma as any, {
       pageId: 'fleet-service',

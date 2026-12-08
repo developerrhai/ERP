@@ -1,43 +1,40 @@
-// Phase 14 fixed-asset documents: capitalisation (AS 10 cost, CWIP to asset), allocation, transfer, depreciation runs (book posts
-// to the ledger, tax is a memo) and disposal. Draft -> approval -> post; the server checks every rule.
+// Phase 14 fixed-asset documents: the capitalisation form, the document pop-ups (draft -> approval -> post; the server checks
+// every rule) and the income-tax / extra-shift tools of depreciation. The lists are AssetDesk's.
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
-import { aget, alist, apost, aput } from '../../lib/assetApi';
+import { getSession } from '../../auth/session';
+import { toUiMessage } from '../../lib/errors';
+import { aget, apatch, apost, aput } from '../../lib/assetApi';
 import type { Row } from '../../lib/assetApi';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
-import { dmy, ErrorBox, inr, PageHead, Pill } from '../finance/shared';
-import { Tabs } from '../qms/Shared';
+import { dmy, ErrorBox, inr, Pill } from '../finance/shared';
 import {
   Act,
-  AssetSelect,
   Dialog,
   FormModal,
   Grid,
   ReasonAct,
-  TONE,
   num,
   s,
   todayIso,
   useAccountOptions,
-  useCostCentreOptions,
-  useUnitOptions,
-  useUserOptions,
 } from './Shared';
+import { AssetPick } from './AssetPick';
 import { DateField } from '../../ui/components';
 
-const pill = (v: unknown) => <Pill tone={TONE[s(v)]}>{s(v).replace(/_/g, ' ')}</Pill>;
 const day = (v: unknown) => (v ? dmy(s(v).slice(0, 10)) : '—');
 
 /** The submit / approve / post buttons every asset document shares. */
-function DocButtons({
+export function DocButtons({
   base,
   d,
   actions,
   after,
   postLabel,
   cancelQuestion,
+  postPath = 'post',
+  doneStatus,
 }: {
   base: string;
   d: Row;
@@ -45,7 +42,14 @@ function DocButtons({
   after: () => void;
   postLabel: string;
   cancelQuestion: string;
+  /** the step that finishes the document */
+  postPath?: string;
+  /** a finished document that can no longer be cancelled */
+  doneStatus?: string;
 }) {
+  const me = getSession().user;
+  // maker is not checker; the Super Admin is the one exception, as on the server
+  const own = d.createdById === me?.id && me?.role !== 'SUPER_ADMIN' && me?.role !== 'SUPER_USER';
   const ver = Number(d.version);
   const st = s(d.status);
   const ap = s(d.approvalStatus);
@@ -59,7 +63,10 @@ function DocButtons({
           done={after}
         />
       ) : null}
-      {st === 'DRAFT' && ap === 'PENDING' && actions.approve ? (
+      {st === 'DRAFT' && ap === 'PENDING' && actions.approve && own ? (
+        <span className="hint">You made this, so another approver has to decide it.</span>
+      ) : null}
+      {st === 'DRAFT' && ap === 'PENDING' && actions.approve && !own ? (
         <>
           <Act
             label="Approve"
@@ -78,11 +85,11 @@ function DocButtons({
         <Act
           label={postLabel}
           primary
-          run={() => apost(`${base}/${s(d.id)}/post`, {}, ver)}
+          run={() => apost(`${base}/${s(d.id)}/${postPath}`, {}, ver)}
           done={after}
         />
       ) : null}
-      {st !== 'CANCELLED' && actions.cancel ? (
+      {st !== 'CANCELLED' && st !== doneStatus && actions.cancel ? (
         <ReasonAct
           label="Cancel"
           question={cancelQuestion}
@@ -95,68 +102,6 @@ function DocButtons({
 }
 
 // ------------------------------------------------------------------------------------------------ capitalisation
-export function CapitalisationPage({ actions }: { actions: ActionSet }) {
-  const [adding, setAdding] = useState(false);
-  const [view, setView] = useState<string | null>(null);
-  const list = useLoad(() => alist('/assets/capitalisations'), []);
-  return (
-    <>
-      <PageHead
-        title="Capitalisation"
-        sub="Turn an asset in capital work in progress into a working asset: price + freight + installation + testing + fees. GST you claim stays out of the cost."
-      />
-      <div className="toolbar">
-        {actions.add ? (
-          <button type="button" className="btn primary" onClick={() => setAdding(true)}>
-            + New capitalisation
-          </button>
-        ) : null}
-      </div>
-      <ErrorBox message={list.error} />
-      <Grid
-        rows={list.data?.rows ?? []}
-        loading={list.loading}
-        empty="Nothing capitalised yet. Create the asset on Asset Master first, then click + New capitalisation."
-        rowKey={(r) => s(r.id)}
-        cols={[
-          { h: 'No.', r: (r) => s(r.capNo) },
-          { h: 'Asset', r: (r) => `${s(r.assetNo)} · ${s(r.assetName)}` },
-          { h: 'Date', r: (r) => day(r.capitalisationDate) },
-          { h: 'Source', r: (r) => s(r.source).replace('_', ' ') },
-          { h: 'Cost', r: (r) => inr(s(r.totalCost)) },
-          { h: 'Approval', r: (r) => pill(r.approvalStatus) },
-          { h: 'Status', r: (r) => pill(r.status) },
-          {
-            h: '',
-            r: (r) => (
-              <button type="button" className="btn" onClick={() => setView(s(r.id))}>
-                Open
-              </button>
-            ),
-          },
-        ]}
-      />
-      {adding ? (
-        <CapForm
-          onClose={() => setAdding(false)}
-          onSaved={() => {
-            setAdding(false);
-            list.reload();
-          }}
-        />
-      ) : null}
-      {view ? (
-        <CapView
-          id={view}
-          actions={actions}
-          onClose={() => setView(null)}
-          onChanged={() => list.reload()}
-        />
-      ) : null}
-    </>
-  );
-}
-
 interface CostLine {
   component: string;
   amount: string;
@@ -173,24 +118,41 @@ const COMPONENTS = [
   { id: 'OTHER', label: 'Other' },
 ];
 
-function CapForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+export function CapForm({
+  existing,
+  onClose,
+  onSaved,
+}: {
+  /** a draft being changed */
+  existing?: Row | undefined;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const toast = useToast();
   const accounts = useAccountOptions();
-  const [assetId, setAssetId] = useState('');
-  const [date, setDate] = useState(todayIso());
-  const [source, setSource] = useState('PURCHASE');
-  const [residual, setResidual] = useState('');
-  const [why, setWhy] = useState('');
-  const [lines, setLines] = useState<CostLine[]>([
-    { component: 'BASE', amount: '', gstAmount: '', glSourceAccount: '', gstAddedToCost: false },
-  ]);
+  const [assetId, setAssetId] = useState(s(existing?.assetId));
+  const [date, setDate] = useState(existing ? s(existing.capitalisationDate).slice(0, 10) : todayIso());
+  const [source, setSource] = useState(existing ? s(existing.source) : 'PURCHASE');
+  const [residual, setResidual] = useState(existing?.residualOverridePct ? String(Number(existing.residualOverridePct)) : '');
+  const [why, setWhy] = useState(s(existing?.residualJustification));
+  const [lines, setLines] = useState<CostLine[]>(() =>
+    existing
+      ? ((existing.lines as Row[]) ?? []).map((l) => ({
+          component: s(l.component),
+          amount: s(l.amount),
+          gstAmount: Number(l.gstAmount) ? s(l.gstAmount) : '',
+          glSourceAccount: s(l.glSourceAccount),
+          gstAddedToCost: l.gstAddedToCost === true,
+        }))
+      : [{ component: 'BASE', amount: '', gstAmount: '', glSourceAccount: '', gstAddedToCost: false }],
+  );
   const [msg, setMsg] = useState('');
   const set = (i: number, p: Partial<CostLine>) =>
     setLines((o) => o.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const total = lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
   return (
     <Dialog
-      title="New capitalisation"
+      title={existing ? `Edit ${s(existing.capNo)}` : 'New capitalisation'}
       onClose={onClose}
       error={msg}
       footer={
@@ -199,7 +161,11 @@ function CapForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => voi
           className="btn primary"
           onClick={() => {
             setMsg('');
-            apost('/assets/capitalisations', {
+            if (!assetId) return setMsg('Choose the asset.');
+            if (!lines.some((l) => l.amount)) return setMsg('Enter an amount on at least one cost line.');
+            if (lines.some((l) => l.amount && !l.glSourceAccount))
+              return setMsg('Choose "Paid from / booked against" on every cost line.');
+            const body = {
               assetId,
               capitalisationDate: date,
               source,
@@ -214,12 +180,16 @@ function CapForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => voi
                   ...(l.gstAmount ? { gstAmount: l.gstAmount } : {}),
                   gstAddedToCost: l.gstAddedToCost,
                 })),
-            })
+            };
+            (existing
+              ? apatch(`/assets/capitalisations/${s(existing.id)}`, Number(existing.version), body)
+              : apost('/assets/capitalisations', body)
+            )
               .then(() => {
                 toast('Saved as a draft');
                 onSaved();
               })
-              .catch((e: unknown) => setMsg(toUiError(e).message));
+              .catch((e: unknown) => setMsg(toUiMessage(e)));
           }}
         >
           Save draft
@@ -229,7 +199,13 @@ function CapForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => voi
       <div className="form-grid">
         <div className="field">
           <label htmlFor="cap-asset">Asset (in capital work in progress) *</label>
-          <AssetSelect id="cap-asset" value={assetId} onChange={setAssetId} />
+          <AssetPick
+            id="cap-asset"
+            use="capitalise"
+            value={assetId}
+            onChange={setAssetId}
+            {...(existing ? { keep: { id: s(existing.assetId), label: `${s(existing.assetNo)} · ${s(existing.assetName)}` } } : {})}
+          />
         </div>
         <div className="field">
           <label htmlFor="cap-date">Available for use from *</label>
@@ -372,7 +348,7 @@ function CapForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => voi
   );
 }
 
-function CapView({
+export function CapView({
   id,
   actions,
   onClose,
@@ -443,342 +419,8 @@ function CapView({
   );
 }
 
-// ------------------------------------------------------------------------------------------------ allocation
-export function AllocationPage({ actions }: { actions: ActionSet }) {
-  const toast = useToast();
-  const [adding, setAdding] = useState(false);
-  const [assetId, setAssetId] = useState('');
-  const users = useUserOptions();
-  const list = useLoad(() => alist('/assets/allocations'), []);
-  return (
-    <>
-      <PageHead
-        title="Asset Allocation"
-        sub="Who has which asset, since when, in what condition, and when it is due back."
-      />
-      <div className="toolbar">
-        {actions.add ? (
-          <button type="button" className="btn primary" onClick={() => setAdding(true)}>
-            + Hand over an asset
-          </button>
-        ) : null}
-      </div>
-      <ErrorBox message={list.error} />
-      <Grid
-        rows={list.data?.rows ?? []}
-        loading={list.loading}
-        empty="Nothing handed over yet."
-        rowKey={(r) => s(r.id)}
-        cols={[
-          { h: 'No.', r: (r) => s(r.allocNo) },
-          { h: 'Asset', r: (r) => `${s(r.assetNo)} · ${s(r.assetName)}` },
-          {
-            h: 'Given to',
-            r: (r) =>
-              [s(r.employeeName), s(r.department), s(r.location)].filter(Boolean).join(' · '),
-          },
-          { h: 'Since', r: (r) => day(r.allocatedOn) },
-          { h: 'Due back', r: (r) => day(r.returnDue) },
-          { h: 'Status', r: (r) => pill(r.status) },
-          {
-            h: '',
-            r: (r) =>
-              s(r.status) === 'ALLOCATED' && actions.edit ? (
-                <ReturnAction id={s(r.id)} onDone={() => list.reload()} />
-              ) : null,
-          },
-        ]}
-      />
-      {adding ? (
-        <FormModal
-          title="Hand over an asset"
-          fields={[
-            { key: 'employeeId', label: 'Person', type: 'select', options: users.data ?? [] },
-            { key: 'department', label: 'Department' },
-            { key: 'location', label: 'Location' },
-            { key: 'allocatedOn', label: 'From', type: 'date' },
-            { key: 'returnDue', label: 'Due back (loans)', type: 'date' },
-            { key: 'conditionOut', label: 'Condition now' },
-            { key: 'handoverDoc', label: 'Hand-over note or document' },
-          ]}
-          initial={{ allocatedOn: todayIso() }}
-          onClose={() => setAdding(false)}
-          extra={
-            <div className="field">
-              <label htmlFor="al-asset">Asset *</label>
-              <AssetSelect id="al-asset" value={assetId} onChange={setAssetId} />
-            </div>
-          }
-          onSubmit={async (v) => {
-            await apost('/assets/allocations', { ...v, assetId });
-            toast('Saved');
-            setAdding(false);
-            list.reload();
-          }}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function ReturnAction({ id, onDone }: { id: string; onDone: () => void }) {
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" className="btn" onClick={() => setOpen(true)}>
-        Take back
-      </button>
-      {open ? (
-        <FormModal
-          title="Take the asset back"
-          fields={[
-            { key: 'returnedOn', label: 'Returned on', type: 'date' },
-            { key: 'conditionIn', label: 'Condition now' },
-          ]}
-          initial={{ returnedOn: todayIso() }}
-          onClose={() => setOpen(false)}
-          onSubmit={async (v) => {
-            await apost(`/assets/allocations/${id}/return`, v);
-            toast('Saved');
-            setOpen(false);
-            onDone();
-          }}
-        />
-      ) : null}
-    </>
-  );
-}
-
-// ------------------------------------------------------------------------------------------------ transfer
-export function TransferPage({ actions }: { actions: ActionSet }) {
-  const toast = useToast();
-  const [adding, setAdding] = useState(false);
-  const [assetId, setAssetId] = useState('');
-  const units = useUnitOptions();
-  const users = useUserOptions();
-  const ccs = useCostCentreOptions();
-  const list = useLoad(() => alist('/assets/transfers'), []);
-  return (
-    <>
-      <PageHead
-        title="Asset Transfer"
-        sub="Move an asset to another place, person, cost centre or unit. A move between units posts both units' books through the inter-unit account."
-      />
-      <div className="toolbar">
-        {actions.add ? (
-          <button type="button" className="btn primary" onClick={() => setAdding(true)}>
-            + New transfer
-          </button>
-        ) : null}
-      </div>
-      <ErrorBox message={list.error} />
-      <Grid
-        rows={list.data?.rows ?? []}
-        loading={list.loading}
-        empty="No transfers yet."
-        rowKey={(r) => s(r.id)}
-        cols={[
-          { h: 'No.', r: (r) => s(r.trNo) },
-          { h: 'Asset', r: (r) => `${s(r.assetNo)} · ${s(r.assetName)}` },
-          {
-            h: 'From → to',
-            r: (r) =>
-              s(r.fromUnit) === s(r.toUnit)
-                ? `${s(r.toLocation) || 'same unit'}`
-                : `${s(r.fromUnit)} → ${s(r.toUnit)}`,
-          },
-          { h: 'Approval', r: (r) => pill(r.approvalStatus) },
-          { h: 'Status', r: (r) => pill(r.status) },
-          {
-            h: '',
-            r: (r) => {
-              const ver = Number(r.version);
-              return (
-                <>
-                  {s(r.status) === 'DRAFT' &&
-                  ['DRAFT', 'REJECTED'].includes(s(r.approvalStatus)) &&
-                  actions.submit ? (
-                    <Act
-                      label="Send for approval"
-                      run={() => apost(`/assets/transfers/${s(r.id)}/submit`, {}, ver)}
-                      done={() => list.reload()}
-                    />
-                  ) : null}
-                  {s(r.status) === 'DRAFT' &&
-                  s(r.approvalStatus) === 'PENDING' &&
-                  actions.approve ? (
-                    <Act
-                      label="Approve"
-                      run={() => apost(`/assets/transfers/${s(r.id)}/approve`, {}, ver)}
-                      done={() => list.reload()}
-                    />
-                  ) : null}
-                  {s(r.status) === 'DRAFT' && s(r.approvalStatus) === 'APPROVED' && actions.post ? (
-                    <Act
-                      label="Complete the move"
-                      primary
-                      run={() => apost(`/assets/transfers/${s(r.id)}/complete`, {}, ver)}
-                      done={() => list.reload()}
-                    />
-                  ) : null}
-                  {s(r.status) === 'DRAFT' && actions.cancel ? (
-                    <Act
-                      label="Cancel"
-                      sure="Cancel this transfer?"
-                      run={() => apost(`/assets/transfers/${s(r.id)}/cancel`, {}, ver)}
-                      done={() => list.reload()}
-                    />
-                  ) : null}
-                </>
-              );
-            },
-          },
-        ]}
-      />
-      {adding ? (
-        <FormModal
-          title="New transfer"
-          fields={[
-            {
-              key: 'toUnitId',
-              label: 'To unit (leave if it stays)',
-              type: 'select',
-              options: units.data ?? [],
-            },
-            { key: 'toLocation', label: 'To location' },
-            { key: 'toEmployeeId', label: 'To person', type: 'select', options: users.data ?? [] },
-            {
-              key: 'toCostCentreId',
-              label: 'To cost centre',
-              type: 'select',
-              options: ccs.data ?? [],
-            },
-            { key: 'condition', label: 'Condition' },
-          ]}
-          onClose={() => setAdding(false)}
-          extra={
-            <div className="field">
-              <label htmlFor="tr-asset">Asset *</label>
-              <AssetSelect id="tr-asset" value={assetId} onChange={setAssetId} />
-            </div>
-          }
-          onSubmit={async (v) => {
-            await apost('/assets/transfers', { ...v, assetId });
-            toast('Saved');
-            setAdding(false);
-            list.reload();
-          }}
-        />
-      ) : null}
-    </>
-  );
-}
-
 // ------------------------------------------------------------------------------------------------ depreciation
-export function DepreciationPage({ actions }: { actions: ActionSet }) {
-  const [tab, setTab] = useState<'runs' | 'block' | 'shift' | 'rates'>('runs');
-  return (
-    <>
-      <PageHead
-        title="Depreciation"
-        sub="Book depreciation (Companies Act, Schedule II) posts to the ledger. Income-tax depreciation is a memo on the block's written-down value."
-      />
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          ['runs', 'Runs'],
-          ['block', 'Income-tax blocks'],
-          ['shift', 'Extra shifts'],
-          ['rates', 'Rates'],
-        ]}
-      />
-      {tab === 'runs' ? <Runs actions={actions} /> : null}
-      {tab === 'block' ? <BlockLedger /> : null}
-      {tab === 'shift' ? <ShiftUsage actions={actions} /> : null}
-      {tab === 'rates' ? <Rates actions={actions} /> : null}
-    </>
-  );
-}
-
-function Runs({ actions }: { actions: ActionSet }) {
-  const toast = useToast();
-  const list = useLoad(() => alist('/assets/depreciation/runs'), []);
-  const [adding, setAdding] = useState(false);
-  const [view, setView] = useState<string | null>(null);
-  return (
-    <>
-      <div className="toolbar">
-        {actions.add ? (
-          <button type="button" className="btn primary" onClick={() => setAdding(true)}>
-            + New run
-          </button>
-        ) : null}
-      </div>
-      <ErrorBox message={list.error} />
-      <Grid
-        rows={list.data?.rows ?? []}
-        loading={list.loading}
-        empty="No runs yet. Click + New run after a month has ended."
-        rowKey={(r) => s(r.id)}
-        cols={[
-          { h: 'Run', r: (r) => s(r.runNo) },
-          { h: 'Area', r: (r) => (s(r.area) === 'BOOK' ? 'Book (posts)' : 'Income tax (memo)') },
-          { h: 'Period', r: (r) => s(r.period) },
-          { h: 'Total', r: (r) => inr(s(r.totalAmount)) },
-          { h: 'Status', r: (r) => pill(r.status) },
-          {
-            h: '',
-            r: (r) => (
-              <button type="button" className="btn" onClick={() => setView(s(r.id))}>
-                Open
-              </button>
-            ),
-          },
-        ]}
-      />
-      {adding ? (
-        <FormModal
-          title="New depreciation run"
-          sub="Book: one month, after it has ended. Income tax: the financial year chosen at the top."
-          fields={[
-            {
-              key: 'area',
-              label: 'Area',
-              type: 'select',
-              required: true,
-              options: [
-                { id: 'BOOK', label: 'Book (posts to the ledger)' },
-                { id: 'TAX', label: 'Income tax (memo)' },
-              ],
-            },
-            { key: 'period', label: 'Month (book only)', type: 'month' },
-          ]}
-          initial={{ area: 'BOOK' }}
-          onClose={() => setAdding(false)}
-          onSubmit={async (v) => {
-            const r = await apost('/assets/depreciation/runs', v);
-            toast('Run prepared: check it, then post');
-            setAdding(false);
-            list.reload();
-            setView(s(r.id));
-          }}
-        />
-      ) : null}
-      {view ? (
-        <RunView
-          id={view}
-          actions={actions}
-          onClose={() => setView(null)}
-          onChanged={() => list.reload()}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function RunView({
+export function RunView({
   id,
   actions,
   onClose,
@@ -864,7 +506,7 @@ function RunView({
   );
 }
 
-function BlockLedger() {
+export function BlockLedger() {
   const list = useLoad(() => aget<Row[]>('/assets/depreciation/block-ledger'), []);
   return (
     <>
@@ -893,7 +535,7 @@ function BlockLedger() {
   );
 }
 
-function ShiftUsage({ actions }: { actions: ActionSet }) {
+export function ShiftUsage({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const [assetId, setAssetId] = useState('');
   const [f, setF] = useState({
@@ -913,7 +555,7 @@ function ShiftUsage({ actions }: { actions: ActionSet }) {
       <div className="form-grid">
         <div className="field">
           <label htmlFor="sh-asset">Machine</label>
-          <AssetSelect id="sh-asset" value={assetId} onChange={setAssetId} />
+          <AssetPick id="sh-asset" use="any" value={assetId} onChange={setAssetId} />
         </div>
         <div className="field">
           <label htmlFor="sh-per">Month</label>
@@ -958,7 +600,7 @@ function ShiftUsage({ actions }: { actions: ActionSet }) {
               tripleDays: Number(f.tripleDays || 0),
             })
               .then(() => toast('Saved'))
-              .catch((e: unknown) => setMsg(toUiError(e).message));
+              .catch((e: unknown) => setMsg(toUiMessage(e)));
           }}
         >
           Save
@@ -968,7 +610,7 @@ function ShiftUsage({ actions }: { actions: ActionSet }) {
   );
 }
 
-function Rates({ actions }: { actions: ActionSet }) {
+export function Rates({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const list = useLoad(() => aget<Row[]>('/assets/it-blocks'), []);
   const [edit, setEdit] = useState(false);
@@ -1028,118 +670,7 @@ function Rates({ actions }: { actions: ActionSet }) {
 }
 
 // ------------------------------------------------------------------------------------------------ disposal
-export function DisposalPage({ actions }: { actions: ActionSet }) {
-  const toast = useToast();
-  const [adding, setAdding] = useState(false);
-  const [view, setView] = useState<string | null>(null);
-  const [assetId, setAssetId] = useState('');
-  const accounts = useAccountOptions();
-  const list = useLoad(() => alist('/assets/disposals'), []);
-  return (
-    <>
-      <PageHead
-        title="Asset Disposal"
-        sub="Sell, scrap, write off or donate an asset. The gain or loss is worked out from its book value; GST credit on a sale is checked against section 18(6)."
-      />
-      <div className="toolbar">
-        {actions.add ? (
-          <button type="button" className="btn primary" onClick={() => setAdding(true)}>
-            + New disposal
-          </button>
-        ) : null}
-      </div>
-      <ErrorBox message={list.error} />
-      <Grid
-        rows={list.data?.rows ?? []}
-        loading={list.loading}
-        empty="No disposals yet."
-        rowKey={(r) => s(r.id)}
-        cols={[
-          { h: 'No.', r: (r) => s(r.dispNo) },
-          { h: 'Asset', r: (r) => `${s(r.assetNo)} · ${s(r.assetName)}` },
-          { h: 'How', r: (r) => s(r.method).replace('_', ' ') },
-          { h: 'Sale value', r: (r) => inr(s(r.saleValue)) },
-          { h: 'Gain / loss', r: (r) => (r.gainLoss === null ? '—' : inr(s(r.gainLoss))) },
-          { h: 'Approval', r: (r) => pill(r.approvalStatus) },
-          { h: 'Status', r: (r) => pill(r.status) },
-          {
-            h: '',
-            r: (r) => (
-              <button type="button" className="btn" onClick={() => setView(s(r.id))}>
-                Open
-              </button>
-            ),
-          },
-        ]}
-      />
-      {adding ? (
-        <FormModal
-          title="New disposal"
-          fields={[
-            {
-              key: 'method',
-              label: 'How',
-              type: 'select',
-              required: true,
-              options: [
-                { id: 'SALE', label: 'Sale' },
-                { id: 'SCRAP', label: 'Scrap' },
-                { id: 'WRITE_OFF', label: 'Write off' },
-                { id: 'DONATION', label: 'Donation' },
-              ],
-            },
-            { key: 'disposalDate', label: 'Date', type: 'date' },
-            { key: 'buyer', label: 'Buyer' },
-            { key: 'saleValue', label: 'Sale value (without GST)', type: 'number' },
-            { key: 'gstOnSale', label: 'GST charged on the sale', type: 'number' },
-            {
-              key: 'gstIntraState',
-              label: 'Buyer is in the same state (CGST + SGST)',
-              type: 'check',
-            },
-            {
-              key: 'proceedsAccount',
-              label: 'Money goes to',
-              type: 'select',
-              options: accounts.data ?? [],
-            },
-            { key: 'itcTaken', label: 'GST credit taken when bought', type: 'number' },
-            { key: 'quartersUsed', label: 'Quarters the asset was used', type: 'number' },
-          ]}
-          initial={{ method: 'SALE', disposalDate: todayIso(), gstIntraState: 'true' }}
-          onClose={() => setAdding(false)}
-          extra={
-            <div className="field">
-              <label htmlFor="ds-asset">Asset *</label>
-              <AssetSelect id="ds-asset" value={assetId} onChange={setAssetId} />
-            </div>
-          }
-          onSubmit={async (v) => {
-            await apost('/assets/disposals', {
-              ...v,
-              assetId,
-              gstIntraState: v.gstIntraState === 'true',
-              ...(v.quartersUsed ? { quartersUsed: Number(v.quartersUsed) } : {}),
-            });
-            toast('Saved as a draft');
-            setAdding(false);
-            list.reload();
-          }}
-        />
-      ) : null}
-      {view ? (
-        <DisposalView
-          id={view}
-          actions={actions}
-          onClose={() => setView(null)}
-          onChanged={() => list.reload()}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function DisposalView({
+export function DisposalView({
   id,
   actions,
   onClose,

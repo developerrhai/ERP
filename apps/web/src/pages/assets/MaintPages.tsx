@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { toUiError } from '../../lib/errors';
-import { aget, alist, apost, aput } from '../../lib/assetApi';
+import { aget, alist, apatch, apost, aput } from '../../lib/assetApi';
 import type { Row } from '../../lib/assetApi';
 import { lookupWarehouseOptions } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
@@ -639,12 +639,18 @@ function WorkOrdersPageBody({
   );
 }
 
-function WoForm({
+/** The India date of a stored instant. */
+const istDate = (v: string): string => new Date(new Date(v).getTime() + 19_800_000).toISOString().slice(0, 10);
+
+export function WoForm({
   base,
+  existing,
   onClose,
   onSaved,
 }: {
   base: string;
+  /** a planned job being changed; its asset stays */
+  existing?: Row | undefined;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -652,7 +658,8 @@ function WoForm({
   const [assetId, setAssetId] = useState('');
   return (
     <FormModal
-      title="New work order"
+      title={existing ? `Edit ${s(existing.mwoNo)}` : 'New work order'}
+      {...(existing ? { sub: `${s(existing.assetNo)} · ${s(existing.assetName)}` } : {})}
       fields={[
         {
           key: 'woType',
@@ -671,16 +678,31 @@ function WoForm({
         { key: 'plannedStart', label: 'Planned start', type: 'date' },
         { key: 'estCost', label: 'Estimated cost', type: 'number' },
       ]}
-      initial={{ woType: 'CORRECTIVE', priority: 'P2' }}
-      onClose={onClose}
-      extra={
-        <div className="field">
-          <label htmlFor="wo-asset">Asset *</label>
-          <AssetSelect id="wo-asset" value={assetId} onChange={setAssetId} />
-        </div>
+      initial={
+        existing
+          ? {
+              woType: s(existing.woType),
+              description: s(existing.description),
+              priority: s(existing.priority),
+              plannedStart: existing.plannedStart ? istDate(s(existing.plannedStart)) : '',
+              estCost: Number(existing.estCost) ? s(existing.estCost) : '',
+            }
+          : { woType: 'CORRECTIVE', priority: 'P2' }
       }
+      onClose={onClose}
+      {...(existing
+        ? {}
+        : {
+            extra: (
+              <div className="field">
+                <label htmlFor="wo-asset">Asset *</label>
+                <AssetSelect id="wo-asset" value={assetId} onChange={setAssetId} />
+              </div>
+            ),
+          })}
       onSubmit={async (v) => {
-        await apost(base, { ...v, assetId });
+        if (existing) await apatch(`${base}/${s(existing.id)}`, Number(existing.version), v);
+        else await apost(base, { ...v, assetId });
         toast('Saved');
         onSaved();
       }}
@@ -688,7 +710,7 @@ function WoForm({
   );
 }
 
-function WoView({
+export function WoView({
   id,
   base,
   actions,

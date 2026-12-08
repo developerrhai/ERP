@@ -170,6 +170,7 @@ export function WmsRegister({
   above,
   children,
   onAllocate,
+  ownApprovals = false,
   ...register
 }: {
   pageId: string;
@@ -184,6 +185,8 @@ export function WmsRegister({
   above?: ReactNode;
   /** the page's pop-ups */
   children?: ReactNode;
+  /** the Approvals tab lists this page's own records waiting for a decision */
+  ownApprovals?: boolean;
 } & Pick<V40RegisterProps, 'onOpen' | 'onEdit' | 'canEditRow' | 'rowExtra' | 'bulkExtra' | 'onAllocate'>) {
   const frame = useFrame();
   const toast = useToast();
@@ -229,7 +232,7 @@ export function WmsRegister({
       .catch((e: unknown) => toast(message(e)));
   };
 
-  const approvals = /^approvals?$/i.test(tab);
+  const approvals = !ownApprovals && /^approvals?$/i.test(tab);
   const audit = /^audit trail$/i.test(tab);
   return (
     <div className="wms-page">

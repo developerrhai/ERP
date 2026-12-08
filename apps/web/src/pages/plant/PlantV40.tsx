@@ -4,12 +4,11 @@
 // inspection decisions, breakdown acknowledge ...) stays reachable under "Classic view" in the frame and is shown alone outside it.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { EmailDocDialog } from '../../components/EmailDocDialog';
 import { HolderNote, useHolders } from '../../components/HolderNote';
 import { Modal } from '../../components/Modal';
 import { MoveForwardDialog } from '../../components/MoveForward';
-import { RecordDocsModal } from '../../components/workspace/RecordDialogs';
+import { DocumentsTabBar, RecordDocsModal } from '../../components/workspace/RecordDialogs';
 import { useToast } from '../../components/Toast';
 import { docsMailApi, saveFile, type PrintKind } from '../../lib/docsMailApi';
 import { toUiError } from '../../lib/errors';
@@ -17,8 +16,6 @@ import { formatDateTime } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { listPageAudit } from '../generic/engineApi';
-import { DocumentsPanel } from '../generic/DocumentsPanel';
-import type { PageSchema } from '../generic/engineApi';
 import { ClassicViewSwitch, useClassic } from '../frame/ClassicView';
 import { TabInsights, insightKind } from '../frame/TabInsights';
 import { useFrame, v40TabsFor } from '../frame/V40TabFrame';
@@ -183,6 +180,18 @@ export function PlantV40(props: PlantV40Props) {
 }
 
 /** Wrap a page component so it gets the V40 tab content inside the frame. `pageId` may depend on the props (null = no V40 view). */
+const ORDER_FIRST =
+  'A production order needs a released bill of materials: Bill of Materials → Send for approval → Release, then add the order.';
+/** Why "Add" on these screens opens another entry form. */
+const FLOW_NOTE: Record<string, string> = {
+  'mfg-mrp': `Material planning is worked out from released production plans. ${ORDER_FIRST.replace('production order needs', 'plan line needs').replace('add the order', 'add and release the plan')}`,
+  'mfg-workorders': `Work orders are made when a production order is released. ${ORDER_FIRST}`,
+  'mfg-material-issue': `Material is issued against a released production order. ${ORDER_FIRST}`,
+  'mfg-wip': `Work in progress comes from released production orders. ${ORDER_FIRST}`,
+  'mfg-fg': `Finished goods are received against a production order. ${ORDER_FIRST}`,
+  'mfg-costing': `Costing is worked out for each production order. ${ORDER_FIRST}`,
+};
+
 export function withPlantV40<P extends object>(
   pageId: string | ((props: P) => string | null),
   Page: ComponentType<P>,
@@ -205,7 +214,6 @@ function Body({
   const noun = NOUN[pageId] ?? 'Records';
   const classic = useClassic();
   const toast = useToast();
-  const [params] = useSearchParams();
   const [detail, setDetail] = useState<V40Row | null>(null);
   const [emailing, setEmailing] = useState<V40Row | null>(null);
   const [moving, setMoving] = useState<V40Row | null>(null);
@@ -263,7 +271,6 @@ function Body({
     );
   };
   const showDocs = /^documents$/i.test(tabName);
-  const docRow = rows.find((r) => r.id === params.get('doc')) ?? selectedRows[0] ?? rows[0];
 
   // The page's own screen is mounted (hidden) behind this register: its row buttons and record dialogs do the work.
   // It loads after the register, so look again a few times.
@@ -424,13 +431,13 @@ function Body({
   const away = ownAdd ? null : (classic?.elsewhere() ?? null);
   // "+ New plan" / "+ Record rejection" / "+ Report a breakdown" all read "＋ Add ..." here
   const addWhat = ownAdd ? ownAdd.replace(/^(new|add|record|report|log)\s+(a\s+|an\s+)?/i, '') : (away ?? '');
-  const docSchema = useMemo(() => ({ pageId }) as unknown as PageSchema, [pageId]);
 
   return (
     <section className="pv40" aria-label={`${tabName || noun} (V40 view)`}>
       <ErrorBox message={load.error} />
       {addWhat && actions?.add !== false ? (
         <div className="pv40-head-add">
+          {away && FLOW_NOTE[pageId] ? <p className="v8-sub">{FLOW_NOTE[pageId]}</p> : null}
           <button
             type="button"
             className="btn primary"
@@ -454,6 +461,13 @@ function Body({
           rows={wide.data?.rows ?? []}
           total={wide.data?.total ?? 0}
           loading={wide.loading}
+        />
+      ) : null}
+      {showDocs ? (
+        <DocumentsTabBar
+          records={rows.map((r) => ({ key: r.id, docType: pageId, docId: r.id, docNo: r.number, status: r.status ?? '' }))}
+          canEdit={actions?.edit ?? false}
+          onChanged={() => setTick((n) => n + 1)}
         />
       ) : null}
       <div className="toolbar pv40-toolbar">
@@ -566,18 +580,6 @@ function Body({
         </button>
       </div>
       {data?.panel ? <PanelTable panel={data.panel} /> : null}
-      {showDocs ? (
-        docRow ? (
-          <DocumentsPanel
-            schema={docSchema}
-            row={{ id: docRow.id, code: docRow.number, status: docRow.status }}
-            canEdit={actions?.edit ?? false}
-            onChanged={() => setTick((n) => n + 1)}
-          />
-        ) : (
-          <p className="v8-sub">There is no record yet to add documents to.</p>
-        )
-      ) : null}
       {detail ? (
         <Modal
           title={detail.number || noun}

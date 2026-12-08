@@ -2,7 +2,7 @@
 // daily board and capacity view kept from the first build, and MRP runs with their suggestions, pegging and exceptions.
 import { useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { toUiError } from '../../lib/errors';
+import { toUiMessage } from '../../lib/errors';
 import { mget, mlist, mpost } from '../../lib/mfgApi';
 import type { Row } from '../../lib/mfgApi';
 import { useLoad } from '../../lib/useLoad';
@@ -11,7 +11,7 @@ import { dmy, ErrorBox, PageHead, Pill, todayIso } from '../finance/shared';
 import { RefPicker, Tabs } from '../qms/Shared';
 import { CapacityTab, DailyBoard } from './BoardTabs';
 import { ProductionSheets } from './ProductionSheets';
-import { FileButton, ORDER_TONE, OptionSelect, s, useWarehouses } from './Kit';
+import { FileButton, NoBomHint, ORDER_TONE, OptionSelect, s, useWarehouses } from './Kit';
 import { Act, Dialog, Grid, num } from './Ui';
 import { DateField } from '../../ui/components';
 import { withPlantV40 } from '../plant/PlantV40';
@@ -133,6 +133,16 @@ function PlanForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: str
           className="btn primary"
           onClick={() => {
             setMsg('');
+            const unpicked = lines.findIndex((l) => !l.itemId && l.plannedQty);
+            if (unpicked >= 0) {
+              setMsg(`Line ${unpicked + 1}: choose the item from the list under the search box.`);
+              return;
+            }
+            const noQty = lines.findIndex((l) => l.itemId && !(Number(l.plannedQty) > 0));
+            if (noQty >= 0) {
+              setMsg(`Line ${noQty + 1}: enter the quantity to make.`);
+              return;
+            }
             mpost('/production-plans', {
               horizonDays: Number(horizon),
               lines: lines
@@ -144,7 +154,7 @@ function PlanForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: str
                 })),
             })
               .then((r) => onSaved(s(r.id)))
-              .catch((e: unknown) => setMsg(toUiError(e).message));
+              .catch((e: unknown) => setMsg(toUiMessage(e)));
           }}
         >
           Save draft
@@ -186,6 +196,7 @@ function PlanForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: str
                     label={l.itemLabel}
                     onChange={(x, lab) => set(i, { itemId: x, itemLabel: lab })}
                   />
+                  <NoBomHint itemId={l.itemId} />
                 </td>
                 <td>
                   <input
@@ -397,7 +408,7 @@ function MrpPageBody({ actions }: { actions: ActionSet }) {
                     toast('MRP started');
                     list.reload();
                   })
-                  .catch((e: unknown) => setMsg(toUiError(e).message));
+                  .catch((e: unknown) => setMsg(toUiMessage(e)));
               }}
             >
               Run MRP

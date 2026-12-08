@@ -8,6 +8,7 @@ import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
 import { PostingService } from '../finance/posting-service';
 import { fleetService } from './fleet-service';
+import { plantOf } from './forms';
 import {
   calculateFreight,
   checkFreightVariance,
@@ -294,7 +295,7 @@ export class LogisticsService {
       };
     }
 
-    const unitId = caller.ctx.unitId || '';
+    const unitId = plantOf(caller);
     const { id: fyId } = await fyOfCaller(caller);
     const calcNo = await NumberingService.allocate(prisma as any, {
       pageId: 'log-freight',
@@ -382,7 +383,7 @@ export class LogisticsService {
         await fleetService.assertVehicleAndDriverValid(tx, input.vehicleId, input.driverId);
       }
 
-      const unitId = caller.ctx.unitId || '';
+      const unitId = plantOf(caller);
       const { id: fyId } = await fyOfCaller(caller);
       const shipmentNo = await NumberingService.allocate(tx as any, {
         pageId: 'log-shipments',

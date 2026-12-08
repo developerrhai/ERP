@@ -16,6 +16,7 @@ import { openHolders } from './holder-filter';
 import { callerOf } from '../inventory/routes-shared';
 import { plantFlowService } from './plantflow';
 import { isElevated, workService } from './service';
+import { movementDocument, movementFile } from './movement-document';
 // --- movements-ext begin
 import { registerMovementRoutes } from './movements-ext';
 // --- movements-ext end
@@ -145,6 +146,22 @@ export function createWorkRouter(): Router {
       ok(res, await workService.act(callerOf(req), validated(res, 'params', idParams).id, action, validated(res, 'body', actBody)));
     }));
   }
+  r.get('/movements/:id/document', validate({ params: idParams }), asyncHandler(async (req: Request, res: Response) => {
+    ok(res, await movementDocument(callerOf(req), validated(res, 'params', idParams).id));
+  }));
+  const fileParams = z.object({ id: z.string().uuid(), documentId: z.string().uuid() }).strict();
+  r.get('/movements/:id/document/files/:documentId', validate({ params: fileParams }), asyncHandler(async (req: Request, res: Response) => {
+    const p = validated(res, 'params', fileParams);
+    const f = await movementFile(callerOf(req), p.id, p.documentId);
+    res
+      .set({
+        'Content-Type': f.mimeType,
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.fileName)}`,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store',
+      })
+      .send(f.buffer);
+  }));
   r.get('/movements/:id/lines', validate({ params: idParams }), asyncHandler(async (req: Request, res: Response) => {
     ok(res, await workService.lines(validated(res, 'params', idParams).id));
   }));

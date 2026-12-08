@@ -20,9 +20,7 @@ import { useColumnChoice } from '../../lib/pageSettings';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { listPageAudit } from '../generic/engineApi';
-import { DocumentsPanel } from '../generic/DocumentsPanel';
-import { RecordDocsModal } from '../../components/workspace/RecordDialogs';
-import type { PageSchema } from '../generic/engineApi';
+import { DocumentsTabBar, RecordDocsModal } from '../../components/workspace/RecordDialogs';
 import { ClassicViewSwitch, useClassic } from '../frame/ClassicView';
 import { useFrame, v40TabsFor } from '../frame/V40TabFrame';
 import {
@@ -39,6 +37,7 @@ import { dmy, ErrorBox, inr, Pill } from '../finance/shared';
 import {
   SALES_V40_IDS,
   getSalesV40,
+  isStockOrTransport,
   type V40Column,
   type V40Panel,
   type V40Row,
@@ -435,7 +434,6 @@ function V40Body({
   }, [classic]);
   const toast = useToast();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
@@ -621,11 +619,10 @@ function V40Body({
       `${pageId}.csv`,
     );
   }
+  const docParam = useSearchParams()[0].get('doc') ?? '';
   const showDocs = /^documents$/i.test(tabName);
-  const docParam = params.get('doc');
-  const docRow = rows.find((r) => r.id === docParam) ?? selectedRows[0] ?? rows[0];
   // the real-data tab views exist for the pages the sales endpoint serves
-  const realViews = SALES_V40_IDS.has(pageId) || pageId.startsWith('wms-');
+  const realViews = SALES_V40_IDS.has(pageId) || isStockOrTransport(pageId);
   const view = !realViews
     ? null
     : isAnalyticsTab(tabName)
@@ -635,7 +632,6 @@ function V40Body({
         : isReportsTab(tabName)
           ? 'reports'
           : null;
-  const docSchema = useMemo(() => ({ pageId: recPage }) as unknown as PageSchema, [recPage]);
 
   // the row buttons, shared by the register and its Detailed Table
   // what the page's own screen (hidden behind this register) offers on the row of this record
@@ -807,6 +803,16 @@ function V40Body({
           {pageId === 'crm-meetings' ? activity : null}
           {pageId === 'crm-customer360' ? <Customer360Workspace rows={rows} columns={columns} onOpen={onOpen} /> : null}
           {pageId === 'sales-credit' ? <CreditWorkspace rows={rows} columns={columns} onOpen={onOpen} /> : null}
+          {showDocs ? (
+            <DocumentsTabBar
+              records={rows
+                .filter((r) => !noRecord(r))
+                .map((r) => ({ key: r.id, docType: recPage, docId: recordOf(r), docNo: r.number, status: r.status ?? '' }))}
+              canEdit={actions.edit}
+              onChanged={reload}
+              openKey={docParam}
+            />
+          ) : null}
           <div className="toolbar sv40-toolbar">
             <select
               aria-label="Select record"
@@ -1067,40 +1073,6 @@ function V40Body({
       ) : null}
       {reviewMany ? (
         <ReviewManyDialog pageId={recPage} rows={reviewMany} onClose={() => setReviewMany(null)} onDone={() => { setReviewMany(null); setPicked(new Set()); reload(); }} />
-      ) : null}
-      {showDocs ? (
-        docRow ? (
-          <>
-            <label className="v8-sub sv40-doc-pick">
-              Record{' '}
-              <select
-                aria-label="Record for documents"
-                value={docRow.id}
-                onChange={(e) =>
-                  setParams((p) => {
-                    const n = new URLSearchParams(p);
-                    n.set('doc', e.target.value);
-                    return n;
-                  })
-                }
-              >
-                {rows.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.number}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <DocumentsPanel
-              schema={docSchema}
-              row={{ id: recordOf(docRow), code: docRow.number, status: docRow.status }}
-              canEdit={actions.edit}
-              onChanged={reload}
-            />
-          </>
-        ) : (
-          <p className="v8-sub">No record to show documents for yet.</p>
-        )
       ) : null}
       {data?.audit || /audit/i.test(tabName) ? <AuditEntries pageId={pageId} /> : null}
       {docsOf ? (

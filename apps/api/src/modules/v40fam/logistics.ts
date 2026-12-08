@@ -126,7 +126,8 @@ const TRACKING: PageDef = {
 // ---------------------------------------------------------------------------------------------- freight
 const FREIGHT_REG = ['Calculation Ref', 'Shipment Ref', 'Transporter', 'Route', 'Weight KG', 'Volume CBM', 'Base Freight', 'Status', 'Actions'];
 const FREIGHT: PageDef = {
-  from: `freight_calculations t JOIN shipments sh ON sh.id = t.shipment_id LEFT JOIN suppliers tr ON tr.id = sh.transporter_id LEFT JOIN routes rt ON rt.id = sh.route_id
+  from: `freight_calculations t LEFT JOIN shipments sh ON sh.id = t.shipment_id LEFT JOIN freight_rate_cards rc ON rc.id = t.rate_card_id
+    LEFT JOIN suppliers tr ON tr.id = COALESCE(sh.transporter_id, rc.supplier_id) LEFT JOIN routes rt ON rt.id = COALESCE(sh.route_id, rc.route_id)
     ${apJoin('log-freight')}`,
   unit: 't.unit_id',
   soft: null,
@@ -217,7 +218,7 @@ const TRANSPORTERS: PageDef = {
       `(SELECT string_agg(r.code, ', ' ORDER BY r.code) FROM transporter_lanes tl JOIN routes r ON r.id = tl.route_id WHERE tl.supplier_id = t.id)`,
     ),
     'Vehicle Types': t(`(SELECT string_agg(x, ', ') FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(tp.vehicle_types) = 'array' THEN tp.vehicle_types ELSE '[]'::jsonb END) x)`),
-    'Rate Card': t(`(SELECT string_agg(rc.code, ', ' ORDER BY rc.code) FROM freight_rate_cards rc WHERE rc.supplier_id = t.id AND rc.deleted_at IS NULL AND rc.status = 'ACTIVE')`),
+    'Rate Card': t(`(SELECT string_agg(rc.code, ', ' ORDER BY rc.code) FROM freight_rate_cards rc WHERE rc.supplier_id = t.id AND rc.deleted_at IS NULL AND rc.status = 'APPROVED')`),
     Status: pill('t.status'),
     ...common('log-transporters', 't.code'),
   },
@@ -610,7 +611,7 @@ const FDOCS: PageDef = {
     view('Fitness', FDOC_REG, { where: [`t.doc_type_code = 'FIT'`] }),
     view('Permit', FDOC_REG, { where: [`t.doc_type_code = 'PERMIT'`] }),
     view('Pollution Certificate', FDOC_REG, { where: [`t.doc_type_code = 'PUC'`] }),
-    view('Expiry Alerts', FDOC_REG, { where: [`t.expiry_date IS NOT NULL AND t.expiry_date < CURRENT_DATE + COALESCE(dt.alert_days, 30)`] }),
+    view('Expiry Alerts', FDOC_REG, { where: [`t.expiry_date IS NOT NULL AND t.expiry_date < CURRENT_DATE + COALESCE((SELECT max(a) FROM unnest(dt.alert_days) a), 30)`] }),
   ],
 };
 
@@ -649,6 +650,7 @@ const gateCols = (page: string): PageDef['cols'] => ({
   'Authorized By': none(),
   Value: m(`(SELECT sum(l.value) FROM gate_pass_lines l WHERE l.gate_pass_id = t.id)`),
   Reason: t('t.purpose'),
+  Approval: pill('t.approval_status'),
   Status: pill('t.status'),
   ...common(page, 't.pass_no'),
 });
@@ -731,8 +733,8 @@ const GATE_OUT: PageDef = {
     view('Exit Closure', GOUT_SHORT, { where: [`t.status IN ('INSIDE','EXITED','CLOSED')`], order: 't.exit_at DESC NULLS LAST, t.pass_no DESC' }),
   ],
 };
-const GRET_REG = ['Pass No', 'Date', 'Party', 'Material', 'Quantity', 'Purpose', 'Expected Return', 'Returned Qty', 'Return Date', 'Balance Qty', 'Authorized By', 'Status', 'Docs', 'Actions'];
-const GRET_SHORT = ['Pass No', 'Date', 'Party', 'Material', 'Quantity', 'Purpose', 'Expected Return', 'Status', 'Actions'];
+const GRET_REG = ['Pass No', 'Date', 'Party', 'Material', 'Quantity', 'Purpose', 'Expected Return', 'Returned Qty', 'Return Date', 'Balance Qty', 'Authorized By', 'Approval', 'Status', 'Docs', 'Actions'];
+const GRET_SHORT = ['Pass No', 'Date', 'Party', 'Material', 'Quantity', 'Balance Qty', 'Expected Return', 'Approval', 'Status', 'Actions'];
 const OVERDUE = `(t.expected_return_date < CURRENT_DATE AND COALESCE((SELECT sum(l.balance_qty) FROM gate_pass_lines l WHERE l.gate_pass_id = t.id), 0) > 0)`;
 const GATE_RETURN: PageDef = {
   from: GATE_FROM('gate-return'),
@@ -771,7 +773,7 @@ const GATE_RETURN: PageDef = {
     view('Pass History', GRET_SHORT, { audit: true }),
   ],
 };
-const GNR_REG = ['Pass No', 'Date', 'Party', 'Material', 'Quantity', 'Value', 'Reason', 'Status', 'Actions'];
+const GNR_REG = ['Pass No', 'Date', 'Party', 'Material', 'Quantity', 'Value', 'Reason', 'Approval', 'Status', 'Actions'];
 const GATE_NONRETURN: PageDef = {
   from: GATE_FROM('gate-nonreturn'),
   unit: 't.unit_id',
@@ -788,7 +790,7 @@ const GATE_NONRETURN: PageDef = {
     view('Non-Returnable Register', GNR_REG),
     view('Material Out', GNR_REG),
     view('Authorization', GNR_REG, { order: `(t.approval_status = 'PENDING') DESC, t.entry_at DESC NULLS LAST` }),
-    view('Value & Reason', ['Value', 'Pass No', 'Date', 'Party', 'Material', 'Quantity', 'Reason', 'Status', 'Actions'], {
+    view('Value & Reason', ['Value', 'Pass No', 'Date', 'Party', 'Material', 'Quantity', 'Reason', 'Approval', 'Status', 'Actions'], {
       order: `(SELECT sum(l.value) FROM gate_pass_lines l WHERE l.gate_pass_id = t.id) DESC NULLS LAST`,
     }),
     view('Security Exit', GNR_REG, { order: 't.exit_at DESC NULLS LAST, t.pass_no DESC' }),
@@ -797,6 +799,9 @@ const GATE_NONRETURN: PageDef = {
 };
 
 // ---------------------------------------------------------------------------------------------- customer-receipts
+// the delivery lines carried by the shipment of a receipt
+const crDelivered = (join = ''): string => `FROM shipment_lines sl JOIN sales_dispatch_lines dl ON dl.dispatch_id = sl.dispatch_id ${join} WHERE sl.shipment_id = sh.id`;
+const crQty = `(SELECT sum(dl.qty) ${crDelivered()})`;
 const CR_REG = ['Receipt No', 'DC Number', 'Sales Order', 'Customer', 'Product ID', 'Dispatched Quantity', 'Received Quantity', 'Accepted Quantity', 'Shortage Quantity', 'Status', 'Actions'];
 const CUSTOMER_RECEIPTS: PageDef = {
   from: `pods t JOIN shipments sh ON sh.id = t.shipment_id LEFT JOIN customers cu ON cu.id = sh.customer_id ${apJoin('customer-receipts')}`,
@@ -810,13 +815,13 @@ const CUSTOMER_RECEIPTS: PageDef = {
   order: 't.delivered_at DESC NULLS LAST',
   cols: {
     'Receipt No': t(`'CR-' || sh.shipment_no`),
-    'DC Number': t(`'DC-' || sh.shipment_no`),
+    'DC Number': t(`(SELECT string_agg(DISTINCT sd.number, ', ') FROM shipment_lines sl JOIN sales_dispatches sd ON sd.id = sl.dispatch_id WHERE sl.shipment_id = sh.id)`),
     'Sales Order': t(shipOrders),
     Customer: t('cu.name'),
-    'Product ID': t(`COALESCE((SELECT i.code FROM shipment_lines sl JOIN items i ON i.id = sl.item_id WHERE sl.shipment_id = sh.id LIMIT 1), 'PROD-01')`),
-    'Dispatched Quantity': n(`COALESCE((SELECT sum(sl.qty) FROM shipment_lines sl WHERE sl.shipment_id = sh.id), 50)`),
-    'Received Quantity': n(`COALESCE((SELECT sum(sl.qty) FROM shipment_lines sl WHERE sl.shipment_id = sh.id), 50) - COALESCE((SELECT sum(pl.short_qty) FROM pod_lines pl WHERE pl.pod_id = t.id), 0)`),
-    'Accepted Quantity': n(`COALESCE((SELECT sum(sl.qty) FROM shipment_lines sl WHERE sl.shipment_id = sh.id), 50) - COALESCE((SELECT sum(pl.short_qty) + sum(pl.damage_qty) FROM pod_lines pl WHERE pl.pod_id = t.id), 0)`),
+    'Product ID': t(`(SELECT string_agg(DISTINCT i.code, ', ') ${crDelivered('JOIN items i ON i.id = dl.item_id')})`),
+    'Dispatched Quantity': n(crQty),
+    'Received Quantity': n(`${crQty} - COALESCE((SELECT sum(pl.short_qty) FROM pod_lines pl WHERE pl.pod_id = t.id), 0)`),
+    'Accepted Quantity': n(`${crQty} - COALESCE((SELECT sum(pl.short_qty) + sum(pl.damage_qty) FROM pod_lines pl WHERE pl.pod_id = t.id), 0)`),
     'Rejected Quantity': n(`COALESCE((SELECT sum(pl.damage_qty) FROM pod_lines pl WHERE pl.pod_id = t.id), 0)`),
     'Shortage Quantity': n(`COALESCE((SELECT sum(pl.short_qty) FROM pod_lines pl WHERE pl.pod_id = t.id), 0)`),
     'Receipt Date': d('t.delivered_at'),
@@ -868,13 +873,13 @@ const VISITORS: PageDef = {
   compact: VISITOR_REG,
   views: [
     view('Visitor Register', VISITOR_REG),
-    view('Expected', VISITOR_REG, { where: [`t.status IN ('EXPECTED', 'APPROVED')`] }),
-    view('Approvals', VISITOR_REG, { where: [`t.status = 'PENDING'`] }),
-    view('Gate Check-In', VISITOR_REG, { where: [`t.status IN ('CHECKED_IN', 'INSIDE')`] }),
+    view('Expected', VISITOR_REG, { where: [`t.status IN ('PRE_REGISTERED', 'APPROVED')`] }),
+    view('Approvals', VISITOR_REG, { where: [`t.status = 'PRE_REGISTERED'`] }),
+    view('Gate Check-In', VISITOR_REG, { where: [`t.status = 'APPROVED'`] }),
     view('Inside Plant', VISITOR_REG, { where: [`t.status = 'INSIDE'`] }),
     view('Overstay Alerts', VISITOR_REG, { where: [`t.overstay_alerted_at IS NOT NULL`] }),
     view('Material Gate Pass', VISITOR_REG, { where: [`t.gate_pass_id IS NOT NULL`] }),
-    view('Check-Out History', VISITOR_REG, { where: [`t.status IN ('CHECKED_OUT', 'EXITED')`] }),
+    view('Check-Out History', VISITOR_REG, { where: [`t.status = 'OUT'`] }),
   ],
 };
 

@@ -290,7 +290,7 @@ function Calendars({ actions }: { actions: ActionSet }) {
                     setEdit(null);
                     list.reload();
                   })
-                  .catch((e: unknown) => setMsg(toUiError(e).message));
+                  .catch((e: unknown) => setMsg(toUiMessage(e)));
               }}
             >
               Save
@@ -481,6 +481,20 @@ export function BomPage({ actions }: { actions: ActionSet }) {
                 <button type="button" className="btn sm" onClick={() => setView(s(r.id))}>
                   Open
                 </button>
+                {s(r.status) === 'DRAFT' && actions.edit ? (
+                  <Act
+                    label="Send for approval"
+                    run={() => mpost(`/boms/${s(r.id)}/submit`, {}, Number(r.version))}
+                    done={list.reload}
+                  />
+                ) : null}
+                {s(r.status) === 'PENDING_APPROVAL' && actions.approve ? (
+                  <Act
+                    label="Release"
+                    run={() => mpost(`/boms/${s(r.id)}/release`, {}, Number(r.version))}
+                    done={list.reload}
+                  />
+                ) : null}
               </RecordActions>
             ),
           },
@@ -622,6 +636,18 @@ function BomView({
             Base quantity <b>{num(b.baseQty)}</b> {s(b.uom)}
             {b.notes ? ` · ${s(b.notes)}` : ''}
           </p>
+          {st === 'DRAFT' ? (
+            <p className="hint">
+              This BOM is a draft. Press "Send for approval"; another person with approval rights then presses "Release".
+              Production plans and orders can use it only after it is released.
+            </p>
+          ) : null}
+          {st === 'PENDING_APPROVAL' ? (
+            <p className="hint">
+              Waiting for release. The person who made or sent it cannot release it: a department head, manager or the
+              owner opens it and presses "Release".
+            </p>
+          ) : null}
           <Grid
             rows={(b.lines as Row[] | undefined) ?? []}
             rowKey={(r) => s(r.id)}
@@ -659,7 +685,7 @@ function BomView({
                 setMsg('');
                 mget(`/boms/${id}/tree`, { qty })
                   .then(setTree)
-                  .catch((e: unknown) => setMsg(toUiError(e).message));
+                  .catch((e: unknown) => setMsg(toUiMessage(e)));
               }}
             >
               Show tree
@@ -744,6 +770,18 @@ function BomForm({
     setErrors({});
     // rows with no component are not sent: remember which screen row each sent line came from
     const rowNo = lines.flatMap((l, i) => (l.itemId ? [i + 1] : []));
+    const unpicked = lines.findIndex((l) => !l.itemId && (l.qtyPer || l.scrapPct || l.operationSeq));
+    if (!bom && !itemId) {
+      setErrors({ itemId: 'Choose the item to be made from the list under the search box.' });
+      setMsg('Choose the item to be made.');
+      return;
+    }
+    if (unpicked >= 0 || rowNo.length === 0) {
+      setMsg(
+        `Component row ${Math.max(unpicked, 0) + 1}: choose the component from the list under the search box. A component that is not listed must first be added in Item Master and be Active.`,
+      );
+      return;
+    }
     const body = {
       ...(bom ? {} : { itemId }),
       baseQty,
@@ -1222,7 +1260,7 @@ function RoutingForm({
         toast('Saved');
         onSaved();
       })
-      .catch((e: unknown) => setMsg(toUiError(e).message));
+      .catch((e: unknown) => setMsg(toUiMessage(e)));
   };
   return (
     <Dialog

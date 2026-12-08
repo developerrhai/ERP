@@ -19,6 +19,7 @@ import {
 import type { User } from '../../types';
 import { duplicateMessage, scanDuplicates } from '../../components/dupScan';
 import { tableToCsv } from '../../components/ActionBar';
+import { MovementOpen } from './MovementOpen';
 
 type ViewKey =
   | 'inbox'
@@ -1036,9 +1037,9 @@ function MovementRow({
       </td>
       <td>
         <span className="v28-attach">
-          <Link to={`/m/${m.doc_type}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+          <MovementOpen movement={m}>
             {m.doc_type} • {m.doc_no ?? 'Doc'}
-          </Link>
+          </MovementOpen>
         </span>
       </td>
       <td>

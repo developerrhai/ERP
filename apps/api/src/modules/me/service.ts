@@ -4,7 +4,7 @@ import type { User } from '@prisma/client';
 import { accessProfile, accessUserOf } from '../../core/rbac/access';
 import type { PageAccess } from '../../core/rbac/access';
 import { Errors } from '../../core/http/errors';
-import { pageInfo, registry } from '../../core/registry';
+import { pageInfo, HIDDEN_FROM_MENU, registry } from '../../core/registry';
 
 export interface MenuFamily {
   name: string;
@@ -18,7 +18,7 @@ export const meService = {
     const families: MenuFamily[] = [];
     for (const family of registry.data.families) {
       const items = family.items
-        .filter((item) => profile.get(item.id)?.actions.view === true)
+        .filter((item) => !HIDDEN_FROM_MENU.has(item.id) && profile.get(item.id)?.actions.view === true)
         .map((item) => ({ id: item.id, title: item.title }));
       if (items.length > 0) families.push({ name: family.name, icon: family.icon, items });
     }

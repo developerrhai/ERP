@@ -12,7 +12,7 @@ import { RefPicker, Tabs } from '../qms/Shared';
 import { JobWorkTab } from './JobWork';
 import { ProductionSheets } from './ProductionSheets';
 import { JobCardPanel } from './JobCard';
-import { FileButton, ORDER_TONE, OptionSelect, s, useWarehouses, useWorkCentres } from './Kit';
+import { FileButton, NoBomHint, ORDER_TONE, OptionSelect, s, useWarehouses, useWorkCentres } from './Kit';
 import { Act, Dialog, Grid, ReasonAct, num } from './Ui';
 import { DateField } from '../../ui/components';
 import { withPlantV40 } from '../plant/PlantV40';
@@ -188,7 +188,7 @@ function OrderForm({ onClose, onSaved }: { onClose: () => void; onSaved: (id: st
             label={f.itemLabel}
             onChange={(i, l) => set({ itemId: i, itemLabel: l })}
           />
-          {err('itemId')}
+          {err('itemId') ?? <NoBomHint itemId={f.itemId} />}
         </div>
         <div className="field">
           <label htmlFor="po-qty">Quantity *</label>
