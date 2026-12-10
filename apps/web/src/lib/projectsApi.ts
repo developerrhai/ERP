@@ -42,7 +42,8 @@ export interface ProjectTask {
   progress_pct: number;
   estimated_cost: number;
   estimated_hours: number;
-  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+  /** As stored: OPEN, IN_PROGRESS, REVIEW, DONE or CANCELLED. */
+  status: 'OPEN' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'CANCELLED';
   earlyStart?: number;
   earlyFinish?: number;
   lateStart?: number;
@@ -59,7 +60,8 @@ export interface ProjectTimesheet {
   week_start_date: string;
   total_hours: number;
   total_billable_hours: number;
-  status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+  status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'POSTED';
+  rejection_reason?: string | null;
   lines?: any[];
 }
 
@@ -177,6 +179,15 @@ export const projectsApi = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  getTimesheet: (id: string) => api<ProjectTimesheet>(`/projects/timesheets/${id}`),
+
+  updateTimesheet: (id: string, body: unknown) =>
+    api<ProjectTimesheet>(`/projects/timesheets/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+
+  deleteTimesheet: (id: string) => api<unknown>(`/projects/timesheets/${id}`, { method: 'DELETE' }),
+
+  submitExpense: (id: string) => api<unknown>(`/projects/expenses/${id}/submit`, { method: 'POST' }),
 
   submitTimesheet: (id: string) =>
     api<ProjectTimesheet>(`/projects/timesheets/${id}/submit`, { method: 'POST' }),

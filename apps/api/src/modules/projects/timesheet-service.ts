@@ -68,6 +68,49 @@ export class TimesheetService {
     return ts;
   }
 
+  /** Day totals (max 24 h), open project and team membership: the same checks when a timesheet is made or changed. */
+  private async checkLines(
+    employeeId: string,
+    lines: Array<{ workDate: string; projectId: string; hours: number }>,
+  ): Promise<void> {
+    if (!lines.length) throw Errors.validation({ lines: 'Add at least one line.' });
+    // 1. Validate hours per day across lines <= 24 (TS_DAY_HRS)
+    const hoursByDate = new Map<string, number>();
+    for (const l of lines) {
+      const prev = hoursByDate.get(l.workDate) ?? 0;
+      const total = prev + l.hours;
+      if (total > 24) {
+        throw Errors.validation({
+          hours: `TS_DAY_HRS: Hours on ${l.workDate} exceed 24.`,
+        });
+      }
+      hoursByDate.set(l.workDate, total);
+    }
+
+    // 2. Validate project team membership (TS_NOT_MEMBER)
+    for (const l of lines) {
+      const pRows = await query(
+        prisma,
+        `SELECT code AS project_no, status FROM projects WHERE id = $1::uuid`,
+        l.projectId,
+      );
+      if (!pRows[0]) throw Errors.notFound(`Project not found: ${l.projectId}`);
+      if (pRows[0].status === 'CLOSED') {
+        throw Errors.conflict(`PRJ_CLOSED: Project ${pRows[0].project_no} is closed; reopen it to book cost.`);
+      }
+
+      const teamRows = await query(
+        prisma,
+        `SELECT id FROM project_team WHERE project_id = $1::uuid AND employee_id = $2::uuid`,
+        l.projectId,
+        employeeId,
+      );
+      if (teamRows.length === 0) {
+        throw Errors.forbidden(`TS_NOT_MEMBER: You are not on project ${pRows[0].project_no} for that date.`);
+      }
+    }
+  }
+
   async createTimesheet(
     caller: Caller,
     input: {
@@ -96,41 +139,7 @@ export class TimesheetService {
       );
     }
 
-    // 1. Validate hours per day across lines <= 24 (TS_DAY_HRS)
-    const hoursByDate = new Map<string, number>();
-    for (const l of input.lines) {
-      const prev = hoursByDate.get(l.workDate) ?? 0;
-      const total = prev + l.hours;
-      if (total > 24) {
-        throw Errors.validation({
-          hours: `TS_DAY_HRS: Hours on ${l.workDate} exceed 24.`,
-        });
-      }
-      hoursByDate.set(l.workDate, total);
-    }
-
-    // 2. Validate project team membership (TS_NOT_MEMBER)
-    for (const l of input.lines) {
-      const pRows = await query(
-        prisma,
-        `SELECT code AS project_no, status FROM projects WHERE id = $1::uuid`,
-        l.projectId,
-      );
-      if (!pRows[0]) throw Errors.notFound(`Project not found: ${l.projectId}`);
-      if (pRows[0].status === 'CLOSED') {
-        throw Errors.conflict(`PRJ_CLOSED: Project ${pRows[0].project_no} is closed; reopen it to book cost.`);
-      }
-
-      const teamRows = await query(
-        prisma,
-        `SELECT id FROM project_team WHERE project_id = $1::uuid AND employee_id = $2::uuid`,
-        l.projectId,
-        input.employeeId,
-      );
-      if (teamRows.length === 0) {
-        throw Errors.forbidden(`TS_NOT_MEMBER: You are not on project ${pRows[0].project_no} for that date.`);
-      }
-    }
+    await this.checkLines(input.employeeId, input.lines);
 
     let totalHours = 0;
     let totalBillable = 0;
@@ -170,6 +179,46 @@ export class TimesheetService {
     }
 
     return this.getTimesheet(caller, timesheetId);
+  }
+
+  /** The employee corrects a Draft or Rejected timesheet: the lines are replaced and the totals recalculated. */
+  async updateTimesheet(
+    caller: Caller,
+    id: string,
+    input: {
+      lines: Array<{ workDate: string; projectId: string; taskId?: string; hours: number; billableHours?: number; description?: string }>;
+    },
+  ): Promise<Row> {
+    const ts = await this.getTimesheet(caller, id);
+    if (!['DRAFT', 'REJECTED'].includes(String(ts.status))) {
+      throw Errors.conflict(`Only a draft or rejected timesheet can be changed. This one is ${String(ts.status)}.`);
+    }
+    await this.checkLines(String(ts.employeeId), input.lines);
+    const totalHours = input.lines.reduce((n, l) => n + l.hours, 0);
+    await prisma.$transaction(async (tx) => {
+      const locked = (await query(tx, `SELECT status FROM timesheets WHERE id = $1::uuid FOR UPDATE`, id))[0];
+      if (!locked || !['DRAFT', 'REJECTED'].includes(String(locked.status))) throw Errors.conflict('This timesheet was changed by someone else. Reload it.');
+      await exec(tx, `DELETE FROM timesheet_lines WHERE timesheet_id = $1::uuid`, id);
+      for (const l of input.lines) {
+        await insertRow(tx, 'timesheet_lines', {
+          timesheet_id: id,
+          work_date: l.workDate,
+          project_id: l.projectId,
+          task_id: l.taskId ?? null,
+          hours: l.hours,
+          billable_hours: l.billableHours ?? l.hours,
+          description: l.description ?? null,
+        });
+      }
+      await exec(tx, `UPDATE timesheets SET total_hours = $2, updated_at = now() WHERE id = $1::uuid`, id, totalHours);
+    });
+    return this.getTimesheet(caller, id);
+  }
+
+  /** Only a Draft that was never sent can be deleted. */
+  async deleteTimesheet(id: string): Promise<void> {
+    const gone = await query(prisma, `DELETE FROM timesheets WHERE id = $1::uuid AND status = 'DRAFT' RETURNING id`, id);
+    if (!gone[0]) throw Errors.conflict('Only a draft timesheet can be deleted.');
   }
 
   /** The employee's login and whoever typed the timesheet in: neither may approve it. */

@@ -7,6 +7,7 @@ import { resolveContext } from '../../core/context/resolve-context';
 import { asyncHandler } from '../../core/http/async-handler';
 import { callerOf } from '../inventory/routes-shared';
 import { assertNotOwnRecord, canOnAny, requireAnyPageAction } from '../../core/rbac/guards';
+import { accessUserOf, scopeFor } from '../../core/rbac/access';
 import { Errors } from '../../core/http/errors';
 import { essService } from '../hr/ess-service';
 import { z } from 'zod';
@@ -33,8 +34,10 @@ async function myEmployeeId(caller: ReturnType<typeof callerOf>): Promise<string
 }
 
 /** The caller's own timesheet is always allowed; anybody else's needs the Timesheets right. */
-async function ownOr(caller: ReturnType<typeof callerOf>, employeeId: string, action: 'view' | 'add' | 'submit'): Promise<void> {
-  if (await canOnAny(caller.auth, ['proj-timesheets'], action)) return;
+async function ownOr(caller: ReturnType<typeof callerOf>, employeeId: string, action: 'view' | 'add' | 'edit' | 'submit'): Promise<void> {
+  // a narrow (own-records) scope reaches only the caller's own timesheet, whatever the page right says
+  const scope = await scopeFor(accessUserOf(caller.auth), 'proj-timesheets');
+  if (scope !== 'OWN' && (await canOnAny(caller.auth, ['proj-timesheets'], action))) return;
   if ((await myEmployeeId(caller)) === employeeId) return;
   throw Errors.forbidden('You can only do this for your own timesheet.');
 }
@@ -93,7 +96,8 @@ projectsRouter.get(
     const caller = callerOf(req);
     const { employeeId, status, weekStart } = req.query;
     let wanted = typeof employeeId === 'string' ? employeeId : undefined;
-    if (!(await canOnAny(caller.auth, ['proj-timesheets'], 'view'))) {
+    const narrow = (await scopeFor(accessUserOf(caller.auth), 'proj-timesheets')) === 'OWN';
+    if (narrow || !(await canOnAny(caller.auth, ['proj-timesheets'], 'view'))) {
       const mine = await myEmployeeId(caller);
       if (!mine) {
         res.json([]);
@@ -128,6 +132,28 @@ projectsRouter.get(
     await ownOr(caller, (await timesheetService.makersOf(id)).employeeId, 'view');
     const result = await timesheetService.getTimesheet(caller, id);
     res.json(result);
+  }),
+);
+
+projectsRouter.put(
+  '/timesheets/:id',
+  asyncHandler(async (req: Request, res: Response) => {
+    const caller = callerOf(req);
+    const id = uuidText.parse(req.params.id);
+    await ownOr(caller, (await timesheetService.makersOf(id)).employeeId, 'edit');
+    const result = await timesheetService.updateTimesheet(caller, id, req.body);
+    res.json(result);
+  }),
+);
+
+projectsRouter.delete(
+  '/timesheets/:id',
+  requireAnyPageAction(['proj-timesheets'], 'delete'),
+  asyncHandler(async (req: Request, res: Response) => {
+    const id = uuidText.parse(req.params.id);
+    await timesheetService.makersOf(id);
+    await timesheetService.deleteTimesheet(id);
+    res.json({ id });
   }),
 );
 
@@ -402,6 +428,21 @@ projectsRouter.post(
       ...req.body,
     });
     res.status(201).json(result);
+  }),
+);
+
+projectsRouter.post(
+  '/expenses/:id/submit',
+  requireAnyPageAction(['proj-expenses'], 'submit'),
+  asyncHandler(async (req: Request, res: Response) => {
+    const caller = callerOf(req);
+    // an own-records scope may send only the expense it entered
+    if ((await scopeFor(accessUserOf(caller.auth), 'proj-expenses')) === 'OWN') {
+      const own = await projectBudgetService.createdBy(req.params.id!);
+      if (own !== caller.auth.userId) throw Errors.forbidden('You can only send your own expense for approval.');
+    }
+    const result = await projectBudgetService.submitExpense(caller, req.params.id!);
+    res.json(result);
   }),
 );
 

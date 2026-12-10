@@ -249,6 +249,23 @@ export class ProjectBudgetService {
     return norm(rows[0]);
   }
 
+  async createdBy(id: string): Promise<string | null> {
+    const exp = await this.getExpense(id);
+    return exp.createdById ? String(exp.createdById) : null;
+  }
+
+  /** The maker sends a Draft (or Rejected) expense for approval. */
+  async submitExpense(_caller: Caller, id: string): Promise<Row> {
+    const exp = await this.getExpense(id);
+    const changed = await query(
+      prisma,
+      `UPDATE project_expenses SET status = 'SUBMITTED' WHERE id = $1::uuid AND status IN ('DRAFT','REJECTED') RETURNING id`,
+      id,
+    );
+    if (!changed[0]) throw Errors.conflict(`Only a draft expense can be submitted. This one is ${String(exp.status)}.`);
+    return this.getExpense(id);
+  }
+
   async approveExpense(caller: Caller, id: string): Promise<Row> {
     const exp = await this.getExpense(id);
 

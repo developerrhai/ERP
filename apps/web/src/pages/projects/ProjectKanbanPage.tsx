@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 import { PageHead } from '../finance/shared';
 import { projectsApi, type Project, type ProjectTask } from '../../lib/projectsApi';
 
-const COLUMNS = [
-  { key: 'NOT_STARTED', title: 'To Do', limit: 10 },
-  { key: 'IN_PROGRESS', title: 'In Progress', limit: 3 },
-  { key: 'COMPLETED', title: 'Completed', limit: 50 },
+// A task is stored as OPEN / IN_PROGRESS / REVIEW / DONE / CANCELLED. The Completed lane has no WIP limit:
+// a limit is for active work, so finished tasks can always be moved there.
+const COLUMNS: { key: string; title: string; limit: number | null; statuses: string[] }[] = [
+  { key: 'NOT_STARTED', title: 'To Do', limit: 10, statuses: ['OPEN'] },
+  { key: 'IN_PROGRESS', title: 'In Progress', limit: 3, statuses: ['IN_PROGRESS', 'REVIEW'] },
+  { key: 'COMPLETED', title: 'Completed', limit: null, statuses: ['DONE'] },
 ];
 
 export function ProjectKanbanPage() {
@@ -82,8 +84,8 @@ export function ProjectKanbanPage() {
       ) : (
         <div className="x-d-grid x-cols-repeat-3-1fr x-gap-1_5rem">
           {COLUMNS.map((col) => {
-            const colTasks = tasks.filter((t) => t.status === col.key);
-            const isOverWip = colTasks.length > col.limit;
+            const colTasks = tasks.filter((t) => col.statuses.includes(String(t.status)));
+            const isOverWip = col.limit !== null && colTasks.length > col.limit;
 
             return (
               <div
@@ -116,7 +118,7 @@ export function ProjectKanbanPage() {
                       color: isOverWip ? '#202124' : '#fff',
                     }}
                   >
-                    {colTasks.length} / {col.limit} WIP
+                    {col.limit === null ? colTasks.length : `${colTasks.length} / ${col.limit} WIP`}
                   </span>
                 </div>
 
@@ -128,7 +130,7 @@ export function ProjectKanbanPage() {
                     >
                       <div className="x-fw-600 x-mb-0_25rem">{t.name}</div>
                       <div className="x-fs-12px x-c-muted x-mb-0_5rem">
-                        WBS: {t.wbs_code} • {t.duration_days} days
+                        WBS: {(t as { number?: string }).number ?? t.wbs_code} • {t.duration_days} days
                       </div>
                       <div className="x-d-flex x-jc-space-between x-ai-center x-fs-11px">
                         <span>Progress: {t.progress_pct}%</span>

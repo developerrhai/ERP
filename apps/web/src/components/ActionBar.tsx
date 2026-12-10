@@ -52,7 +52,7 @@ export const BAR: readonly Btn[] = [
   { label: '＋ Add New', need: 'add', primary: true },
   { label: 'Load Selected', need: 'view', ifAbsent: true },
   { label: '＋ Add', need: 'add', where: 'full' },
-  { label: '⇧ Import', need: 'add' },
+  { label: '⇧ Import', need: 'import' },
   { label: '⇩ Export', need: 'export' },
   { label: 'Duplicates', need: 'view' },
   { label: 'Edit', need: 'edit', record: 'edit', where: 'full', ifAbsent: true },
@@ -152,6 +152,10 @@ const BI_CORE_BUTTONS: readonly string[] = [
   'Duplicates',
   'Project History',
 ];
+
+/** Screens that are calculated from other records (no typed entries): Add, Import and Duplicates make no sense there. */
+const REPORT_PAGES: ReadonlySet<string> = new Set(['proj-profitability']);
+const REPORT_HIDDEN: ReadonlySet<string> = new Set(['＋ Add New', '＋ Add', '⇧ Import', 'Duplicates']);
 
 /** V40 has three buttons that move the selected record on to the next department: they all open the Move Forward dialog. */
 const MOVE_LABELS: ReadonlySet<string> = new Set(['Move Forward', 'Move Next Controlled Step', 'Move Forward - Internal']);
@@ -399,7 +403,10 @@ function Bar({
   return (
     <div className="actionbar" role="toolbar" aria-label="Page actions" data-testid="actionbar">
       {shown.map((b) => {
-        if (isV40Page ? !actions.view : !actions[b.need]) return null; // no permission: hidden
+        // no permission: hidden. The V40 toolbar shows to anyone who can view, but Import and Export need their own right.
+        if (isV40Page ? !actions.view || ((b.label === '⇧ Import' || b.label === '⇩ Export') && !actions[b.need]) : !actions[b.need]) return null;
+        // a calculated report has nothing to add or import
+        if (pageId && REPORT_PAGES.has(pageId) && REPORT_HIDDEN.has(b.label)) return null;
         let reason: string | null = blocked?.[b.label] ?? null;
         if (reason !== null) {
           // the screen's own reason wins

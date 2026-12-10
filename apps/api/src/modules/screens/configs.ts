@@ -136,6 +136,8 @@ export interface ScreenConfig {
   unitSql?: string;
   /** Column holding the creator, for OWN scope. */
   ownerSql?: string;
+  /** For tables with no owner column: a yes/no test of whether the signed-in user (written as $USER) may see the row under an OWN scope. Used instead of ownerSql. */
+  ownSql?: string;
   /** DEPARTMENT scope sees every record of the plant, not only its own (a checker must see what others made). */
   departmentSeesAll?: boolean;
   /** Table for the reltuples estimate. */
@@ -143,6 +145,9 @@ export interface ScreenConfig {
 }
 
 const EMP = (a: string) => `trim(${a}.first_name || ' ' || coalesce(${a}.last_name, ''))`;
+
+/** Project child records (milestones, subtasks, team) have no owner column: the project's creator, manager and team may see them. */
+const PROJECT_MEMBER_SQL = `(p.created_by_id = $USER::uuid OR EXISTS (SELECT 1 FROM employees me WHERE me.user_id = $USER::uuid AND (me.id = p.project_manager_id OR EXISTS (SELECT 1 FROM project_team pt WHERE pt.project_id = p.id AND pt.employee_id = me.id))))`;
 
 export const SCREENS: Record<string, ScreenConfig> = {
   'hr-recruitment': {
@@ -369,6 +374,8 @@ export const SCREENS: Record<string, ScreenConfig> = {
     statusSql: 't.status',
     searchSql: ['t.name', 'p.code', 'p.name'],
     unitSql: 'p.unit_id',
+    ownSql: PROJECT_MEMBER_SQL,
+    departmentSeesAll: true,
   },
   'proj-subtasks': {
     pageId: 'proj-subtasks',
@@ -391,6 +398,8 @@ export const SCREENS: Record<string, ScreenConfig> = {
     statusSql: 't.status',
     searchSql: ['t.number', 't.name', 'par.name', 'p.code'],
     unitSql: 'p.unit_id',
+    ownSql: PROJECT_MEMBER_SQL,
+    departmentSeesAll: true,
   },
   'proj-team': {
     pageId: 'proj-team',
@@ -413,6 +422,8 @@ export const SCREENS: Record<string, ScreenConfig> = {
     statusSql: null,
     searchSql: [EMP('e'), 'p.code', 'p.name', 't.role'],
     unitSql: 'p.unit_id',
+    ownSql: PROJECT_MEMBER_SQL,
+    departmentSeesAll: true,
   },
   'sales-pricelist': {
     pageId: 'sales-pricelist',

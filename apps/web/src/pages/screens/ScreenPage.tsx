@@ -147,6 +147,7 @@ export function ScreenPage({ pageId, title, sub, actions }: Props) {
     if (label === '＋ Add') setFormMode({});
     else if (label === 'Edit' && open) setFormMode({ editId: open.row.id });
     else if (label === 'Delete' && open) setConfirmDelete(true);
+    else if (label === 'Submit Approval' && open && pageId === 'proj-expenses') void submitRow(open.row).then(() => setOpen(null));
     else return false;
     return true;
   }
@@ -164,6 +165,21 @@ export function ScreenPage({ pageId, title, sub, actions }: Props) {
       toast(e instanceof ApiError ? e.message : 'Could not approve.');
     }
   }
+
+  /** A Draft project expense is sent for approval from its row (the same Draft > Submit > Pending Approval path as other papers). */
+  async function submitRow(r: ScreenRow) {
+    try {
+      await projectsApi.submitExpense(r.id);
+      toast('Sent for approval.');
+      await load();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Could not send it for approval.');
+    }
+  }
+  /** Bit 7 of the row mask: the caller may submit this row in its present state. */
+  const mayShowSubmit = (r: ScreenRow): boolean => pageId === 'proj-expenses' && (r._a & (1 << 7)) !== 0;
+  /** A paper that is a Draft, rejected, or waiting for approval cannot be moved to another department (H-03, H-04). */
+  const mayMove = (r: ScreenRow): boolean => !['draft', 'rejected', 'returned', 'submitted', 'pending', 'pending approval', 'in approval'].includes(String(r.status ?? '').toLowerCase());
 
   /** View / Edit / Delete of one row (pages with an entry form of their own). */
   const ownButtons = (r: ScreenRow) => (
@@ -328,15 +344,24 @@ export function ScreenPage({ pageId, title, sub, actions }: Props) {
                             </button>{' '}
                           </>
                         ) : null}
-                        <button
-                          type="button"
-                          className="btn sm primary"
-                          aria-label={`Move Forward ${docNoOf(r) ?? ''}`.trim()}
-                          title="Move this record to the next department"
-                          onClick={() => setMovingRow(r)}
-                        >
-                          Move Forward
-                        </button>
+                        {mayShowSubmit(r) ? (
+                          <>
+                            <button type="button" className="btn sm primary" aria-label={`Submit ${docNoOf(r)}`} onClick={() => void submitRow(r)}>
+                              Submit
+                            </button>{' '}
+                          </>
+                        ) : null}
+                        {mayMove(r) ? (
+                          <button
+                            type="button"
+                            className="btn sm primary"
+                            aria-label={`Move Forward ${docNoOf(r) ?? ''}`.trim()}
+                            title="Move this record to the next department"
+                            onClick={() => setMovingRow(r)}
+                          >
+                            Move Forward
+                          </button>
+                        ) : null}
                       </>
                     )}
                   </td>

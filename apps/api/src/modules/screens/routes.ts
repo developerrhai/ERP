@@ -81,7 +81,10 @@ async function whereOf(
   if (scope === 'OWN' || (scope === 'DEPARTMENT' && !cfg.departmentSeesAll)) {
     // No per-row department column on these tables: a narrow scope sees its own records only,
     // and a table without an owner column shows nothing (fail closed).
-    if (cfg.ownerSql) parts.push(Prisma.sql`${Prisma.raw(cfg.ownerSql)} = ${auth.userId}::uuid`);
+    if (cfg.ownSql && scope === 'OWN') {
+      const bits = cfg.ownSql.split('$USER::uuid');
+      parts.push(Prisma.sql`${Prisma.join(bits.map((b, i) => (i === 0 ? Prisma.raw(b) : Prisma.sql`${auth.userId}::uuid${Prisma.raw(b)}`)), '')}`);
+    } else if (cfg.ownerSql) parts.push(Prisma.sql`${Prisma.raw(cfg.ownerSql)} = ${auth.userId}::uuid`);
     else parts.push(Prisma.sql`false`);
   }
   if (q.status && cfg.statusSql) parts.push(Prisma.sql`${Prisma.raw(cfg.statusSql)} = ${q.status}`);

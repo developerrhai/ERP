@@ -193,9 +193,17 @@ export const spineService = {
     const p = await projectOf(prisma, projectId);
     assertPlant(caller, p.unit_id);
     const all = await query(prisma, `${gateSql} WHERE g.project_id = $1::uuid ORDER BY g.seq`, projectId);
+    // Two queries for the whole list (was two per gate, which tripped the N+1 budget).
+    const docs = await query(prisma, `SELECT doc_type, gate_id FROM project_documents WHERE project_id = $1::uuid AND status = 'Approved'`, projectId);
+    const testRows = await query(prisma, `SELECT gate_id, count(*)::int AS total, count(*) FILTER (WHERE result IS DISTINCT FROM 'OK')::int AS bad FROM project_tests WHERE project_id = $1::uuid AND gate_id IS NOT NULL GROUP BY gate_id`, projectId);
     const out: Row[] = [];
     for (const g of all) {
-      const facts = await gateFacts(prisma, g, all);
+      const docType = g.deliverable_doc_type ? S(g.deliverable_doc_type) : null;
+      const approvedDoc = docType ? docs.some((d) => S(d.doc_type) === docType && (d.gate_id == null || S(d.gate_id) === S(g.id))) : true;
+      const t = testRows.find((x) => S(x.gate_id) === S(g.id));
+      const deps = (g.depends_on as string[] | null) ?? [];
+      const blocked = deps.filter((c) => all.find((x) => S(x.code) === c)?.state !== 'APPROVED');
+      const facts: GateFacts = { code: S(g.code), deliverableDocType: docType, deliverableApproved: approvedDoc, testsTotal: N(t?.total ?? 0), testsNotPassed: N(t?.bad ?? 0), blockedBy: blocked };
       out.push({ ...g, readinessPct: readinessPct(facts), missing: gateMissing(facts) });
     }
     return out;
@@ -359,7 +367,7 @@ export const spineService = {
     const rows = await query(
       prisma,
       `SELECT * FROM (
-         SELECT e.id::text AS id, e.at, e.unit_id::text AS unit_id, e.department_id::text AS department_id, e.actor_id::text AS actor_id, e.kind, e.doc_type, e.doc_id::text AS doc_id, e.doc_no, e.text
+         SELECT e.id::text AS id, e.at, e.unit_id::text AS unit_id, coalesce(e.department_id, CASE WHEN e.doc_type = 'sales_enquiries' THEN (SELECT d0.id FROM departments d0 WHERE d0.name = 'Sales' LIMIT 1) END)::text AS department_id, e.actor_id::text AS actor_id, e.kind, e.doc_type, e.doc_id::text AS doc_id, e.doc_no, e.text
            FROM project_events e WHERE e.project_id = $1::uuid
          UNION ALL
          SELECT me.id::text, me.at, m.unit_id::text, me.department_id::text, me.actor_id::text,
@@ -405,7 +413,7 @@ export const spineService = {
     const deps = await query(
       prisma,
       `WITH ev AS (
-         SELECT e.department_id, e.doc_id, e.doc_no, e.at, e.text FROM project_events e WHERE e.project_id = $1::uuid AND e.unit_id = ANY($2::uuid[]) AND e.department_id IS NOT NULL
+         SELECT coalesce(e.department_id, CASE WHEN e.doc_type = 'sales_enquiries' THEN (SELECT d0.id FROM departments d0 WHERE d0.name = 'Sales' LIMIT 1) END) AS department_id, e.doc_id, e.doc_no, e.at, e.text FROM project_events e WHERE e.project_id = $1::uuid AND e.unit_id = ANY($2::uuid[]) AND coalesce(e.department_id, CASE WHEN e.doc_type = 'sales_enquiries' THEN (SELECT d0.id FROM departments d0 WHERE d0.name = 'Sales' LIMIT 1) END) IS NOT NULL
          UNION ALL
          SELECT me.department_id, me.doc_id, m.doc_no, me.at, coalesce(me.note, me.event) FROM movement_events me JOIN work_movements m ON m.id = me.movement_id
           WHERE m.project_id = $1::uuid AND m.unit_id = ANY($2::uuid[]) AND me.department_id IS NOT NULL)
@@ -768,7 +776,9 @@ export const spineService = {
       await query(prisma, `UPDATE sales_orders SET project_id = $2::uuid WHERE quotation_id = $1::uuid AND project_id IS NULL`, S(e.quotation_id), p.id);
     }
     if (template !== 'CUSTOM') await spineService.applyTemplate(caller, S(p.id), template);
-    await recordEvent(prisma, { projectId: S(p.id), unitId: S(e.unit_id), actorId: caller.auth.user.id, kind: 'DOC_CREATED', docType: 'sales_enquiries', docId: id, docNo: S(e.number), text: `Project created from enquiry ${S(e.number)}`, sourceEventId: `enq:${id}:project` });
+    // the enquiry belongs to Sales: record it under that department so the history roll-up is not blank
+    const salesDept = (await query(prisma, `SELECT id::text AS id FROM departments WHERE name = 'Sales' LIMIT 1`))[0];
+    await recordEvent(prisma, { projectId: S(p.id), unitId: S(e.unit_id), departmentId: salesDept ? S(salesDept.id) : null, actorId: caller.auth.user.id, kind: 'DOC_CREATED', docType: 'sales_enquiries', docId: id, docNo: S(e.number), text: `Project created from enquiry ${S(e.number)}`, sourceEventId: `enq:${id}:project` });
     await enquiryAudit(caller, e, 'enquiry.project_created', { projectId: S((p as { id?: string }).id), template });
     return { project: p, enquiry: await spineService.enquiry(caller, id) } as unknown as Row;
   },

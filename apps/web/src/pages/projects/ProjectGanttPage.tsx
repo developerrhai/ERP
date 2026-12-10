@@ -1,6 +1,6 @@
 // apps/web/src/pages/projects/ProjectGanttPage.tsx
 import { useEffect, useState } from 'react';
-import { PageHead } from '../finance/shared';
+import { PageHead, Pill, dmy } from '../finance/shared';
 import { projectsApi, type Project, type ProjectTask } from '../../lib/projectsApi';
 import { toUiMessage } from '../../lib/errors';
 import type { ActionSet } from '../../types';
@@ -18,6 +18,7 @@ export function ProjectGanttPage({ actions }: { actions?: ActionSet }) {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [register, setRegister] = useState<(ProjectTask & { number?: string; parent_task_id?: string | null })[]>([]);
   const [task, setTask] = useState(blankTask);
   const [saving, setSaving] = useState(false);
 
@@ -36,6 +37,7 @@ export function ProjectGanttPage({ actions }: { actions?: ActionSet }) {
       setError('');
       const data = await projectsApi.getGantt(projectId);
       setGanttData(data);
+      setRegister((await projectsApi.listTasks(projectId)) as typeof register);
     } catch (err: any) {
       setError(err.message || 'Failed to load Gantt data');
     } finally {
@@ -230,6 +232,47 @@ export function ProjectGanttPage({ actions }: { actions?: ActionSet }) {
           No tasks found for this project. Add tasks to see the CPM Gantt chart.
         </p>
       )}
+      <h3 className="x-mt-2rem">Task register</h3>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>Task</th>
+            <th>Assignee</th>
+            <th>Start</th>
+            <th>Due</th>
+            <th style={{ textAlign: 'right' }}>Progress</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {register.map((t) => (
+            <tr key={t.id}>
+              <td>{t.number ?? t.wbs_code}</td>
+              <td>
+                {t.parent_task_id ? '↳ ' : ''}
+                {t.name}
+              </td>
+              <td>{t.assignee_name ?? '—'}</td>
+              <td>{t.planned_start ? dmy(t.planned_start) : '—'}</td>
+              <td>{t.planned_end ? dmy(t.planned_end) : '—'}</td>
+              <td style={{ textAlign: 'right' }}>{t.progress_pct}%</td>
+              <td>
+                <Pill tone={t.status === 'DONE' ? 'success' : t.status === 'IN_PROGRESS' || t.status === 'REVIEW' ? 'warning' : 'neutral'}>
+                  {t.status}
+                </Pill>
+              </td>
+            </tr>
+          ))}
+          {register.length === 0 && (
+            <tr>
+              <td colSpan={7} style={{ textAlign: 'center', padding: '1rem' }}>
+                No tasks yet for this project.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }

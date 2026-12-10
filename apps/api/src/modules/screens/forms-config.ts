@@ -1,6 +1,7 @@
 // Phase 22: Add / Edit / Delete for the screens whose tables are plain masters or simple documents.
 // Declarative: the engine in forms.ts validates, checks the plant, numbers, audits and writes.
 // Screens that belong to a domain service (loans, payroll, GST returns, ...) keep using that service.
+import { Errors } from '../../core/http/errors';
 import { loanSchedule, regularEmi } from './loan';
 import type { FormConfig, FormField, FormLookup, ScreenConfig } from './configs';
 
@@ -123,6 +124,16 @@ const WH_UNIT = {
   fromKey: 'warehouse',
   sql: 'SELECT unit_id::text AS unit_id FROM warehouses WHERE id = $1::uuid',
 };
+
+/** The cost heads of a project budget: form field key and the stored cost head. */
+const BUDGET_HEADS: readonly (readonly [string, string])[] = [
+  ['labour', 'LABOUR'],
+  ['material', 'MATERIAL'],
+  ['subcontract', 'SUBCONTRACT'],
+  ['travel', 'TRAVEL'],
+  ['expense', 'EXPENSE'],
+  ['overhead', 'OVERHEAD'],
+];
 
 const PROJ_UNIT = {
       fromKey: 'project',
@@ -310,8 +321,29 @@ export const FORMS: Record<string, FormConfig> = {
     },
     fields: [
       { key: 'project', label: 'Project', column: 'project_id', type: 'lookup', lookup: 'projects', required: true },
-      { key: 'total', label: 'Budget', column: 'total_budget', type: 'number', required: true, min: 0, help: 'Rs. Saved as a new draft version; approval is a separate step.' },
+      { key: 'labour', label: 'Labour', column: 'id', type: 'number', min: 0, default: 0, virtual: true, help: 'Rs. Split the budget by cost head: Project Profitability compares each head with what was spent. Saved as a new draft version; approval is a separate step.' },
+      { key: 'material', label: 'Material', column: 'id', type: 'number', min: 0, default: 0, virtual: true },
+      { key: 'subcontract', label: 'Subcontract', column: 'id', type: 'number', min: 0, default: 0, virtual: true },
+      { key: 'travel', label: 'Travel', column: 'id', type: 'number', min: 0, default: 0, virtual: true },
+      { key: 'expense', label: 'Other expense', column: 'id', type: 'number', min: 0, default: 0, virtual: true },
+      { key: 'overhead', label: 'Overhead', column: 'id', type: 'number', min: 0, default: 0, virtual: true },
+      { key: 'total', label: 'Total (only if not split)', column: 'id', type: 'number', min: 0, virtual: true, help: 'Leave empty when you fill the cost heads above. A single total is shown as NOT SPLIT in Project Profitability.' },
     ],
+    // the budget total is the sum of the cost heads; each head with an amount is saved as a budget line
+    compute: (v) => {
+      const split = BUDGET_HEADS.reduce((t, [key]) => t + Number(v[key] ?? 0), 0);
+      const total = split > 0 ? split : Number(v.total ?? 0);
+      if (!(total > 0)) throw Errors.validation({ labour: 'Enter the amount for at least one cost head.' });
+      return { 'total_budget::numeric': total.toFixed(2) };
+    },
+    afterCreate: async (tx, id, v) => {
+      for (const [key, head] of BUDGET_HEADS) {
+        const amount = Number(v[key] ?? 0);
+        if (amount > 0) {
+          await tx.$executeRaw`INSERT INTO project_budget_lines (budget_id, cost_head, amount) VALUES (${id}::uuid, ${head}, ${amount.toFixed(2)}::numeric)`;
+        }
+      }
+    },
   },
   'proj-expenses': {
     table: 'project_expenses',
