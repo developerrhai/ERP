@@ -235,7 +235,9 @@ export function EntityForm({
     }
     setErrors(next);
     if (Object.keys(next).length > 0) {
-      setBanner(anyValue ? 'Please fix the highlighted fields.' : 'An empty form cannot be saved. Fill in the highlighted fields.');
+      const wrong = allFields.filter((f) => next[f.key]).map((f) => f.label);
+      const names = wrong.slice(0, 4).join(', ') + (wrong.length > 4 ? ` and ${wrong.length - 4} more` : '');
+      setBanner(anyValue ? `Please correct these boxes: ${names}.` : `The form is empty, so it cannot be saved. Fill in: ${names}.`);
       return;
     }
     setBanner('');

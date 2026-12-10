@@ -2,10 +2,50 @@
 // error in the contract shape. Unknown errors become a 500 that hides the stack (logged instead).
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
+import type { ZodIssue } from 'zod';
 import { logger } from '../logger';
 import { captureApiException } from '../observability/sentry';
 import { AppError, Errors } from './errors';
 import type { FieldErrors } from './errors';
+
+/**
+ * Zod's own wording ("Required", "Expected number, received nan") means nothing to a user. Only its default
+ * messages are replaced; a message written in a schema is kept as it is.
+ */
+export function plainZodMessage(issue: ZodIssue): string {
+  const m = issue.message;
+  if (issue.code === 'invalid_type') {
+    if (m === 'Required' || issue.received === 'undefined' || issue.received === 'null') {
+      return m === 'Required' || m.startsWith('Expected ') ? 'This field is required.' : m;
+    }
+    if (!m.startsWith('Expected ')) return m;
+    if (issue.expected === 'number' || issue.expected === 'integer') return 'Enter a number.';
+    if (issue.expected === 'date') return 'Enter a valid date.';
+    return 'This value is not in the right format.';
+  }
+  if (issue.code === 'too_small' && /^(String|Number|Array) must /.test(m)) {
+    const min = Number(issue.minimum);
+    if (issue.type === 'string') return min <= 1 ? 'This field is required.' : `Enter at least ${min} characters.`;
+    if (issue.type === 'array') return `Add at least ${min} row${min === 1 ? '' : 's'}.`;
+    return issue.inclusive ? `Enter a number of ${min} or more.` : `Enter a number greater than ${min}.`;
+  }
+  if (issue.code === 'too_big' && /^(String|Number|Array) must /.test(m)) {
+    const max = Number(issue.maximum);
+    if (issue.type === 'string') return `Use at most ${max} characters.`;
+    if (issue.type === 'array') return `Use at most ${max} rows.`;
+    return issue.inclusive ? `Enter a number of ${max} or less.` : `Enter a number smaller than ${max}.`;
+  }
+  if (issue.code === 'invalid_enum_value' && m.startsWith('Invalid enum value')) return 'Choose one of the options in the list.';
+  if (issue.code === 'invalid_string') {
+    if (m === 'Invalid uuid') return 'Choose a value from the list.';
+    if (m === 'Invalid email') return 'Enter a valid email address, like name@company.com.';
+    if (m === 'Invalid url') return 'Enter a valid web address.';
+    if (m === 'Invalid') return 'This value is not in the right format.';
+  }
+  if (m === 'Invalid date') return 'Enter a valid date.';
+  if (m === 'Invalid input') return 'This value is not in the right format.';
+  return m;
+}
 
 export function zodToFieldErrors(error: ZodError): FieldErrors {
   const fields: FieldErrors = {};
@@ -15,7 +55,7 @@ export function zodToFieldErrors(error: ZodError): FieldErrors {
       continue;
     }
     const key = issue.path.length > 0 ? issue.path.join('.') : '_';
-    fields[key] ??= issue.message;
+    fields[key] ??= plainZodMessage(issue);
   }
   return fields;
 }

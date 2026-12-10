@@ -1,5 +1,6 @@
 // The only HTTP client for /api/v1: attaches the in-memory Bearer token, sends cookies, times out
 // hung requests, and on a 401 refreshes once (single-flight in-tab, Web Lock across tabs) and retries.
+import { describeError } from './errorText';
 import { broadcastLogout, broadcastRefreshed } from '../auth/channel';
 import { clearSession, getAccessToken, setSession } from '../auth/session';
 import type {
@@ -74,7 +75,9 @@ async function parse<T>(res: Response): Promise<Envelope<T>> {
     const code = typeof err?.code === 'string' ? err.code : `HTTP_${res.status}`;
     const message =
       typeof err?.message === 'string' && err.message ? err.message : 'Something went wrong.';
-    throw new ApiError(res.status, code, message, toFields(err?.fields));
+    const fields = toFields(err?.fields);
+    const requestId = (err as { requestId?: unknown } | undefined)?.requestId;
+    throw new ApiError(res.status, code, describeError(res.status, code, message, fields, typeof requestId === 'string' ? requestId : undefined), fields);
   }
   return body as Envelope<T>;
 }

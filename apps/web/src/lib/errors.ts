@@ -29,5 +29,7 @@ export function toUiError(err: unknown): UiError {
 export function toUiMessage(err: unknown): string {
   const u = toUiError(err);
   const details = Object.values(u.fields ?? {}).filter((m) => typeof m === 'string' && m.trim() !== '');
+  // api.ts already names the boxes in the message ("Please correct the following. ...").
+  if (u.message.startsWith('Please correct the following.')) return u.message;
   return u.code === 'VALIDATION_ERROR' && details.length > 0 ? details.join(' ') : u.message;
 }

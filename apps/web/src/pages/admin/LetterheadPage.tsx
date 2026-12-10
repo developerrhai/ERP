@@ -139,8 +139,8 @@ export function LetterheadPage({ actions }: { actions: ActionSet }) {
       const res = await uploadFile(file);
       setValue({ ...value, logoFileId: res.id });
       toast(`Logo uploaded: ${file.name}`);
-    } catch {
-      toast('Failed to upload logo.');
+    } catch (err) {
+      toast(err instanceof Error && err.message ? `Logo not uploaded. ${err.message}` : 'Logo not uploaded. Please try again.');
     } finally {
       setUploadingLogo(false);
       e.target.value = '';
@@ -160,8 +160,8 @@ export function LetterheadPage({ actions }: { actions: ActionSet }) {
       const res = await uploadFile(file);
       setValue({ ...value, signatureFileId: res.id });
       toast(`Signature uploaded: ${file.name}. Save the letterhead to use it.`);
-    } catch {
-      toast('Failed to upload the signature.');
+    } catch (err) {
+      toast(err instanceof Error && err.message ? `Signature not uploaded. ${err.message}` : 'Signature not uploaded. Please try again.');
     } finally {
       setUploadingSignature(false);
       e.target.value = '';

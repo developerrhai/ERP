@@ -460,6 +460,23 @@ export function cacheKey(user: AccessUser, roleVersion: number, unitIds: string)
 export function clearLocalAccessCache(): void {
   generation += 1;
   cache.clear();
+  dataMemo.clear();
+}
+
+// One request asks "can" many times in a row (the screens list asks 7 times plus the route guard). Each ask used
+// to reload the 4 access tables just to build the cache key, which showed up as 30-50 queries per request in the
+// N+1 warnings. The loaded data is now shared for 1.5 s per user; any access write clears it at once.
+const DATA_MEMO_TTL_MS = 1_500;
+const dataMemo = new Map<string, { expiresAt: number; data: Promise<AccessData> }>();
+function loadAccessDataShared(user: AccessUser): Promise<AccessData> {
+  const k = `${user.id}|${user.roleId}|${[...(user.departments ?? [])].sort().join(',')}`;
+  const hit = dataMemo.get(k);
+  if (hit && hit.expiresAt > Date.now()) return hit.data;
+  if (dataMemo.size >= 1_000) dataMemo.clear();
+  const data = loadAccessData(user);
+  dataMemo.set(k, { expiresAt: Date.now() + DATA_MEMO_TTL_MS, data });
+  data.catch(() => dataMemo.delete(k));
+  return data;
 }
 
 onAccessCacheInvalidated(clearLocalAccessCache);
@@ -483,7 +500,7 @@ export function accessCacheSize(): number {
 }
 
 export async function accessProfile(user: AccessUser): Promise<Map<string, PageAccess>> {
-  const data = await loadAccessData(user);
+  const data = await loadAccessDataShared(user);
   const key = cacheKey(user, data.roleVersion, data.unitIds);
   const hit = cache.get(key);
   if (hit && hit.expiresAt > Date.now()) return hit.profile;
@@ -502,7 +519,7 @@ export async function can(user: AccessUser, pageId: string, action: Action): Pro
   const prof = await accessProfile(u);
   const entry = prof.get(pageId);
   if (entry) return entry.actions[action];
-  return decide(u, pageId, action, await loadAccessData(u));
+  return decide(u, pageId, action, await loadAccessDataShared(u));
 }
 
 export async function scopeFor(user: AccessUser, pageId: string): Promise<Scope> {
@@ -510,7 +527,7 @@ export async function scopeFor(user: AccessUser, pageId: string): Promise<Scope>
   const prof = await accessProfile(u);
   const entry = prof.get(pageId);
   if (entry) return entry.scope;
-  return decideScope(u, pageId, await loadAccessData(u));
+  return decideScope(u, pageId, await loadAccessDataShared(u));
 }
 
 /** Phase 31: a module switched off for the caller's plant answers 403 MODULE_OFF (registered by the control module at start-up). */
