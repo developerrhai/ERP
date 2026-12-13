@@ -12,6 +12,7 @@ import { EmailDocDialog } from '../../components/EmailDocDialog';
 import { Modal } from '../../components/Modal';
 import { MoveForwardDialog } from '../../components/MoveForward';
 import { useToast } from '../../components/Toast';
+import { download } from '../../lib/api';
 import { docsMailApi, saveFile } from '../../lib/docsMailApi';
 import { toUiMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
@@ -612,6 +613,14 @@ function V40Body({
   function exportSelected(): void {
     const list = selectedRows.length > 0 ? selectedRows : rows;
     const cols = columns.filter((c) => c.type !== 'actions' && c.type !== 'docs');
+    // the Quality department works in Excel: its registers download as the company's form
+    if (pageId.startsWith('qms-')) {
+      const body = { pageId, title: document.querySelector('.main h1')?.textContent?.trim() || 'Quality register', columns: cols.map((c) => c.label), rows: list.map((r) => cols.map((c) => String(r[c.key] ?? ''))) };
+      void download('/print/register', { method: 'POST', body })
+        .then((file) => saveFile(file, `${pageId}.xlsx`))
+        .catch((e: unknown) => toast(toUiMessage(e)));
+      return;
+    }
     const lines = [cols.map((c) => csvCell(c.label)).join(',')];
     for (const r of list) lines.push(cols.map((c) => csvCell(r[c.key] ?? '')).join(','));
     saveFile(

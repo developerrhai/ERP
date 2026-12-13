@@ -10,6 +10,7 @@ import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { dmy, Empty, ErrorBox, inr, PageHead, Pill, todayIso } from '../finance/shared';
 import { FormList } from './FormPages';
+import { CapaPanel } from './v2/NcrParts';
 import { RefPicker, Tabs, s } from './Shared';
 import { withPlantV40 } from '../plant/PlantV40';
 
@@ -139,6 +140,7 @@ function Rejections({ actions }: { actions: ActionSet }) {
   const [month, setMonth] = useState(thisMonth());
   const [adding, setAdding] = useState(false);
   const [disposing, setDisposing] = useState<Row | null>(null);
+  const [capaOf, setCapaOf] = useState<Row | null>(null);
   const [disp, setDisp] = useState('REWORK');
   const [note, setNote] = useState('');
   const [msg, setMsg] = useState('');
@@ -225,10 +227,13 @@ function Rejections({ actions }: { actions: ActionSet }) {
                 <td>{s(r.defectType)}</td>
                 <td>{DISP[s(r.disposition)] ?? s(r.disposition)}</td>
                 <td>
-                  <Pill>{s(r.status)}</Pill>
+                  <Pill>{s(r.status) === 'Revoked' ? 'Reworked' : s(r.status)}</Pill>
                 </td>
                 <td>
-                  {actions.edit && s(r.status) !== 'Cancelled' ? (
+                  <button type="button" className="btn" onClick={() => setCapaOf(r)}>
+                    CAPA
+                  </button>{' '}
+                  {actions.edit && s(r.status) !== 'Cancelled' && s(r.status) !== 'Revoked' ? (
                     <button
                       type="button"
                       className="btn"
@@ -255,6 +260,21 @@ function Rejections({ actions }: { actions: ActionSet }) {
             reload();
           }}
         />
+      ) : null}
+      {capaOf ? (
+        <Modal
+          title={`${s(capaOf.number)}: CAPA`}
+          sub={`${s(capaOf.part)} · ${s(capaOf.defect)}`}
+          onClose={() => setCapaOf(null)}
+          footer={
+            <button type="button" className="btn" onClick={() => setCapaOf(null)}>
+              Close
+            </button>
+          }
+        >
+          <CapaPanel source="REJECTION" id={s(capaOf.id)} canCreate={s(capaOf.status) !== 'Cancelled'} />
+          <p className="qv-note">A CAPA is filled in by people who have rights on the CAPA page.</p>
+        </Modal>
       ) : null}
       {disposing ? (
         <Modal

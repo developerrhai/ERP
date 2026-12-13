@@ -12,6 +12,7 @@ import type { RoleCode } from '../types';
 const TITLE_OVERRIDES: Readonly<Record<string, string>> = {
   'admin-company': 'Company Master',
   'admin-branches': 'Unit Master',
+  'qms-final': 'PDI Report',
 };
 
 /**
@@ -571,7 +572,7 @@ const PHASE_ADDED_PAGES = [
   },
   {
     id: 'quality-certificate',
-    title: 'Quality Certificates',
+    title: 'Quality Dossier',
     family: 'Quality / QMS',
     after: 'qms-final',
     purpose: 'Quality certificates with release approval and a customer copy.',
@@ -795,7 +796,7 @@ const PHASE_ADDED_PAGES = [
   },
   {
     id: 'qms-customer-ncr',
-    title: 'Customer NCR',
+    title: 'Customer Complaint Record',
     family: 'Quality / QMS',
     after: 'qms-calibration',
     purpose: 'Customer complaints with the D1-D8 corrective workflow, gate chart, customer-wise summary and open / closed gauge.',
@@ -838,10 +839,10 @@ const PHASE_ADDED_PAGES = [
   },
   {
     id: 'qms-rejection-revoke',
-    title: 'Rejection & Revoke Register',
+    title: 'Rejection & Rework Management',
     family: 'Quality / QMS',
     after: 'qms-mom',
-    purpose: 'Rejected batches and items with controlled revoke requests: compulsory reason and approval audit trail.',
+    purpose: 'Rejected batches and items with controlled rework requests: compulsory reason and approval audit trail.',
   },
   {
     id: 'qms-copq',
@@ -855,7 +856,7 @@ const PHASE_ADDED_PAGES = [
     title: 'Quality Dashboard',
     family: 'Quality / QMS',
     after: 'dept-work-quality',
-    purpose: 'All-department quality dashboard: acceptance, defect trend, suppliers, customer complaints, rejection and revoke; import, export and all data.',
+    purpose: 'All-department quality dashboard: acceptance, defect trend, suppliers, customer complaints, rejection and rework; import, export and all data.',
   },
 ] as const;
 

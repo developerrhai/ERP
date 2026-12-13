@@ -1,5 +1,6 @@
-// The pop-ups of Customer NCR and Conformance NCR: register / edit form, the record with its D1-D8 stages, gate chart
-// line and approval trail, and the four actions (send for acceptance, accept, return with comment, cancel).
+// The pop-ups of the Customer Complaint Record and Conformance NCR: register / edit form, the record with its D1-D8
+// stages, gate chart line, its CAPA and approval trail, and the four actions (send for acceptance, accept, return with
+// comment, cancel).
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/Modal';
 import { useToast } from '../../../components/Toast';
@@ -10,8 +11,9 @@ import { registry } from '../../../lib/registry';
 import { useLoad } from '../../../lib/useLoad';
 import type { ActionSet } from '../../../types';
 import { dmy, ErrorBox, inr, Pill, todayIso } from '../../finance/shared';
+import { FormEditor } from '../FormPages';
 import { RefPicker } from '../Shared';
-import { CommentDialog, messageOf, PriorityPill, PrioritySelect, Trail, type TrailEvent } from './shared';
+import { CommentDialog, messageOf, Trail, type TrailEvent } from './shared';
 
 export type NcrType = 'CUSTOMER' | 'CONFORMANCE';
 export const pageOf = (t: NcrType): string => (t === 'CUSTOMER' ? 'qms-customer-ncr' : 'qms-conformance-ncr');
@@ -30,7 +32,10 @@ export interface Ncr {
   type: NcrType;
   ncrDate: string;
   department: string;
-  priority: string;
+  drawingNo: string | null;
+  drawingNa: boolean;
+  poNo: string | null;
+  invoiceNo: string | null;
   result: string;
   customerId: string | null;
   customerName: string | null;
@@ -64,7 +69,11 @@ export interface Ncr {
 const EMPTY = {
   ncrDate: todayIso(),
   department: 'Quality',
-  priority: 'MINOR',
+  number: '',
+  drawingNo: '',
+  drawingNa: '',
+  poNo: '',
+  invoiceNo: '',
   result: 'NON_CONFORMANCE',
   customerId: '',
   customerLabel: '',
@@ -83,7 +92,8 @@ const EMPTY = {
   targetDate: '',
 };
 
-export function NcrForm({ type, id, onClose, onSaved }: { type: NcrType; id: string | null; onClose: () => void; onSaved: (r: Ncr) => void }) {
+/** canNumber: the person has the edit right, so may type the NCR / Complaint No. */
+export function NcrForm({ type, id, canNumber, onClose, onSaved }: { type: NcrType; id: string | null; canNumber: boolean; onClose: () => void; onSaved: (r: Ncr) => void }) {
   const toast = useToast();
   const customer = type === 'CUSTOMER';
   const [f, setF] = useState({ ...EMPTY });
@@ -103,7 +113,11 @@ export function NcrForm({ type, id, onClose, onSaved }: { type: NcrType; id: str
         setF({
           ncrDate: r.ncrDate,
           department: r.department,
-          priority: r.priority,
+          number: r.number,
+          drawingNo: r.drawingNo ?? '',
+          drawingNa: r.drawingNa ? 'NA' : '',
+          poNo: r.poNo ?? '',
+          invoiceNo: r.invoiceNo ?? '',
           result: r.result,
           customerId: r.customerId ?? '',
           customerLabel: r.customerName ? `${r.customerCode} · ${r.customerName}` : '',
@@ -132,8 +146,8 @@ export function NcrForm({ type, id, onClose, onSaved }: { type: NcrType; id: str
     // the server checks everything again; these four are said in place before it is asked
     const missing: Record<string, string> = {};
     if (customer && !f.customerId) missing.customerId = 'Choose the customer who complained.';
-    if (f.title.trim().length < 3) missing.title = 'Write a short title.';
-    if (f.description.trim().length < 3) missing.description = customer ? 'Describe the complaint.' : 'Describe what was found.';
+    if (f.title.trim().length < 3) missing.title = customer ? 'Describe the problem.' : 'Write a short title.';
+    if (f.description.trim().length < 3) missing.description = customer ? 'Write the containment action.' : 'Describe what was found.';
     for (const k of ['qty', 'claimAmount'] as const) if (f[k] && !/^\d+(\.\d+)?$/.test(f[k])) missing[k] = 'Enter a number.';
     setErrors(missing);
     setMsg(Object.keys(missing).length ? 'Please fill the marked fields.' : '');
@@ -141,7 +155,11 @@ export function NcrForm({ type, id, onClose, onSaved }: { type: NcrType; id: str
     const body = {
       ncrDate: f.ncrDate,
       department: f.department,
-      priority: f.priority,
+      ...(canNumber && f.number.trim() ? { number: f.number.trim() } : {}),
+      drawingNo: f.drawingNa ? null : f.drawingNo,
+      drawingNa: f.drawingNa === 'NA',
+      poNo: f.poNo,
+      invoiceNo: f.invoiceNo,
       ...(customer ? { customerId: f.customerId } : { result: f.result, rootCause: f.rootCause, correctiveAction: f.correctiveAction, preventiveAction: f.preventiveAction, process: f.process }),
       itemId: f.itemId || null,
       reference: f.reference,
@@ -189,7 +207,7 @@ export function NcrForm({ type, id, onClose, onSaved }: { type: NcrType; id: str
 
   return (
     <Modal
-      title={id ? 'Edit NCR' : customer ? 'Register a customer complaint' : 'New conformance record'}
+      title={id ? (customer ? 'Edit Customer Complaint Record' : 'Edit NCR') : customer ? 'Register a Customer Complaint' : 'New conformance record'}
       sub={customer ? 'Complaint registration. The 8D stages are filled on the record after saving.' : 'Internal process conformance or non-conformance.'}
       onClose={onClose}
       footer={
@@ -205,13 +223,14 @@ export function NcrForm({ type, id, onClose, onSaved }: { type: NcrType; id: str
     >
       <ErrorBox message={msg} />
       <div className="form-grid">
+        {canNumber ? (
+          <div className="field">
+            <label htmlFor="ncr-number">{customer ? 'NCR / Complaint No.' : 'NCR No.'}</label>
+            <input id="ncr-number" maxLength={40} placeholder={id ? undefined : 'Empty = numbered on saving'} value={f.number} onChange={(e) => set('number', e.target.value)} />
+            {errors.number ? <div className="field-error">{errors.number}</div> : null}
+          </div>
+        ) : null}
         {input('ncrDate', 'Date', 'date', true)}
-        <div className="field">
-          <label htmlFor="ncr-priority">Priority *</label>
-          <PrioritySelect id="ncr-priority" value={f.priority} onChange={(v) => set('priority', v)} />
-          {errors.priority ? <div className="field-error">{errors.priority}</div> : null}
-          {f.priority === 'CRITICAL' ? <small className="qv-warn">Critical: the Quality Head and the MR are alerted, and only they or an administrator can close it.</small> : null}
-        </div>
         <div className="field">
           <label htmlFor="ncr-department">Responsible department</label>
           <select id="ncr-department" value={f.department} onChange={(e) => set('department', e.target.value)}>
@@ -243,17 +262,28 @@ export function NcrForm({ type, id, onClose, onSaved }: { type: NcrType; id: str
           <RefPicker id="ncr-item" kind="item" value={f.itemId} label={f.itemLabel} onChange={(v, l) => setF((x) => ({ ...x, itemId: v, itemLabel: l }))} />
           {errors.itemId ? <div className="field-error">{errors.itemId}</div> : null}
         </div>
-        {input('reference', customer ? 'Invoice / complaint reference' : 'Reference')}
+        <div className="field">
+          <label htmlFor="ncr-drawingNo">Drawing No.</label>
+          <input id="ncr-drawingNo" maxLength={60} value={f.drawingNa ? '' : f.drawingNo} disabled={Boolean(f.drawingNa)} onChange={(e) => set('drawingNo', e.target.value)} />
+          <select aria-label="Drawing No. applies" value={f.drawingNa} onChange={(e) => set('drawingNa', e.target.value)}>
+            <option value="">Applicable</option>
+            <option value="NA">N/A</option>
+          </select>
+          {errors.drawingNo ? <div className="field-error">{errors.drawingNo}</div> : null}
+        </div>
+        {input('poNo', 'PO No.')}
+        {input('invoiceNo', 'Invoice / Challan No.')}
+        {input('reference', customer ? 'Complaint reference' : 'Reference')}
         {input('qty', 'Quantity affected')}
         {customer ? input('claimAmount', 'Customer claim amount (₹)') : null}
         {input('ownerName', 'Responsible owner')}
         {input('targetDate', 'Target date', 'date')}
         <div className="field wide">
-          <label htmlFor="ncr-title">Title *</label>
+          <label htmlFor="ncr-title">{customer ? 'Problem Description *' : 'Title *'}</label>
           <input id="ncr-title" maxLength={200} value={f.title} onChange={(e) => set('title', e.target.value)} />
           {errors.title ? <div className="field-error">{errors.title}</div> : null}
         </div>
-        {area('description', customer ? 'Complaint' : 'Observation', true)}
+        {area('description', customer ? 'Containment Action' : 'Observation', true)}
         {customer ? null : (
           <>
             {area('rootCause', 'Root cause')}
@@ -452,7 +482,7 @@ export function NcrView({ id, actions, onClose, onEdit, onChanged }: { id: strin
         {r ? (
           <>
             <p className="qv-pills">
-              <Pill>{r.status}</Pill> <PriorityPill value={r.priority} />
+              <Pill>{r.status}</Pill>
               {r.type === 'CONFORMANCE' ? <Pill tone={r.result === 'CONFORMANCE' ? 'approved' : 'rejected'}>{r.result === 'CONFORMANCE' ? 'Conformance' : 'Non-conformance'}</Pill> : null}
             </p>
             {r.returnComment ? (
@@ -465,7 +495,10 @@ export function NcrView({ id, actions, onClose, onEdit, onChanged }: { id: strin
               {r.type === 'CUSTOMER' ? fact('Customer', r.customerName ? `${r.customerCode} · ${r.customerName}` : '') : fact('Process', r.process)}
               {fact('Responsible department', r.department)}
               {fact('Item', r.itemName ? `${r.itemCode} · ${r.itemName}` : '')}
-              {fact('Reference', r.reference)}
+              {fact(r.type === 'CUSTOMER' ? 'Complaint reference' : 'Reference', r.reference)}
+              {fact('Drawing No.', r.drawingNa ? 'N/A' : r.drawingNo)}
+              {fact('PO No.', r.poNo)}
+              {fact('Invoice / Challan No.', r.invoiceNo)}
               {fact('Quantity', r.qty)}
               {r.type === 'CUSTOMER' ? fact('Claim amount', inr(r.claimAmount)) : null}
               {fact('Responsible owner', r.ownerName)}
@@ -474,7 +507,13 @@ export function NcrView({ id, actions, onClose, onEdit, onChanged }: { id: strin
               {r.status === 'Closed' ? fact('Closure note', r.closureNote) : null}
               {r.status === 'Cancelled' ? fact('Cancelled because', r.cancelReason) : null}
             </div>
-            <h3>{r.type === 'CUSTOMER' ? 'Complaint' : 'Observation'}</h3>
+            {r.type === 'CUSTOMER' ? (
+              <>
+                <h3>Problem Description</h3>
+                <p className="qv-text">{r.title}</p>
+              </>
+            ) : null}
+            <h3>{r.type === 'CUSTOMER' ? 'Containment Action' : 'Observation'}</h3>
             <p className="qv-text">{r.description}</p>
             {r.type === 'CUSTOMER' ? (
               <>
@@ -495,6 +534,7 @@ export function NcrView({ id, actions, onClose, onEdit, onChanged }: { id: strin
                 {fact('Preventive action', r.preventiveAction)}
               </div>
             )}
+            <CapaPanel source="NCR" id={r.id} canCreate={r.status !== 'Cancelled'} />
             <h3>Approval trail</h3>
             <Trail events={r.events} />
           </>
@@ -514,5 +554,56 @@ export function NcrView({ id, actions, onClose, onEdit, onChanged }: { id: strin
         />
       ) : null}
     </>
+  );
+}
+
+interface CapaLink {
+  capa: { id: string; number: string; status: string } | null;
+  /** what the person may do on the CAPA page */
+  actions: { view: boolean; add: boolean; edit: boolean; cancel: boolean };
+}
+/** The CAPA (8D form) of an NCR or a rejection, raised and filled in from inside the record. One per record. */
+export function CapaPanel({ source, id, canCreate }: { source: 'NCR' | 'REJECTION'; id: string; canCreate: boolean }) {
+  const toast = useToast();
+  const [tick, setTick] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const load = useLoad(() => qget<CapaLink>('/capa-link', { source, id }), [source, id, tick]);
+  const d = load.data;
+  if (!d) return load.error ? <ErrorBox message={load.error} /> : null;
+  if (!d.capa && !(canCreate && d.actions.add)) return null;
+  const create = async (): Promise<void> => {
+    setBusy(true);
+    setMsg('');
+    try {
+      const capa = await qpost<{ id: string; number: string }>('/capa-link', { source, id });
+      toast(`${capa.number} is ready. Part details, D2 and D3 are filled in.`);
+      setTick((n) => n + 1);
+      if (d.actions.view) setOpen(capa.id);
+    } catch (e) {
+      setMsg(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="qv-panel" aria-label="CAPA">
+      <h3>CAPA (8D)</h3>
+      <ErrorBox message={msg} />
+      {d.capa ? (
+        <p>
+          {d.capa.number} <Pill>{d.capa.status}</Pill>{' '}
+          <button type="button" className="btn sm" onClick={() => setOpen(d.capa!.id)}>
+            Open CAPA
+          </button>
+        </p>
+      ) : (
+        <button type="button" className="btn" disabled={busy} onClick={() => void create()}>
+          Create CAPA
+        </button>
+      )}
+      {open ? <FormEditor kind="EIGHT_D" id={open} actions={d.actions as ActionSet} onClose={() => setOpen(null)} onChanged={() => setTick((n) => n + 1)} /> : null}
+    </section>
   );
 }

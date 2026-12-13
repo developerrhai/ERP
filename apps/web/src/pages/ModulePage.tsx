@@ -264,6 +264,8 @@ function GuardedPage({ user, page, sub }: { user: User; page: PageLookup; sub?: 
     // the all-department inbox and work center are for administrators; older notices and dashboard figures still
     // point there, so everybody else is taken to their own department's inbox
     if (pageId === 'dept-inbox' || pageId === 'dept-work') return <Navigate to="/m/my-approvals" replace />;
+    // ISIR now lives inside Incoming Quality: a role with the supplier page only is taken to its ISIR sheets
+    if (pageId === 'qms-incoming') return <Navigate to="/m/qms-supplier" replace />;
     return <AccessDenied />;
   }
 
@@ -449,7 +451,7 @@ function PageBody({
         <InspectionPage
           kinds={['IN_PROCESS']}
           title="In-Process Quality"
-          sub="In-process inspection by machine and operation, with readings for parts 1 to 5."
+          sub="In-process inspection by instrument and operation, with sample observations."
           actions={actions}
         />
       );
@@ -457,8 +459,8 @@ function PageBody({
       return (
         <InspectionPage
           kinds={['PRE_DISPATCH', 'WELDING', 'VT']}
-          title="Final Quality"
-          sub="Pre-dispatch inspection, welding inspection (before and after) and visual test reports."
+          title="PDI Report"
+          sub="Pre-dispatch inspection (PDI), welding inspection (before and after) and visual test reports."
           actions={actions}
         />
       );
@@ -466,8 +468,8 @@ function PageBody({
       return (
         <InspectionPage
           kinds={['ISIR']}
-          title="Supplier Quality (ISIR)"
-          sub="Initial sample inspection reports of supplier parts: dimensions against tolerance, per sample."
+          title="Supplier ISIR Report"
+          sub="Initial sample inspection reports of supplier parts: dimensions against tolerance, per sample. Supplier scorecards are listed with them."
           actions={actions}
         />
       );

@@ -1,5 +1,5 @@
 // Routes of the Quality specification v2 (mounted inside the /qms router): Customer and Conformance NCR, Pending
-// Acceptance, Rejection & Revoke, Template & Feature, COPQ, the centralized dashboard, All Data and Import.
+// Acceptance, Rejection & Rework, Template & Feature, COPQ, the centralized dashboard, All Data and Import.
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../../core/http/async-handler';
@@ -11,14 +11,14 @@ import type { Action } from '../../core/rbac/permission-model';
 import { prisma } from '../../core/db/prisma';
 import { callerOf, isoDate, pageQuery, uuid } from '../inventory/routes-shared';
 import { norm, query } from '../procurement/core';
-import { FEATURES, PRIORITIES, hasQualityOverride } from './common';
+import { FEATURES, hasQualityOverride } from './common';
 import type { FeatureKey } from './common';
 import { copqService } from './copq-service';
 import { DASHBOARD_PAGE, DRILLS, IMPORT_KINDS, dashboardService } from './dashboard-service';
 import { FORMAT_TYPES, formatService } from './format-service';
 import { evaluateMonth } from '../procurement/jobs';
 import { reportsService } from '../procurement/reports-service';
-import { PAGE_OF_NCR, STAGE_KEYS, ncrService } from './ncr-service';
+import { CAPA_PAGE, NCR_NUMBER, PAGE_OF_NCR, STAGE_KEYS, capaService, capaSourcePage, ncrService } from './ncr-service';
 import type { NcrType } from './ncr-service';
 import { COST_CATEGORIES, registersService } from './registers-service';
 import { REVOKE_PAGE, revokeService } from './revoke-service';
@@ -76,13 +76,21 @@ export function mountQualityV2(router: Router): void {
     }),
   );
 
-  // ---------------------------------------------------------------- Customer NCR / Conformance NCR
+  // ---------------------------------------------------------------- Customer Complaint Record / Conformance NCR
   const typeZ = z.enum(['CUSTOMER', 'CONFORMANCE']);
   const ncrBody = z
     .object({
       ncrDate: isoDate.optional(),
       department: txt(60).optional(),
-      priority: z.enum(PRIORITIES).optional(),
+      number: z
+        .string()
+        .trim()
+        .regex(NCR_NUMBER, 'Use letters, digits, space - _ / . (at most 40).')
+        .optional(),
+      drawingNo: opt(60),
+      drawingNa: z.boolean().optional(),
+      poNo: opt(60),
+      invoiceNo: opt(60),
       result: z.enum(['CONFORMANCE', 'NON_CONFORMANCE']).optional(),
       customerId: uuid.nullable().optional(),
       itemId: uuid.nullable().optional(),
@@ -106,6 +114,8 @@ export function mountQualityV2(router: Router): void {
     h(async (req, res) => {
       const b = validated(res, 'body', createB);
       await need(req, PAGE_OF_NCR[b.type], 'add');
+      // typing a number of one's own is an edit right
+      if (b.number) await need(req, PAGE_OF_NCR[b.type], 'edit');
       send(res, await ncrService.create(callerOf(req), b), 201);
     }),
   );
@@ -113,7 +123,6 @@ export function mountQualityV2(router: Router): void {
     .object({
       type: typeZ,
       status: z.enum(['open', 'Open', 'Pending Acceptance', 'Closed', 'Cancelled']).optional(),
-      priority: z.enum(PRIORITIES).optional(),
       customerId: uuid.optional(),
       ...pageQuery,
     })
@@ -175,7 +184,7 @@ export function mountQualityV2(router: Router): void {
     '/qms/ncrs/:id/stages/:key',
     validate({ params: stageP, body: stageB }),
     withNcr('edit', async (req, res, type) => {
-      if (type !== 'CUSTOMER') throw Errors.conflict('The 8D stages belong to a Customer NCR.');
+      if (type !== 'CUSTOMER') throw Errors.conflict('The 8D stages belong to a customer complaint record.');
       const p = validated(res, 'params', stageP);
       send(res, await ncrService.stage(callerOf(req), p.id, parseIfMatch(req.get('if-match')), p.key, validated(res, 'body', stageB)));
     }),
@@ -212,7 +221,38 @@ export function mountQualityV2(router: Router): void {
     ),
   );
 
-  // ---------------------------------------------------------------- Priority tab: open incoming sheets by priority
+  // ---------------------------------------------------------------- CAPA inside an NCR or a rejection
+  const sourceZ = z.object({ source: z.enum(['NCR', 'REJECTION']), id: uuid }).strict();
+  const capaRights = async (req: Request) => {
+    const u = accessUserOf(req.auth!);
+    const [view, add, edit, cancel] = await Promise.all((['view', 'add', 'edit', 'cancel'] as const).map((a) => can(u, CAPA_PAGE, a)));
+    return { view, add, edit, cancel };
+  };
+  router.get(
+    '/qms/capa-link',
+    validate({ query: sourceZ }),
+    h(async (req, res) => {
+      const q = validated(res, 'query', sourceZ);
+      const page = await capaSourcePage(q.source, q.id);
+      await need(req, page, 'view');
+      const rights = await capaRights(req);
+      const capa = await capaService.find(callerOf(req), page, q.source, q.id);
+      send(res, { capa: rights.view ? capa : null, actions: rights });
+    }),
+  );
+  router.post(
+    '/qms/capa-link',
+    validate({ body: sourceZ }),
+    h(async (req, res) => {
+      const b = validated(res, 'body', sourceZ);
+      const page = await capaSourcePage(b.source, b.id);
+      await need(req, page, 'view');
+      await need(req, CAPA_PAGE, 'add');
+      send(res, await capaService.create(callerOf(req), page, b.source, b.id), 201);
+    }),
+  );
+
+  // ---------------------------------------------------------------- open incoming sheets
   router.get(
     '/qms/incoming/queue',
     g('qms-incoming', 'view'),
@@ -227,18 +267,18 @@ export function mountQualityV2(router: Router): void {
       // unpaginated: only the sheets still open (draft or waiting), capped
       const rows = await query(
         prisma,
-        `SELECT t.id::text AS id, t.number, to_char(t.doc_date,'YYYY-MM-DD') AS doc_date, t.status, t.priority, t.result, t.result_note,
+        `SELECT t.id::text AS id, t.number, to_char(t.doc_date,'YYYY-MM-DD') AS doc_date, t.status, t.result, t.result_note,
             t.return_comment, t.version, t.lot_qty::text AS lot_qty, s.name AS supplier_name, i.name AS item_name, u.name AS inspector_name
           FROM qms_inspections t LEFT JOIN suppliers s ON s.id=t.supplier_id LEFT JOIN items i ON i.id=t.item_id LEFT JOIN users u ON u.id=t.inspector_id
          WHERE t.deleted_at IS NULL AND t.kind='INCOMING' AND t.status IN ('Draft','Submitted')${unit}
-         ORDER BY CASE t.priority WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1 WHEN 'MINOR' THEN 2 ELSE 3 END, t.doc_date, t.number LIMIT 200`,
+         ORDER BY t.doc_date, t.number LIMIT 200`,
         ...args,
       );
       send(res, { rows: rows.map((r) => norm(r)) });
     }),
   );
 
-  // ---------------------------------------------------------------- Rejection & Revoke
+  // ---------------------------------------------------------------- Rejection & Rework
   router.get(
     '/qms/revokes/counts',
     g(REVOKE_PAGE, 'view'),

@@ -592,6 +592,8 @@ export async function deliveryTracking(
   const rows = await query(
     prisma,
     `SELECT l.id::text, p.id::text AS po_id, p.number AS po_no, p.po_date, s.name AS supplier_name, i.code AS item_code, i.name AS item_name,
+            COALESCE(NULLIF(i.material_grade, ''), i.code) AS material_grade,
+            (SELECT so.customer_po_no FROM sales_orders so WHERE so.id = p.sales_order_id) AS customer_po_no,
             l.lead_days, l.delivery_date AS expected_date, l.model, l.part_no, l.qty::text AS po_qty, l.received_qty::text, l.closed_qty::text
        FROM purchase_order_lines l JOIN purchase_orders p ON p.id = l.po_id JOIN suppliers s ON s.id = p.supplier_id
        LEFT JOIN items i ON i.id = l.item_id

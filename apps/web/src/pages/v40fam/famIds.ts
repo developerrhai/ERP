@@ -43,7 +43,7 @@ const NOUNS: Record<string, string> = {
   'qms-plans': 'Inspection Plans',
   'qms-incoming': 'Incoming Quality',
   'qms-process': 'In-Process Quality',
-  'qms-final': 'Final Quality',
+  'qms-final': 'PDI Reports',
   'qms-supplier': 'Supplier Quality',
   'qms-inspections': 'Quality Inspections',
   'qms-ncr': 'Non-Conformance / NCR',

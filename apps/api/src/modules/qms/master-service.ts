@@ -5,6 +5,7 @@ import { AppError, Errors } from '../../core/http/errors';
 import type { Caller } from '../records/service';
 import { TX, audit, checkVersion, insertRow, norm, query } from '../procurement/core';
 import type { Row } from '../procurement/core';
+import { toleranceLimits } from './logic';
 import type { HeaderField } from './logic';
 import { S } from './inspection-service';
 
@@ -26,6 +27,8 @@ export interface TemplateInput {
   kind: (typeof TEMPLATE_KINDS)[number];
   name: string;
   customerId?: string | undefined;
+  /** the format of one plant only (empty = every plant) */
+  unitId?: string | undefined;
   headerFields: HeaderField[];
   rowConfig?: Record<string, unknown> | undefined;
   closeRequires?: string[] | undefined;
@@ -90,23 +93,24 @@ export const masterService = {
         !(await query(tx, `SELECT 1 FROM customers WHERE id=$1::uuid`, input.customerId))[0]
       )
         throw Errors.validation({ customerId: 'This customer does not exist.' });
+      const unit = input.unitId ? (await query(tx, `SELECT code FROM units WHERE id=$1::uuid`, input.unitId))[0] : null;
+      if (input.unitId && !unit) throw Errors.validation({ unitId: 'This unit does not exist.' });
       const cust = input.customerId ?? null;
+      const unitId = input.unitId ?? null;
       const cur = (
         await query(
           tx,
-          `SELECT * FROM qms_templates WHERE kind=$1 AND status='ACTIVE' AND customer_id IS NOT DISTINCT FROM $2::uuid AND unit_id IS NULL FOR UPDATE`,
+          `SELECT * FROM qms_templates WHERE kind=$1 AND status='ACTIVE' AND customer_id IS NOT DISTINCT FROM $2::uuid AND unit_id IS NOT DISTINCT FROM $3::uuid FOR UPDATE`,
           input.kind,
           cust,
+          unitId,
         )
       )[0];
+      const custCode = cust ? S((await query(tx, `SELECT code FROM customers WHERE id=$1::uuid`, cust))[0]?.code) : '';
+      // the unit comes before the customer so that cutting to 30 characters never merges two plants' formats
       const code = cur
         ? S(cur.code)
-        : cust
-          ? `TPL-${input.kind}-${S((await query(tx, `SELECT code FROM customers WHERE id=$1::uuid`, cust))[0]?.code)}`.slice(
-              0,
-              30,
-            )
-          : `TPL-${input.kind}`;
+        : ['TPL', input.kind, unit ? S(unit.code) : '', custCode].filter(Boolean).join('-').slice(0, 30);
       const ver = Number(
         (
           await query(
@@ -127,6 +131,7 @@ export const masterService = {
         kind: input.kind,
         name: input.name,
         customerId: cust,
+        unitId,
         version: ver,
         status: 'ACTIVE',
         headerFields: JSON.stringify(input.headerFields),
@@ -186,7 +191,7 @@ export const masterService = {
       notes?: string | undefined;
     },
   ) {
-    checkChars(b.characteristics);
+    b.characteristics = checkChars(b.characteristics);
     const id = await prisma.$transaction(async (tx) => {
       if ((await query(tx, `SELECT 1 FROM qms_plans WHERE code=$1`, b.code))[0])
         throw new AppError(409, 'CONFLICT', `Plan code ${b.code} is already used.`);
@@ -229,7 +234,7 @@ export const masterService = {
       notes?: string | undefined;
     },
   ) {
-    if (b.characteristics) checkChars(b.characteristics);
+    if (b.characteristics) b.characteristics = checkChars(b.characteristics);
     await prisma.$transaction(async (tx) => {
       const cur = (await query(tx, `SELECT * FROM qms_plans WHERE id=$1::uuid FOR UPDATE`, id))[0];
       if (!cur) throw Errors.notFound('Inspection plan not found.');
@@ -269,16 +274,22 @@ async function refsOk(db: Parameters<typeof query>[0], itemId?: string, customer
   if (customerId && !(await query(db, `SELECT 1 FROM customers WHERE id=$1::uuid`, customerId))[0])
     throw Errors.validation({ customerId: 'This customer does not exist.' });
 }
-function checkChars(list: Row[]): void {
+/** Checks the characteristics and stores the limits that follow from specification and tolerance. */
+function checkChars(list: Row[]): Row[] {
   const errs: Record<string, string> = {};
-  list.forEach((c, i) => {
+  const out = list.map((c, i) => {
     if (!S(c.name).trim()) errs[`characteristics.${i}.name`] = 'Name the characteristic.';
-    const lsl = c.lsl === null || c.lsl === undefined || c.lsl === '' ? null : Number(c.lsl);
-    const usl = c.usl === null || c.usl === undefined || c.usl === '' ? null : Number(c.usl);
+    const tol = c.type === 'ATTRIBUTE' ? null : toleranceLimits(S(c.spec), S(c.tolMinus), S(c.tolPlus));
+    if (tol?.error) errs[`characteristics.${i}.lsl`] = tol.error;
+    const next = tol && !tol.error ? { ...c, lsl: tol.lsl, usl: tol.usl } : c;
+    const lsl = next.lsl === null || next.lsl === undefined || next.lsl === '' ? null : Number(next.lsl);
+    const usl = next.usl === null || next.usl === undefined || next.usl === '' ? null : Number(next.usl);
     if ((lsl !== null && Number.isNaN(lsl)) || (usl !== null && Number.isNaN(usl)))
       errs[`characteristics.${i}.lsl`] = 'Limits must be numbers.';
     else if (lsl !== null && usl !== null && lsl > usl)
       errs[`characteristics.${i}.lsl`] = 'The lower limit is above the upper limit.';
+    return next;
   });
   if (Object.keys(errs).length) throw Errors.validation(errs);
+  return out;
 }

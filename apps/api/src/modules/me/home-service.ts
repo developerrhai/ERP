@@ -7,7 +7,7 @@ import type { AuthContext } from '../../core/auth/auth-context';
 import { prisma } from '../../core/db/prisma';
 import { Errors } from '../../core/http/errors';
 import { accessProfile, accessUserOf } from '../../core/rbac/access';
-import { pageInfo, HIDDEN_FROM_MENU, registry } from '../../core/registry';
+import { pageInfo, hiddenFromMenu, registry } from '../../core/registry';
 import { approvalQueries } from '../approvals/queries';
 import { broadcastService } from '../notifications/broadcast-service';
 
@@ -119,7 +119,7 @@ export const homeService = {
     let families: MenuFamilyV2[] = [];
     for (const family of registry.data.families) {
       const pages = family.items
-        .filter((item) => !HIDDEN_FROM_MENU.has(item.id) && profile.get(item.id)?.actions.view === true)
+        .filter((item) => !hiddenFromMenu(item.id, (id) => profile.get(id)?.actions.view === true) && profile.get(item.id)?.actions.view === true)
         .map((item) => ({ id: item.id, title: item.title, favourite: fav.has(item.id) }));
       if (pages.length > 0) families.push({ name: family.name, icon: family.icon, pages, badge: null });
     }

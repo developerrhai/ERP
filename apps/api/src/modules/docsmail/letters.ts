@@ -91,6 +91,13 @@ export interface CertificateInput {
   jobCardNo?: string | null; partCode?: string | null; partName: string; inspectionDate?: string; sampleQty: number; acceptedQty: number; rejectedQty: number;
   drawingRevision?: string | null; inspector?: string | null; result?: 'Pass' | 'Fail' | 'Conditional'; ncrNo?: string | null; remarks?: string | null;
   soId?: string | null; dcId?: string | null; unitId?: string;
+  poNo?: string | null; receivedQty?: number | null; preparedBy?: string | null; approvedBy?: string | null;
+}
+
+/** Quantities of a certificate: what was checked fits in what was received, and accepted + rejected in what was checked. */
+function certificateQuantities(b: CertificateInput): void {
+  if (b.acceptedQty + b.rejectedQty > b.sampleQty) throw Errors.validation({ acceptedQty: 'Accepted plus rejected cannot be more than the sample quantity.' });
+  if (b.receivedQty !== null && b.receivedQty !== undefined && b.sampleQty > b.receivedQty) throw Errors.validation({ sampleQty: 'The sample cannot be more than the received quantity.' });
 }
 
 export const certificatesService = {
@@ -100,15 +107,15 @@ export const certificatesService = {
   async create(caller: Caller, b: CertificateInput): Promise<Row> {
     const unitId = b.unitId ?? caller.ctx.unitId ?? '';
     if (!caller.ctx.unitIds.includes(unitId)) throw Errors.forbidden();
-    if (b.acceptedQty + b.rejectedQty > b.sampleQty) throw Errors.validation({ acceptedQty: 'Accepted plus rejected cannot be more than the sample quantity.' });
+    certificateQuantities(b);
     if (b.result === 'Fail' && !b.ncrNo?.trim()) throw Errors.validation({ ncrNo: 'A failed certificate needs the NCR number.' });
     return prisma.$transaction(async (tx) => {
       const number = await NumberingService.next(tx, { docType: 'quality-certificate', unitId, fyId: caller.ctx.fyId });
       const r = (await query(
         tx,
-        `INSERT INTO quality_certificates (unit_id, fy_id, number, job_card_no, part_code, part_name, inspection_date, sample_qty, accepted_qty, rejected_qty, drawing_revision, inspector, result, ncr_no, remarks, so_id, dc_id, created_by_id, updated_by_id)
-         VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8,$9,$10,$11,$12,$13,$14,$15,$16::uuid,$17::uuid,$18::uuid,$18::uuid) RETURNING *`,
-        unitId, caller.ctx.fyId, number, b.jobCardNo ?? null, b.partCode ?? null, b.partName, b.inspectionDate ?? null, b.sampleQty, b.acceptedQty, b.rejectedQty, b.drawingRevision ?? null, b.inspector ?? null, b.result ?? 'Pass', b.ncrNo ?? null, b.remarks ?? null, b.soId ?? null, b.dcId ?? null, caller.auth.user.id,
+        `INSERT INTO quality_certificates (unit_id, fy_id, number, job_card_no, part_code, part_name, inspection_date, sample_qty, accepted_qty, rejected_qty, drawing_revision, inspector, result, ncr_no, remarks, so_id, dc_id, created_by_id, updated_by_id, po_no, received_qty, prepared_by, approved_by)
+         VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8,$9,$10,$11,$12,$13,$14,$15,$16::uuid,$17::uuid,$18::uuid,$18::uuid,$19,$20::numeric,COALESCE($21::text, (SELECT name FROM users WHERE id=$18::uuid)),$22) RETURNING *`,
+        unitId, caller.ctx.fyId, number, b.jobCardNo ?? null, b.partCode ?? null, b.partName, b.inspectionDate ?? null, b.sampleQty, b.acceptedQty, b.rejectedQty, b.drawingRevision ?? null, b.inspector ?? null, b.result ?? 'Pass', b.ncrNo ?? null, b.remarks ?? null, b.soId ?? null, b.dcId ?? null, caller.auth.user.id, b.poNo ?? null, b.receivedQty ?? null, b.preparedBy ?? null, b.approvedBy ?? null,
       ))[0]!;
       await recordAudit({ action: 'certificate.created', actorId: caller.auth.user.id, targetType: 'quality_certificate', targetId: S(r.id), detail: { number } }, tx);
       return r;
@@ -118,15 +125,16 @@ export const certificatesService = {
   async update(caller: Caller, id: string, b: CertificateInput): Promise<Row> {
     const c = (await query(prisma, `SELECT * FROM quality_certificates WHERE id = $1::uuid AND deleted_at IS NULL`, id))[0];
     if (!c || !caller.ctx.unitIds.includes(S(c.unit_id))) throw Errors.notFound('Certificate not found.');
-    if (b.acceptedQty + b.rejectedQty > b.sampleQty) throw Errors.validation({ acceptedQty: 'Accepted plus rejected cannot be more than the sample quantity.' });
+    certificateQuantities(b);
     if (b.result === 'Fail' && !b.ncrNo?.trim()) throw Errors.validation({ ncrNo: 'A failed certificate needs the NCR number.' });
     return prisma.$transaction(async (tx) => {
       const r = await query(
         tx,
         `UPDATE quality_certificates SET job_card_no = $2, part_code = $3, part_name = $4, inspection_date = COALESCE($5::date, inspection_date), sample_qty = $6, accepted_qty = $7, rejected_qty = $8,
-           drawing_revision = $9, inspector = $10, result = $11, ncr_no = $12, remarks = $13, version = version + 1, updated_at = now(), updated_by_id = $14::uuid
+           drawing_revision = $9, inspector = $10, result = $11, ncr_no = $12, remarks = $13, version = version + 1, updated_at = now(), updated_by_id = $14::uuid,
+           po_no = $15, received_qty = $16::numeric, prepared_by = COALESCE($17::text, prepared_by), approved_by = $18
          WHERE id = $1::uuid AND quality_approval = 'Pending' RETURNING *`,
-        id, b.jobCardNo ?? null, b.partCode ?? null, b.partName, b.inspectionDate ?? null, b.sampleQty, b.acceptedQty, b.rejectedQty, b.drawingRevision ?? null, b.inspector ?? null, b.result ?? 'Pass', b.ncrNo ?? null, b.remarks ?? null, caller.auth.user.id,
+        id, b.jobCardNo ?? null, b.partCode ?? null, b.partName, b.inspectionDate ?? null, b.sampleQty, b.acceptedQty, b.rejectedQty, b.drawingRevision ?? null, b.inspector ?? null, b.result ?? 'Pass', b.ncrNo ?? null, b.remarks ?? null, caller.auth.user.id, b.poNo ?? null, b.receivedQty ?? null, b.preparedBy ?? null, b.approvedBy ?? null,
       );
       if (!r[0]) throw Errors.conflict('This certificate was already released or rejected, so it cannot be changed.');
       await recordAudit({ action: 'certificate.updated', actorId: caller.auth.user.id, targetType: 'quality_certificate', targetId: id, detail: { number: S(c.number), pageId: 'quality-certificate' } }, tx);
@@ -138,7 +146,9 @@ export const certificatesService = {
     const c = (await query(prisma, `SELECT * FROM quality_certificates WHERE id = $1::uuid AND deleted_at IS NULL`, id))[0];
     if (!c || !caller.ctx.unitIds.includes(S(c.unit_id))) throw Errors.notFound('Certificate not found.');
     if (S(c.created_by_id) === caller.auth.user.id) throw Errors.forbidden('The person who made the certificate cannot release it.');
-    const r = await query(prisma, `UPDATE quality_certificates SET quality_approval = $2, version = version + 1, updated_at = now(), updated_by_id = $3::uuid WHERE id = $1::uuid AND quality_approval = 'Pending' RETURNING *`, id, approved ? 'Approved' : 'Rejected', caller.auth.user.id);
+    const r = await query(prisma, `UPDATE quality_certificates SET quality_approval = $2, version = version + 1, updated_at = now(), updated_by_id = $3::uuid,
+         approved_by = CASE WHEN $2::text = 'Approved' THEN COALESCE(NULLIF(approved_by, ''), (SELECT name FROM users WHERE id = $3::uuid)) ELSE approved_by END
+       WHERE id = $1::uuid AND quality_approval = 'Pending' RETURNING *`, id, approved ? 'Approved' : 'Rejected', caller.auth.user.id);
     if (!r[0]) throw Errors.conflict('This certificate was already decided.');
     await recordAudit({ action: approved ? 'certificate.released' : 'certificate.rejected', actorId: caller.auth.user.id, targetType: 'quality_certificate', targetId: id, detail: { number: S(c.number) } });
     return r[0];

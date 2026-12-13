@@ -5,23 +5,29 @@ import { useToast } from '../../components/Toast';
 import { RecordActions } from '../../components/workspace/RecordActions';
 import { docsMailApi, type Certificate } from '../../lib/docsMailApi';
 import { toUiError } from '../../lib/errors';
+import { qget } from '../../lib/qmsApi';
 import { useLoad } from '../../lib/useLoad';
 import { useFrame } from '../frame/V40TabFrame';
 import type { ActionSet } from '../../types';
+import { NaToggle, NA, RefPicker } from './Shared';
 
-const EMPTY = { partName: '', partCode: '', jobCardNo: '', inspectionDate: '', sampleQty: '', acceptedQty: '', rejectedQty: '', drawingRevision: '', inspector: '', result: 'Pass', ncrNo: '', remarks: '' };
+const EMPTY = { partName: '', partCode: '', poNo: '', jobCardNo: '', inspectionDate: '', receivedQty: '', sampleQty: '', acceptedQty: '', rejectedQty: '', drawingRevision: '', inspector: '', result: 'Pass', ncrNo: '', preparedBy: '', approvedBy: '', remarks: '' };
 type Form = typeof EMPTY;
-const FIELDS: { key: keyof Form; label: string; type?: 'number' | 'date'; required?: boolean; wide?: boolean }[] = [
+const FIELDS: { key: keyof Form; label: string; type?: 'number' | 'date'; required?: boolean; wide?: boolean; na?: boolean }[] = [
   { key: 'partName', label: 'Part name', required: true },
   { key: 'partCode', label: 'Part code' },
-  { key: 'jobCardNo', label: 'Job card no.' },
+  { key: 'poNo', label: 'PO No.' },
+  { key: 'jobCardNo', label: 'Job card no.', na: true },
   { key: 'inspectionDate', label: 'Inspection date', type: 'date' },
-  { key: 'drawingRevision', label: 'Drawing revision' },
+  { key: 'drawingRevision', label: 'Drawing revision', na: true },
   { key: 'inspector', label: 'Inspector' },
+  { key: 'receivedQty', label: 'Received qty', type: 'number' },
   { key: 'sampleQty', label: 'Sample qty', type: 'number', required: true },
   { key: 'acceptedQty', label: 'Accepted qty', type: 'number', required: true },
   { key: 'rejectedQty', label: 'Rejected qty', type: 'number' },
   { key: 'ncrNo', label: 'NCR no. (needed when it fails)' },
+  { key: 'preparedBy', label: 'Prepared by' },
+  { key: 'approvedBy', label: 'Approved by' },
   { key: 'remarks', label: 'Remarks', wide: true },
 ];
 const day = (v: string | null): string => (v ? new Date(v).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
@@ -30,6 +36,10 @@ const tone = (v: string): string => (v === 'Pass' || v === 'Approved' ? 'rag-gre
 const toForm = (c: Certificate): Form => ({
   partName: c.part_name,
   partCode: c.part_code ?? '',
+  poNo: c.po_no ?? '',
+  receivedQty: c.received_qty === null || c.received_qty === undefined ? '' : qty(c.received_qty),
+  preparedBy: c.prepared_by ?? '',
+  approvedBy: c.approved_by ?? '',
   jobCardNo: c.job_card_no ?? '',
   inspectionDate: String(c.inspection_date ?? '').slice(0, 10),
   sampleQty: qty(c.sample_qty),
@@ -60,6 +70,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [item, setItem] = useState({ id: '', label: '' });
   const tab = useFrame()?.tabName ?? '';
   const onTab = TAB_FILTER[tab];
   const rows = (list.data ?? []).filter((c) => (!result || c.result === result) && (!onTab || onTab.keep(c)));
@@ -69,7 +80,26 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
     setErrors({});
     setMessage('');
     setViewing(null);
+    setItem({ id: '', label: '' });
     setEditing({ id: c?.id ?? null });
+  };
+  /** the PO No. of the part's latest sales order, for an empty box */
+  const fillPo = (ref: { itemId?: string; partCode?: string }, replace: boolean): void => {
+    qget('/po-ref', { kind: 'CERTIFICATE', ...ref })
+      .then((r) => {
+        const po = String((r.poNo as string | undefined) ?? '');
+        setForm((f) => (replace || !f.poNo ? { ...f, poNo: po } : f));
+      })
+      .catch(() => undefined);
+  };
+  /** picking a part fills its code, name and PO No. */
+  const pickPart = (id: string, label: string): void => {
+    if (id === item.id) return;
+    setItem({ id, label });
+    if (!id) return;
+    const [code, name] = label.split(' · ');
+    if (name) setForm((f) => ({ ...f, partCode: code ?? f.partCode, partName: name }));
+    fillPo({ itemId: id }, true);
   };
   const decide = async (c: Certificate, action: 'approve' | 'reject'): Promise<void> => {
     try {
@@ -93,6 +123,10 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
       partName: form.partName.trim(),
       partCode: form.partCode || null,
       jobCardNo: form.jobCardNo || null,
+      poNo: form.poNo || null,
+      receivedQty: form.receivedQty === '' ? null : Number(form.receivedQty),
+      preparedBy: form.preparedBy || null,
+      approvedBy: form.approvedBy || null,
       ...(form.inspectionDate ? { inspectionDate: form.inspectionDate } : {}),
       sampleQty: Number(form.sampleQty || 0),
       acceptedQty: Number(form.acceptedQty || 0),
@@ -150,7 +184,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
     <div className="dash-page">
       <div className="page-head">
         <div>
-          <h1>Quality Certificates</h1>
+          <h1>Quality Dossier</h1>
           <p className="muted">A certificate is released by a different person from the one who made it.</p>
         </div>
         {actions?.add !== false ? (
@@ -177,6 +211,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
               <th>Number</th>
               <th>Date</th>
               <th>Part</th>
+              <th>PO No.</th>
               <th>Job card</th>
               <th>Sample / Acc / Rej</th>
               <th>Result</th>
@@ -192,6 +227,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
                 </td>
                 <td>{day(c.inspection_date)}</td>
                 <td>{c.part_code ? `${c.part_code} · ` : ''}{c.part_name}</td>
+                <td>{c.po_no ?? '—'}</td>
                 <td>{c.job_card_no ?? '—'}</td>
                 <td>{`${qty(c.sample_qty)} / ${qty(c.accepted_qty)} / ${qty(c.rejected_qty)}`}</td>
                 <td><span className={`rag ${tone(c.result)}`}>{c.result}</span></td>
@@ -201,7 +237,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
             ))}
             {!list.loading && rows.length === 0 ? (
               <tr>
-                <td colSpan={8}>{onTab ? 'No certificate matches this tab.' : 'No certificates yet. Press ＋ Add Certificate to make the first one.'}</td>
+                <td colSpan={9}>{onTab ? 'No certificate matches this tab.' : 'No certificates yet. Press ＋ Add Certificate to make the first one.'}</td>
               </tr>
             ) : null}
           </tbody>
@@ -255,6 +291,10 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
         >
           {message ? <p className="form-error" role="alert">{message}</p> : null}
           <div className="form-grid">
+            <div className="field field-wide">
+              <label htmlFor="qc-item">Pick the part (fills code, name and PO No.)</label>
+              <RefPicker id="qc-item" kind="item" value={item.id} label={item.label} onChange={pickPart} />
+            </div>
             {FIELDS.filter((f) => !f.wide).map((f) => (
               <div className="field" key={f.key}>
                 <label htmlFor={`qc-${f.key}`} className={f.required ? 'is-required' : undefined}>{f.label}</label>
@@ -263,9 +303,12 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
                   type={f.type ?? 'text'}
                   {...(f.type === 'number' ? { min: 0, step: 'any' } : {})}
                   aria-invalid={errors[f.key] ? true : undefined}
+                  disabled={f.na && form[f.key] === NA}
                   value={form[f.key]}
                   onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  onBlur={f.key === 'partCode' && form.partCode.trim() ? () => fillPo({ partCode: form.partCode.trim() }, false) : undefined}
                 />
+                {f.na ? <NaToggle id={`qc-${f.key}`} label={f.label} value={form[f.key]} onChange={(v) => setForm({ ...form, [f.key]: v })} /> : null}
                 {errors[f.key] ? <small className="field-error">{errors[f.key]}</small> : null}
               </div>
             ))}

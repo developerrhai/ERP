@@ -18,7 +18,7 @@ import { runIdempotent } from '../approvals/idempotent';
 import { callerOf, isoDate, pageQuery, uuid } from '../inventory/routes-shared';
 import { formsService, FORM_KINDS, PAGE_OF_FORM } from './forms-service';
 import type { FormKind } from './forms-service';
-import { createLotForGrnLine } from './inbound';
+import { createLotForGrnLine, instrumentOptions, poReference } from './inbound';
 import {
   KINDS,
   PAGE_OF_KIND,
@@ -26,11 +26,11 @@ import {
   createInspection,
   decideInspection,
   getInspection,
+  holdInspection,
   kindOf,
   listInspections,
   planPreview,
   returnInspection,
-  setInspectionPriority,
   submitInspection,
   updateInspection,
 } from './inspection-service';
@@ -40,7 +40,6 @@ import { QMS_V40_PAGES } from './v40-views';
 import { instrumentsService } from './instruments-service';
 import { TEMPLATE_KINDS, masterService } from './master-service';
 import { COST_CATEGORIES, DISPOSITIONS, SETTING_KEYS, registersService } from './registers-service';
-import { PRIORITIES } from './common';
 import { mountQualityV2 } from './routes-v2';
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM.');
@@ -82,14 +81,16 @@ const rowZ = z
     usl: lim,
     readings: z
       .array(z.union([z.string().max(40), z.number(), z.null()]))
-      .max(30)
+      .max(50)
       .optional(),
     extra: z.record(z.string().max(200)).optional(),
     remark: z.string().trim().max(300).nullish(),
     checkType: z.enum(['STANDARD', 'CONDITIONED']).optional(),
+    tolMinus: z.string().trim().max(20).nullish(),
+    tolPlus: z.string().trim().max(20).nullish(),
+    checkpoint: z.enum(['CTQ', 'OTHER']).nullish(),
   })
   .strict();
-const priorityZ = z.enum(PRIORITIES).nullable().optional();
 const headerZ = z.record(z.unknown());
 const tableColZ = z
   .object({
@@ -134,6 +135,9 @@ const charZ = z
     type: z.enum(['NUMERIC', 'ATTRIBUTE']).optional(),
     lsl: lim,
     usl: lim,
+    tolMinus: z.string().trim().max(20).nullish(),
+    tolPlus: z.string().trim().max(20).nullish(),
+    checkpoint: z.enum(['CTQ', 'OTHER']).nullish(),
   })
   .strict();
 
@@ -187,6 +191,7 @@ export function createQmsRouter(): Router {
       kind: z.enum(TEMPLATE_KINDS),
       name: txt(120),
       customerId: uuid.optional(),
+      unitId: uuid.optional(),
       headerFields: z.array(fieldZ).min(1).max(60),
       rowConfig: z.record(z.unknown()).optional(),
       closeRequires: z.array(z.string()).max(60).optional(),
@@ -349,7 +354,6 @@ export function createQmsRouter(): Router {
       header: headerZ.optional(),
       rows: z.array(rowZ).max(200).optional(),
       lotQty: num.optional(),
-      priority: priorityZ,
     })
     .strict();
   router.post(
@@ -415,7 +419,6 @@ export function createQmsRouter(): Router {
       header: headerZ.optional(),
       rows: z.array(rowZ).max(200).optional(),
       lotQty: num.optional(),
-      priority: priorityZ,
     })
     .strict();
   router.patch(
@@ -435,7 +438,7 @@ export function createQmsRouter(): Router {
     }),
   );
   const submitB = z
-    .object({ result: z.enum(['ACCEPTED', 'REJECTED', 'CONDITIONAL']).optional(), note: opt(500) })
+    .object({ result: z.enum(['ACCEPTED', 'REJECTED', 'CONDITIONAL', 'DEVIATION']).optional(), note: opt(500) })
     .strict();
   router.post(
     '/qms/inspections/:id/submit',
@@ -484,12 +487,46 @@ export function createQmsRouter(): Router {
       send(res, await returnInspection(callerOf(req), page, String(req.params.id), validated(res, 'body', returnB).comment));
     }),
   );
-  const priorityB = z.object({ priority: z.enum(PRIORITIES).nullable() }).strict();
+  const holdB = z.object({ note: z.string().trim().min(3, 'Say why the lot is put on hold.').max(500) }).strict();
   router.post(
-    '/qms/inspections/:id/priority',
-    validate({ params: idp, body: priorityB }),
-    withKind('edit', async (req, res, _k, page) => {
-      send(res, await setInspectionPriority(callerOf(req), page, String(req.params.id), validated(res, 'body', priorityB).priority));
+    '/qms/inspections/:id/hold',
+    validate({ params: idp, body: holdB }),
+    withKind('approve', async (req, res, _k, page) => {
+      send(res, await holdInspection(callerOf(req), page, String(req.params.id), validated(res, 'body', holdB).note));
+    }),
+  );
+
+  // ---------------------------------------------------------------- pre-filling a sheet or a certificate
+  /** PO No. (and, for a lot waiting for inspection, invoice / challan and received quantity) of a part. */
+  const refQ = z
+    .object({
+      kind: z.enum(['CERTIFICATE', ...KINDS]),
+      itemId: uuid.optional(),
+      partCode: z.string().trim().max(60).optional(),
+      supplierId: uuid.optional(),
+      customerId: uuid.optional(),
+    })
+    .strict();
+  router.get(
+    '/qms/po-ref',
+    validate({ query: refQ }),
+    h(async (req, res) => {
+      const q = validated(res, 'query', refQ);
+      await need(req, q.kind === 'CERTIFICATE' ? 'quality-certificate' : PAGE_OF_KIND[q.kind as Kind], 'view');
+      send(res, await poReference(prisma, req.ctx?.unitId ?? null, q));
+    }),
+  );
+  /** Instruments in calibration, for the people who fill inspection sheets (they need not open the calibration page). */
+  const instQ = z.object({ q: z.string().trim().max(80).optional() }).strict();
+  router.get(
+    '/qms/instrument-options',
+    validate({ query: instQ }),
+    h(async (req, res) => {
+      let allowed = false;
+      for (const page of new Set([...Object.values(PAGE_OF_KIND), 'qms-calibration', 'qms-plans']))
+        if (req.auth && (await can(accessUserOf(req.auth), page, 'view'))) allowed = true;
+      if (!allowed) throw Errors.forbidden();
+      send(res, { rows: await instrumentOptions(prisma, req.ctx?.unitId ?? null, validated(res, 'query', instQ).q ?? '') });
     }),
   );
   router.post(
@@ -876,6 +913,8 @@ export function createQmsRouter(): Router {
       make: opt(80),
       location: opt(80),
       frequencyMonths: z.number().int().min(1).max(120).optional(),
+      // the last calibration at registration: the server works out the due / expiry date from it
+      calibratedOn: isoDate.optional(),
     })
     .strict();
   router.post(
@@ -907,7 +946,7 @@ export function createQmsRouter(): Router {
   );
   const instU = instB
     .partial()
-    .omit({ historyCardNo: true, equipmentNo: true })
+    .omit({ historyCardNo: true, equipmentNo: true, calibratedOn: true })
     .extend({ status: z.enum(['ACTIVE', 'OUT_OF_SERVICE', 'RETIRED']).optional() })
     .strict();
   router.patch(

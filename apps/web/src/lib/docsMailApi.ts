@@ -25,6 +25,7 @@ export interface Letter { id: string; number: string; template_code: string; per
 export interface Certificate {
   id: string; number: string; job_card_no: string | null; part_code: string | null; part_name: string; inspection_date: string; sample_qty: string; accepted_qty: string; rejected_qty: string;
   drawing_revision: string | null; inspector: string | null; result: 'Pass' | 'Fail' | 'Conditional'; ncr_no: string | null; quality_approval: 'Pending' | 'Approved' | 'Rejected'; remarks: string | null;
+  po_no: string | null; received_qty: string | null; prepared_by: string | null; approved_by: string | null;
 }
 
 const qs = (o: Record<string, string | undefined>): string => {

@@ -109,16 +109,17 @@ export function makeCrud(spec: CrudSpec) {
       ...(customerName ? { customerName } : {}),
       ...(def.table === 'purchase_orders' ? await customerPoLabels(db, h.sales_order_id) : {}),
       ...(spec.decorate ? await spec.decorate(db, h) : {}),
-      lines: await withItemLabels(db, lines.map((l) => norm<Row>(l))),
+      lines: await withItemLabels(db, lines.map((l) => norm<Row>(l)), !spec.hasCustomer),
     };
   }
 
-  /** A line names its item ("CODE · Name"), so a record view never shows the stored id. */
-  async function withItemLabels(db: Db, lines: Row[]): Promise<Row[]> {
+  /** A line names its item ("CODE · Name"), so a record view never shows the stored id. Purchase documents name a raw
+   *  material by its grade, where one is set on the item, in place of the code. */
+  async function withItemLabels(db: Db, lines: Row[], byGrade: boolean): Promise<Row[]> {
     const ids = [...new Set(lines.map((l) => l.itemId).filter((v): v is string => typeof v === 'string' && v !== ''))];
     if (ids.length === 0) return lines;
-    const items = await query(db, `SELECT id::text AS id, code, name FROM items WHERE id = ANY($1::uuid[])`, ids);
-    const names = new Map(items.map((i) => [String(i.id), `${String(i.code)} · ${String(i.name)}`]));
+    const items = await query(db, `SELECT id::text AS id, code, name, material_grade FROM items WHERE id = ANY($1::uuid[])`, ids);
+    const names = new Map(items.map((i) => [String(i.id), `${String((byGrade && i.material_grade) || i.code)} · ${String(i.name)}`]));
     return lines.map((l) => {
       const label = names.get(String(l.itemId));
       return label ? { ...l, itemLabel: label } : l;

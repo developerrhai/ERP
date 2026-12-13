@@ -22,7 +22,11 @@ export const FORM_LABEL: Record<FormKind, string> = {
   CI: 'Continuous improvement',
 };
 
-function FormEditor({
+/** The form's name inside a sentence ("Add 8D problem solving"): lower case, but 8D keeps its capital. */
+const inSentence = (kind: FormKind): string => FORM_LABEL[kind].toLowerCase().replace(/\b8d\b/, '8D');
+
+/** Also opened from inside an NCR or a rejection for its CAPA (v2/NcrParts). */
+export function FormEditor({
   kind,
   id,
   actions,
@@ -131,7 +135,7 @@ function FormEditor({
   return (
     <Modal
       title={
-        doc ? `${FORM_LABEL[kind]} · ${s(doc.number)}` : `New ${FORM_LABEL[kind].toLowerCase()}`
+        doc ? `${FORM_LABEL[kind]} · ${s(doc.number)}` : `New ${inSentence(kind)}`
       }
       sub={tpl ? `${tpl.name} · version ${tpl.version}` : 'Loading the form…'}
       onClose={onClose}
@@ -150,7 +154,7 @@ function FormEditor({
           ) : null}
           {doc && status === 'Open' && actions.edit ? (
             <button type="button" className="btn" disabled={busy} onClick={() => void act('close')}>
-              Close this {FORM_LABEL[kind].toLowerCase()}
+              Close this {inSentence(kind)}
             </button>
           ) : null}
         </>
@@ -299,7 +303,7 @@ export function FormList({ kind, actions }: { kind: FormKind; actions: ActionSet
         </select>
         {actions.add ? (
           <button type="button" className="btn primary" onClick={() => setEditing({ id: null })}>
-            ＋ Add {FORM_LABEL[kind].toLowerCase()}
+            ＋ Add {inSentence(kind)}
           </button>
         ) : null}
       </div>

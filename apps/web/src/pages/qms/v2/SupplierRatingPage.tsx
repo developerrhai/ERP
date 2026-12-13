@@ -6,7 +6,7 @@ import { useLoad } from '../../../lib/useLoad';
 import type { ActionSet } from '../../../types';
 import { Empty, ErrorBox, Pill } from '../../finance/shared';
 import { OwnTab } from './NcrDesk';
-import { messageOf, monthIso, saveCsv } from './shared';
+import { messageOf, monthIso, useSaveSheet } from './shared';
 
 const PAGE = 'qms-supplier-rating';
 interface Rating {
@@ -43,6 +43,7 @@ const cells = (r: Rating): string[] => [
 ];
 
 export function SupplierRatingPage({ actions, title, sub }: { actions: ActionSet; title: string; sub: string }) {
+  const saveSheet = useSaveSheet();
   const toast = useToast();
   // empty = the latest month that has been rated
   const [period, setPeriod] = useState('');
@@ -63,7 +64,7 @@ export function SupplierRatingPage({ actions, title, sub }: { actions: ActionSet
       })
       .catch((e: unknown) => setMsg(messageOf(e)));
   };
-  const exportAll = (): void => saveCsv('supplier-rating.csv', [HEADS, ...rows.map(cells)]);
+  const exportAll = (): void => saveSheet('qms-supplier-rating', 'Supplier Rating', [HEADS, ...rows.map(cells)]);
   const live = useRef(exportAll);
   live.current = exportAll;
   useEffect(() => {

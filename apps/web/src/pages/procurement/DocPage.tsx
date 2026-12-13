@@ -904,7 +904,7 @@ export function DocForm({
             ...initial(cfg.lines ?? [], l),
             id: s(l.id),
             // the item's own code and name, so the picker shows it even when it is not among the first search results
-            _item: [s(l.itemCode), s(l.itemName)].filter(Boolean).join(' · '),
+            _item: s(l.itemLabel) || [s(l.itemCode), s(l.itemName)].filter(Boolean).join(' · '),
           }))
         : [initial(cfg.lines, null)]
       : [],
@@ -1577,7 +1577,7 @@ function DeliveryTracking({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       title="Delivery tracking"
-      sub="Every open purchase order line: expected date, quantity received and what is still due."
+      sub="Every open purchase order line: delivery date, quantity received and what is still due."
       onClose={onClose}
       footer={
         <button type="button" className="btn" onClick={onClose}>
@@ -1605,12 +1605,14 @@ function DeliveryTracking({ onClose }: { onClose: () => void }) {
           <thead>
             <tr>
               <th>PO</th>
+              <th>Customer PO</th>
               <th>Supplier</th>
+              <th>Material Grade</th>
               <th>Item</th>
               <th>Part no.</th>
               <th>PO date</th>
               <th>Lead days</th>
-              <th>Expected</th>
+              <th>Delivery Date</th>
               <th>PO qty</th>
               <th>Received</th>
               <th>Balance</th>
@@ -1619,13 +1621,15 @@ function DeliveryTracking({ onClose }: { onClose: () => void }) {
           </thead>
           <tbody>
             {(rows.data?.rows ?? []).length === 0 && !rows.loading ? (
-              <Empty cols={11}>No open purchase order lines.</Empty>
+              <Empty cols={13}>No open purchase order lines.</Empty>
             ) : null}
             {(rows.data?.rows ?? []).map((r) => (
               <tr key={s(r.id)} className={r.status === 'DELAYED' ? 'row-red' : undefined}>
                 <td>{s(r.poNo)}</td>
+                <td>{s(r.customerPoNo) || '—'}</td>
                 <td>{s(r.supplierName)}</td>
-                <td>{s(r.itemCode)}</td>
+                <td>{s(r.materialGrade) || s(r.itemCode)}</td>
+                <td>{s(r.itemName)}</td>
                 <td>{s(r.partNo) || '—'}</td>
                 <td>{dmy(s(r.poDate))}</td>
                 <td>{s(r.leadDays) || '—'}</td>

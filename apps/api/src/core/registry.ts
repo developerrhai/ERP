@@ -618,7 +618,7 @@ export const PHASE_ADDED_PAGES: readonly {
   },
   {
     id: 'quality-certificate',
-    title: 'Quality Certificates',
+    title: 'Quality Dossier',
     family: 'Quality / QMS',
     after: 'qms-final',
     purpose: 'Quality certificates with release approval and a customer copy.',
@@ -844,7 +844,7 @@ export const PHASE_ADDED_PAGES: readonly {
   },
   {
     id: 'qms-customer-ncr',
-    title: 'Customer NCR',
+    title: 'Customer Complaint Record',
     family: 'Quality / QMS',
     after: 'qms-calibration',
     purpose: 'Customer complaints with the D1-D8 corrective workflow, gate chart, customer-wise summary and open / closed gauge.',
@@ -887,10 +887,10 @@ export const PHASE_ADDED_PAGES: readonly {
   },
   {
     id: 'qms-rejection-revoke',
-    title: 'Rejection & Revoke Register',
+    title: 'Rejection & Rework Management',
     family: 'Quality / QMS',
     after: 'qms-mom',
-    purpose: 'Rejected batches and items with controlled revoke requests: compulsory reason and approval audit trail.',
+    purpose: 'Rejected batches and items with controlled rework requests: compulsory reason and approval audit trail.',
   },
   {
     id: 'qms-copq',
@@ -904,7 +904,7 @@ export const PHASE_ADDED_PAGES: readonly {
     title: 'Quality Dashboard',
     family: 'Quality / QMS',
     after: 'dept-work-quality',
-    purpose: 'All-department quality dashboard: acceptance, defect trend, suppliers, customer complaints, rejection and revoke; import, export and all data.',
+    purpose: 'All-department quality dashboard: acceptance, defect trend, suppliers, customer complaints, rejection and rework; import, export and all data.',
   },
 ];
 
@@ -942,6 +942,17 @@ function addPhasePages(data: RegistryData): void {
   }
 }
 
+/** Titles that differ from the prototype because of owner decisions (the web app relabels the same ones). */
+const TITLE_OVERRIDES: Readonly<Record<string, string>> = { 'qms-final': 'PDI Report' };
+
+function applyTitleOverrides(data: RegistryData): void {
+  for (const [id, title] of Object.entries(TITLE_OVERRIDES)) {
+    const profile = data.profiles[id];
+    if (profile) profile.title = title;
+    for (const family of data.families) for (const item of family.items) if (item.id === id) item.title = title;
+  }
+}
+
 export function loadRegistry(file: string = process.env.REGISTRY_PATH ?? DEFAULT_REGISTRY_PATH) {
   const parsed = registrySchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
   if (!parsed.success) {
@@ -949,6 +960,7 @@ export function loadRegistry(file: string = process.env.REGISTRY_PATH ?? DEFAULT
   }
   const data = parsed.data;
   addPhasePages(data);
+  applyTitleOverrides(data);
   const pages = new Map<string, PageInfo>();
   let order = 0;
   for (const family of data.families) {
@@ -971,6 +983,17 @@ export const registry = loadRegistry();
 /** Pages that stay reachable by their records but are not offered in any menu (owner, QA Dec 2026): there is no
  *  Engineering department, and Engineering Change Orders is not part of the demo ERP. */
 export const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set(['dept-work-engineering', 'dept-inbox-engineering', 'mfg-ecn']);
+
+/** A menu entry whose content now sits inside other Quality pages. It is dropped only for somebody who has one of those
+ *  pages, so a role that holds the old page alone keeps its way in. The page itself stays reachable by its address. */
+const MOVED_INTO: Readonly<Record<string, readonly string[]>> = {
+  'qms-supplier': ['qms-incoming'],
+  'qms-inspections': ['qms-incoming', 'qms-process', 'qms-final'],
+};
+
+export function hiddenFromMenu(pageId: string, canView: (id: string) => boolean): boolean {
+  return HIDDEN_FROM_MENU.has(pageId) || (MOVED_INTO[pageId]?.some(canView) ?? false);
+}
 
 export const ADMIN_FAMILY = 'Administration';
 export const ADMIN_DEPARTMENT = 'Administration';

@@ -136,7 +136,7 @@ const PO_COLS = dict([
   c('prNumber', 'PR Number'),
   c('vendorId', 'Vendor ID'),
   c('vendor', 'Vendor'),
-  c('materialCode', 'Material Code'),
+  c('materialGrade', 'Material Grade'),
   c('material', 'Material'),
   c('orderedQuantity', 'Ordered Quantity', 'qty'),
   c('uom', 'UOM'),
@@ -144,7 +144,7 @@ const PO_COLS = dict([
   c('gstPct', 'GST %', 'pct'),
   c('totalAmount', 'Total Amount', 'inr'),
   c('poDate', 'PO Date', 'date'),
-  c('expectedDeliveryDate', 'Expected Delivery Date', 'date'),
+  c('expectedDeliveryDate', 'Delivery Date', 'date'),
   c('paymentTerms', 'Payment Terms'),
   c('receivedQuantity', 'Received Quantity', 'qty'),
   c('cancelledQuantity', 'Cancelled Quantity', 'qty'),
@@ -157,7 +157,7 @@ const PO_BASE = [
   'prNumber',
   'vendorId',
   'vendor',
-  'materialCode',
+  'materialGrade',
   'material',
   'orderedQuantity',
 ];
@@ -174,7 +174,7 @@ const PO: PageSpec = {
     'prNumber',
     'vendorId',
     'vendor',
-    'materialCode',
+    'materialGrade',
     'material',
     'orderedQuantity',
     'uom',
@@ -257,7 +257,7 @@ const GRN_COLS = dict([
   c('salesOrder', 'Sales Order'),
   c('vendorId', 'Vendor ID'),
   c('vendor', 'Vendor'),
-  c('materialCode', 'Material Code'),
+  c('materialGrade', 'Material Grade'),
   c('material', 'Material'),
   c('orderedQuantity', 'Ordered Quantity', 'qty'),
   c('receivedQuantity', 'Received Quantity', 'qty'),
@@ -275,7 +275,7 @@ const GRN_BASE = [
   'salesOrder',
   'vendorId',
   'vendor',
-  'materialCode',
+  'materialGrade',
 ];
 const GRN: PageSpec = {
   kind: 'grn',
@@ -290,7 +290,7 @@ const GRN: PageSpec = {
     'salesOrder',
     'vendorId',
     'vendor',
-    'materialCode',
+    'materialGrade',
     'material',
     'orderedQuantity',
     'receivedQuantity',
@@ -397,7 +397,7 @@ const GRN: PageSpec = {
           balance: r.poBalanceQuantity,
         }),
       },
-      cols: ['number', 'poNumber', 'prNumber', 'salesOrder', 'vendorId', 'vendor', 'materialCode'],
+      cols: ['number', 'poNumber', 'prNumber', 'salesOrder', 'vendorId', 'vendor', 'materialGrade'],
     },
     Audit: { cols: GRN_BASE },
   },
@@ -407,7 +407,7 @@ const GRN: PageSpec = {
 const PR_COLS = dict([
   c('number', 'PR Number'),
   c('prDate', 'PR Date', 'date'),
-  c('materialCode', 'Material Code'),
+  c('materialGrade', 'Material Grade'),
   c('requiredMaterial', 'Required Material'),
   c('quantity', 'Quantity', 'qty'),
   c('uom', 'UOM'),
@@ -427,7 +427,7 @@ const PR_COLS = dict([
 const PR_BASE = [
   'number',
   'prDate',
-  'materialCode',
+  'materialGrade',
   'requiredMaterial',
   'quantity',
   'uom',
@@ -484,7 +484,7 @@ const PR: PageSpec = {
         'status',
         'number',
         'prDate',
-        'materialCode',
+        'materialGrade',
         'requiredMaterial',
         'salesOrder',
         'mrpLineNo',
@@ -1338,7 +1338,9 @@ export const SPECS: Record<string, PageSpec> = {
 };
 
 /** Values the rows do not carry as such: computed here from real fields of the same row / the same page. */
-export function enrich(spec: PageSpec, rows: Row[]): Row[] {
+export function enrich(spec: PageSpec, given: Row[]): Row[] {
+  // the Material Grade column is never blank: an item without a grade shows its code
+  const rows = given.map((r) => (r.materialCode && !r.materialGrade ? { ...r, materialGrade: r.materialCode } : r));
   if (spec.kind === 'quote') {
     const best = new Map<string, number>();
     for (const r of rows) {

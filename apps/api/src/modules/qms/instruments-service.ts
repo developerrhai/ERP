@@ -35,6 +35,8 @@ export interface InstrumentInput {
   make?: string | undefined;
   location?: string | undefined;
   frequencyMonths?: number | undefined;
+  /** date of the last calibration, given when the instrument is registered */
+  calibratedOn?: string | undefined;
 }
 
 async function reminderDays(unitId: string | null): Promise<number> {
@@ -119,6 +121,8 @@ export const instrumentsService = {
   async create(caller: Caller, pageId: string, b: InstrumentInput): Promise<Row> {
     const unitId = caller.ctx.unitId;
     if (!unitId) throw Errors.validation({ unit: 'Choose one unit in the top bar first.' });
+    if (b.calibratedOn && b.calibratedOn > todayIst())
+      throw Errors.validation({ calibratedOn: 'The calibration date cannot be in the future.' });
     const id = await prisma.$transaction(async (tx) => {
       const dup = (
         await query(
@@ -150,6 +154,9 @@ export const instrumentsService = {
         make: b.make ?? null,
         location: b.location ?? null,
         frequencyMonths: b.frequencyMonths ?? 12,
+        lastCalibratedOn: b.calibratedOn ?? null,
+        // due / expiry = calibration date + frequency (31 Jan + 1 month is the end of February)
+        validUntil: b.calibratedOn ? addMonths(b.calibratedOn, b.frequencyMonths ?? 12) : null,
         createdById: caller.auth.userId,
         updatedById: caller.auth.userId,
       });
@@ -191,6 +198,12 @@ export const instrumentsService = {
         throw Errors.validation({
           status: 'Record a passing calibration before putting this instrument back in service.',
         });
+      // a due date that was worked out from the frequency follows a change of frequency; one typed by hand stays
+      const due =
+        b.frequencyMonths && cur.last_calibrated_on && cur.valid_until && iso(cur.valid_until) === addMonths(iso(cur.last_calibrated_on), Number(cur.frequency_months))
+          ? addMonths(iso(cur.last_calibrated_on), b.frequencyMonths)
+          : null;
+      if (due) await exec(tx, `UPDATE qms_instruments SET valid_until=$1::date WHERE id=$2::uuid`, due, id);
       await exec(
         tx,
         `UPDATE qms_instruments SET name=COALESCE($1,name), division=COALESCE($2,division), measuring_range=COALESCE($3,measuring_range), least_count=COALESCE($4,least_count),

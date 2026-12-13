@@ -69,6 +69,7 @@ interface Tpl {
   version: number;
   status: string;
   customerName?: string | null;
+  unitName?: string | null;
   headerFields: unknown[];
 }
 function SheetTemplates() {
@@ -77,7 +78,8 @@ function SheetTemplates() {
   return (
     <>
       <p className="qv-note">
-        The inspection sheets and quality forms in force. New versions are published on the <a href="/m/qms-plans">Inspection Plans</a> page.
+        The inspection sheets and quality forms in force. New versions, also for one unit or customer only, are published on the{' '}
+        <a href="/m/qms-plans">Inspection Plans</a> page.
       </p>
       <ErrorBox message={load.error} />
       <div className="card table-wrap">
@@ -88,6 +90,8 @@ function SheetTemplates() {
               <th>Name</th>
               <th>Form</th>
               <th>Version</th>
+              <th>Unit</th>
+              <th>Customer</th>
               <th>Fields</th>
             </tr>
           </thead>
@@ -98,10 +102,12 @@ function SheetTemplates() {
                 <td>{r.name}</td>
                 <td>{r.kind.replace(/_/g, ' ').toLowerCase()}</td>
                 <td className="num">{r.version}</td>
+                <td>{r.unitName ?? 'All'}</td>
+                <td>{r.customerName ?? 'All'}</td>
                 <td className="num">{r.headerFields?.length ?? 0}</td>
               </tr>
             ))}
-            {rows.length === 0 && !load.loading ? <Empty cols={5}>No active template.</Empty> : null}
+            {rows.length === 0 && !load.loading ? <Empty cols={7}>No active template.</Empty> : null}
           </tbody>
         </table>
       </div>

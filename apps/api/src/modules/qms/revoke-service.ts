@@ -1,6 +1,7 @@
-// Rejection & Revoke Register: the rejected batches and the controlled requests to revoke a rejection. A request carries a
-// compulsory reason; somebody else approves or refuses it with a note (the MR / Quality Head may override). Revoking marks
-// the rejection Revoked so it stops counting; it moves no stock.
+// Rejection & Rework Management: the rejected batches and the controlled requests to rework (the client's word for
+// revoke) a rejection. A request carries a compulsory reason; somebody else approves or refuses it with a note (the MR /
+// Quality Head may override). Approval marks the rejection Revoked (shown as Reworked) so it stops counting; it moves no
+// stock. Table, status codes, permission page and API paths keep their old names.
 import { prisma } from '../../core/db/prisma';
 import type { Db } from '../../core/db/prisma';
 import { AppError, Errors } from '../../core/http/errors';
@@ -8,10 +9,17 @@ import { NumberingService } from '../../core/numbering';
 import { TX, audit, exec, fyOfCaller, insertRow, norm, query, scopeSql } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
-import { alertPeople, assertCriticalAllowed, event, hasQualityOverride, qualityLeads, trail } from './common';
+import { alertPeople, event, hasQualityOverride, qualityLeads, trail } from './common';
 import { S } from './inspection-service';
 
 export const REVOKE_PAGE = 'qms-rejection-revoke';
+
+/** The quantities the register shows apart, read from each rejection's disposition: [key, label, disposition]. */
+export const DISPOSED_QTY = [
+  ['rework_qty', 'Rework Qty', 'REWORK'],
+  ['scrap_qty', 'Scrap Qty', 'SCRAP'],
+  ['return_qty', 'Vendor Return Qty', 'RETURN_TO_VENDOR'],
+] as const;
 
 const need = (text: string, field: string, message: string): string => {
   const t = text.trim();
@@ -28,10 +36,10 @@ async function lockRejection(tx: Db, caller: Caller, id: string): Promise<Row> {
   return r;
 }
 
-/** A rejection that has already been acted on (scrapped or reworked) cannot be revoked. */
+/** A rejection that has already been acted on (scrapped or reworked) cannot be sent for rework approval. */
 async function assertRevocable(tx: Db, r: Row): Promise<void> {
   if (S(r.status) === 'Cancelled') throw Errors.conflict('This rejection is cancelled.');
-  if (S(r.status) === 'Revoked') throw Errors.conflict('This rejection is already revoked.');
+  if (S(r.status) === 'Revoked') throw Errors.conflict('This rejection is already marked Reworked.');
   const used = (
     await query(
       tx,
@@ -48,7 +56,7 @@ async function assertRevocable(tx: Db, r: Row): Promise<void> {
 
 async function addRequest(tx: Db, caller: Caller, r: Row, reason: string): Promise<{ id: string; number: string }> {
   if ((await query(tx, `SELECT 1 FROM qms_revoke_requests WHERE rejection_id=$1::uuid AND status='Pending'`, S(r.id)))[0])
-    throw Errors.conflict('A revoke request for this rejection is already waiting.');
+    throw Errors.conflict('A rework request for this rejection is already waiting.');
   const no = await NumberingService.allocate(tx, { pageId: 'qms:REV', unitId: S(r.unit_id), fyId: caller.ctx.fyId, prefix: 'REV' });
   const id = await insertRow(tx, 'qms_revoke_requests', {
     unitId: S(r.unit_id),
@@ -66,7 +74,7 @@ async function addRequest(tx: Db, caller: Caller, r: Row, reason: string): Promi
 
 async function lockRequest(tx: Db, caller: Caller, id: string): Promise<{ q: Row; r: Row }> {
   const q = (await query(tx, `SELECT * FROM qms_revoke_requests WHERE id=$1::uuid FOR UPDATE`, id))[0];
-  if (!q) throw Errors.notFound('Revoke request not found.');
+  if (!q) throw Errors.notFound('Rework request not found.');
   // the rejection behind it must be one the caller may see
   const r = await lockRejection(tx, caller, S(q.rejection_id));
   if (S(q.status) !== 'Pending') throw Errors.conflict(`This request is already ${S(q.status).toLowerCase()}.`);
@@ -99,7 +107,7 @@ async function approve(tx: Db, caller: Caller, q: { id: string; number: string }
 
 export const revokeService = {
   async request(caller: Caller, rejectionId: string, reason: string) {
-    const text = need(reason, 'reason', 'Give the reason for revoking (at least 5 letters).');
+    const text = need(reason, 'reason', 'Give the reason for rework (at least 5 letters).');
     await fyOfCaller(caller);
     return prisma.$transaction(async (tx) => {
       const r = await lockRejection(tx, caller, rejectionId);
@@ -109,7 +117,7 @@ export const revokeService = {
         tx,
         (await qualityLeads(tx, S(r.unit_id))).filter((u) => u !== caller.auth.userId),
         'quality.pending',
-        `${q.number}: revoke of ${S(r.number)} requested`,
+        `${q.number}: rework of ${S(r.number)} requested`,
         text,
         { type: 'qms_revoke', id: q.id },
         '/m/qms-rejection-revoke',
@@ -130,7 +138,6 @@ export const revokeService = {
       const own = S(q.requested_by_id) === caller.auth.userId;
       if (own && !hasQualityOverride(caller))
         throw new AppError(422, 'QMS_REVOKE_OWN', 'Somebody else must decide your own request.', { note: 'Somebody else must decide your own request.' });
-      await assertCriticalAllowed(tx, caller, r.priority);
       if (approved) await approve(tx, caller, { id: requestId, number: S(q.number) }, r, text, own);
       else {
         await exec(
@@ -160,11 +167,11 @@ export const revokeService = {
     return this.get(caller, requestId);
   },
 
-  /** Rejection Revoke Override: the MR / Quality Head revokes in one step, still with a reason. */
+  /** Rework Override: the MR / Quality Head approves in one step, still with a reason. */
   async override(caller: Caller, rejectionId: string, reason: string) {
     if (!hasQualityOverride(caller))
       throw Errors.forbidden('Only the Quality Head, the Management Representative or an administrator can override.');
-    const text = need(reason, 'reason', 'Give the reason for revoking (at least 5 letters).');
+    const text = need(reason, 'reason', 'Give the reason for rework (at least 5 letters).');
     await fyOfCaller(caller);
     const id = await prisma.$transaction(async (tx) => {
       const r = await lockRejection(tx, caller, rejectionId);
@@ -205,11 +212,11 @@ export const revokeService = {
         requestId,
       )
     )[0];
-    if (!r) throw Errors.notFound('Revoke request not found.');
+    if (!r) throw Errors.notFound('Rework request not found.');
     return { ...norm(r), events: await trail('REVOKE', requestId) };
   },
 
-  /** One rejection with every revoke request made for it and the trail of each. */
+  /** One rejection with every rework request made for it and the trail of each. */
   async history(caller: Caller, rejectionId: string) {
     const sc = await scopeSql(caller, REVOKE_PAGE);
     const r = (
@@ -235,7 +242,7 @@ export const revokeService = {
     };
   },
 
-  /** Rejected lots, requests waiting and the share of rejections revoked. */
+  /** Rejected lots, requests waiting, the share marked Reworked and the rework / scrap / vendor return quantities. */
   async counts(caller: Caller) {
     const sc = await scopeSql(caller, REVOKE_PAGE);
     const r = (
@@ -243,12 +250,13 @@ export const revokeService = {
         prisma,
         `SELECT count(*) FILTER (WHERE t.status <> 'Cancelled')::int AS rejected,
             count(*) FILTER (WHERE t.status='Revoked')::int AS revoked,
-            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM qms_revoke_requests q WHERE q.rejection_id=t.id AND q.status='Pending'))::int AS pending
+            count(*) FILTER (WHERE EXISTS (SELECT 1 FROM qms_revoke_requests q WHERE q.rejection_id=t.id AND q.status='Pending'))::int AS pending,
+            ${DISPOSED_QTY.map(([key, , disposition]) => `trim_scale(COALESCE(sum(t.hold_qty) FILTER (WHERE t.disposition='${disposition}' AND t.status NOT IN ('Cancelled','Revoked')),0))::text AS ${key}`).join(', ')}
           FROM qms_rejections t WHERE ${sc.sql}`,
         ...sc.args,
       )
     )[0]!;
-    const c = norm<{ rejected: number; revoked: number; pending: number }>(r);
+    const c = norm<{ rejected: number; revoked: number; pending: number; reworkQty: string; scrapQty: string; returnQty: string }>(r);
     return { ...c, revokedPct: c.rejected ? Math.round((c.revoked / c.rejected) * 1000) / 10 : 0 };
   },
 };

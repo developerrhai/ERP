@@ -101,3 +101,10 @@ table.qv-mom td:nth-child(-n + 2) { white-space: nowrap; }
 @media print {
   .qv-filters, .qv-drill, .qv-open { display: none; }
 }
+
+/* Readings grid of an inspection sheet: narrow boxes, so several samples show before scrolling. */
+.qm-readings th, .qm-readings td { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.qm-readings input, .qm-readings select { width: 72px; min-width: 0 !important; }
+.qm-readings select { width: 112px; }
+.qm-readings td:first-child input { width: 160px; }
+.qm-readings input[type="checkbox"] { width: auto; }

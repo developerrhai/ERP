@@ -235,7 +235,7 @@ export const PO_CFG: DocCfg = {
     { key: 'rate', label: 'Rate', type: 'number', required: true },
     { key: 'discountPct', label: 'Discount %', type: 'number' },
     { key: 'gstPct', label: 'GST %', type: 'number' },
-    { key: 'deliveryDate', label: 'Expected Delivery Date', type: 'date' },
+    { key: 'deliveryDate', label: 'Delivery Date', type: 'date' },
     { key: 'partNo', label: 'Part Number / SKU', type: 'text' },
   ],
   more: [

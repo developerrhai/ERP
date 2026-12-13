@@ -16,6 +16,8 @@ export interface Template {
     labelHeader?: string;
     attribute?: boolean;
     extra?: { key: string; label: string }[];
+    /** document format number printed on the branded sheet, e.g. SAI/QA/F/14 */
+    formatNo?: string;
   };
   closeRequires: string[];
   status: string;
@@ -124,8 +126,9 @@ export async function lookupRef(
     );
     return r.data.map((x) => ({ id: x.id, label: `${x.code} · ${x.name}` }));
   }
-  const r = await request<Row[]>(`/qms/instruments${qs({ status: 'ACTIVE', q, size: 50 })}`);
-  return r.data.map((x) => ({
+  // open to everyone who fills inspection sheets, not only to the calibration page's users
+  const r = await request<{ rows: Row[] }>(`/qms/instrument-options${qs({ q })}`);
+  return r.data.rows.map((x) => ({
     id: String(x.id),
     label: `${String(x.equipmentNo)} · ${String(x.name)}`,
   }));

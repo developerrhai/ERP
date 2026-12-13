@@ -2,6 +2,8 @@
 // approval trail, a CSV file of a table and the data types of the new endpoints.
 import { useState, type ReactNode } from 'react';
 import { Modal } from '../../../components/Modal';
+import { useToast } from '../../../components/Toast';
+import { download } from '../../../lib/api';
 import { saveFile } from '../../../lib/docsMailApi';
 import { toUiError } from '../../../lib/errors';
 import { formatDateTime } from '../../../lib/format';
@@ -132,6 +134,18 @@ const cell = (v: unknown): string => {
 export function saveCsv(name: string, rows: unknown[][]): void {
   const text = rows.map((r) => r.map(cell).join(',')).join('\r\n');
   saveFile({ blob: new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }), filename: name }, name);
+}
+
+/** A report of a Quality page as the branded Excel workbook; the first row holds the column headings. */
+export function useSaveSheet(): (pageId: string, title: string, rows: unknown[][]) => void {
+  const toast = useToast();
+  return (pageId, title, rows) => {
+    const width = Math.max(1, ...rows.map((r) => r.length));
+    const [columns = [], ...body] = rows.map((r) => Array.from({ length: width }, (_, i) => String((r[i] ?? '') as string | number)));
+    void download('/print/register', { method: 'POST', body: { pageId, title, columns, rows: body } })
+      .then((file) => saveFile(file, `${pageId}.xlsx`))
+      .catch((e: unknown) => toast(messageOf(e)));
+  };
 }
 
 /** "2026-11" of today in India, moved back `back` months. */

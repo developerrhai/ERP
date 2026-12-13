@@ -56,6 +56,40 @@ export function judgeRow(r: JudgeInput): JudgeResult {
   return { status: judged > 0 ? 'OK' : 'NA', invalid };
 }
 
+const SIGNED = /^[+-]?\d+(\.\d+)?$/;
+/** a drawing's nominal size: "25", "Ø25.4", "R6 mm" */
+const NOMINAL = /^\s*(?:[ØøR]\s*)?([+-]?\d+(?:\.\d+)?)\s*(?:mm|cm|µm|um|micron|°|deg|HRC|HB|kg|g|%)?\s*$/i;
+
+export interface Limits {
+  lsl: string | null;
+  usl: string | null;
+  error: string | null;
+}
+/**
+ * Lower and upper limit from the specification and its two tolerances; null when no tolerance is given (the row then
+ * keeps the limits it has). The minus side is taken downwards unless it is typed with "+" (a fit such as +0.02 / +0.05);
+ * the plus side is taken as signed.
+ */
+export function toleranceLimits(spec: string | null, tolMinus: string | null, tolPlus: string | null): Limits | null {
+  const minus = (tolMinus ?? '').replace(/\s+/g, '');
+  const plus = (tolPlus ?? '').replace(/\s+/g, '');
+  if (!minus && !plus) return null;
+  const fail = (error: string): Limits => ({ lsl: null, usl: null, error });
+  if ((minus && !SIGNED.test(minus)) || (plus && !SIGNED.test(plus))) return fail('A tolerance must be a number, like -0.05 or +0.05.');
+  const nominal = NOMINAL.exec(spec ?? '')?.[1];
+  if (nominal === undefined) return fail('Enter the specification as a number to use a tolerance.');
+  const base = D(nominal.replace(/^\+/, ''));
+  const down = !minus ? null : minus.startsWith('+') ? D(minus.slice(1)) : D(minus).abs().neg();
+  const lsl = down === null ? null : base.plus(down);
+  const usl = !plus ? null : base.plus(D(plus.replace(/^\+/, '')));
+  if (lsl && usl && lsl.gt(usl)) return fail('The lower limit is above the upper limit.');
+  return { lsl: lsl ? lsl.toFixed() : null, usl: usl ? usl.toFixed() : null, error: null };
+}
+
+/** Fields that may be answered "Not applicable": the answer counts as filled, whatever the field's type. */
+export const NA_KEYS = new Set(['drawing_no', 'drawing_revision', 'revision', 'job_card_no']);
+export const NA = 'N/A';
+
 export type CheckType = 'STANDARD' | 'CONDITIONED';
 /**
  * Result of a whole sheet: a failed Standard checkpoint rejects it; when only Conditioned checkpoints failed it is
@@ -124,6 +158,7 @@ export function headerErrors(
       if (f.required && opts.requireAll !== false) out[f.key] = `Enter ${f.label.toLowerCase()}.`;
       continue;
     }
+    if (v === NA && NA_KEYS.has(f.key)) continue;
     if (v.length > 4000) out[f.key] = 'This is too long.';
     else if (f.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v))
       out[f.key] = 'Use a date like 2026-11-30.';

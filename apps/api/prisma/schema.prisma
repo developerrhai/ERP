@@ -572,6 +572,8 @@ model Item {
   storageUnits      Decimal        @default(1) @map("storage_units") @db.Decimal(18, 6)
   /// Product Master fields of the V40 reference form.
   partNumber        String?        @map("part_number") @db.VarChar(60)
+  /// Raw material grade; purchase screens show it in place of the material code.
+  materialGrade     String?        @map("material_grade") @db.VarChar(60)
   minStock          Decimal?       @map("min_stock") @db.Decimal(18, 3)
   defaultBomRef     String?        @map("default_bom_ref") @db.VarChar(40)
   defaultRoutingRef String?        @map("default_routing_ref") @db.VarChar(40)

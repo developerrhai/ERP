@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
 import type { ActionSet } from '../types';
 import type { ActionKey, RecordActions } from '../lib/screensApi';
+import { download } from '../lib/api';
 import { docsMailApi, saveFile, type PrintKind } from '../lib/docsMailApi';
 import { useToast } from './Toast';
 import { EmailDocDialog } from './EmailDocDialog';
@@ -200,6 +201,18 @@ export function tableToCsv(table: HTMLTableElement): string {
     .join('\r\n');
 }
 
+/** Headings and rows of a register for the branded Quality workbook, without the tick-box and button columns. */
+function tableParts(table: HTMLTableElement): { columns: string[]; rows: string[][] } {
+  const text = (c: Element | undefined) => (c?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const head = [...table.querySelectorAll('thead tr:last-child > *')];
+  const keep = head.map((c, i) => [text(c), i] as const).filter(([label]) => label !== '' && !/^actions?$/i.test(label));
+  const rows = [...table.querySelectorAll('tbody tr')]
+    // a single wide cell is the "no records" line
+    .filter((r) => r.children.length >= head.length)
+    .map((r) => keep.map(([, i]) => text(r.children[i])));
+  return { columns: keep.map(([label]) => label), rows };
+}
+
 export function ActionBar(props: Props) {
   const inRouter = useInRouterContext();
   return inRouter ? <WithNavigate {...props} /> : <Bar {...props} />;
@@ -349,6 +362,16 @@ function Bar({
         if (detail.handled) return;
         const table = document.querySelector<HTMLTableElement>('.main table');
         if (!table) return void toast('Nothing to export: no table on this page.');
+        if (pageId && (pageId.startsWith('qms-') || pageId === 'quality-certificate')) {
+          // a page may keep a hidden table behind its register: the one on screen is exported
+          const shown = [...document.querySelectorAll<HTMLTableElement>('.main table')].find((t) => t.querySelector('thead') && t.getClientRects().length > 0);
+          const parts = tableParts(shown ?? table);
+          if (parts.columns.length > 0) {
+            const title = document.querySelector('.main h1')?.textContent?.trim() || 'Quality register';
+            saveFile(await download('/print/register', { method: 'POST', body: { pageId, title, ...parts } }), `${pageId}.xlsx`);
+            return;
+          }
+        }
         saveFile(
           {
             blob: new Blob(['\ufeff' + tableToCsv(table)], { type: 'text/csv;charset=utf-8' }),

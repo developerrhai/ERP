@@ -105,7 +105,7 @@ export async function qualityLeads(db: Db, unitId: string): Promise<string[]> {
 export async function alertPeople(
   db: Db,
   userIds: string[],
-  type: 'quality.critical' | 'quality.pending' | 'quality.returned',
+  type: 'quality.critical' | 'quality.pending' | 'quality.returned' | 'quality.hold',
   title: string,
   body: string,
   entity: { type: string; id: string },
@@ -122,6 +122,19 @@ export async function alertPeople(
     entityId: entity.id,
     dedupeKey: dedupe,
   });
+}
+
+/** Who decides what happens to a lot put on hold: the quality leads and the plant head (General Manager) of the plant. */
+export async function seniorsOfPlant(db: Db, unitId: string): Promise<string[]> {
+  // unpaginated: the few role holders to alert
+  const heads = await query(
+    db,
+    `SELECT u.id::text AS id FROM users u JOIN roles r ON r.id=u.role_id
+      WHERE u.status='ACTIVE' AND r.code='GENERAL_MANAGER'
+        AND (r.all_units OR EXISTS (SELECT 1 FROM user_units uu WHERE uu.user_id=u.id AND uu.unit_id=$1::uuid))`,
+    unitId,
+  );
+  return [...new Set([...(await qualityLeads(db, unitId)), ...heads.map((r) => String(r.id))])];
 }
 
 /** A record has just been marked Critical: tell the quality leads (when the switch is on). */

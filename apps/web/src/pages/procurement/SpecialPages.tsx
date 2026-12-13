@@ -849,8 +849,9 @@ function InvoiceDetail({
       sub={[
         s(inv.supplierName),
         s(inv.vendorInvoiceNo),
-        s(inv.poNumber) ? `Supplier PO ${s(inv.poNumber)}` : '',
+        // the customer's order is the reference people trace by; the supplier's PO follows for the matching
         s(inv.salesOrderNo) ? `Customer PO ${s(inv.customerPoNo) || s(inv.salesOrderNo)}` : '',
+        s(inv.poNumber) ? `Supplier PO ${s(inv.poNumber)}` : '',
       ]
         .filter(Boolean)
         .join(' · ')}

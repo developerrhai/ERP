@@ -1,4 +1,4 @@
-// Import of Customer NCRs, Conformance NCRs and quality costs from a CSV / Excel file. The server checks every row
+// Import of customer complaints, Conformance NCRs and quality costs from a CSV / Excel file. The server checks every row
 // first and writes nothing when one is wrong. The top "⇧ Import" button of the page opens this.
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/Modal';
@@ -9,16 +9,18 @@ import { ErrorBox } from '../../finance/shared';
 import { messageOf, saveCsv } from './shared';
 
 export type ImportKind = 'customer-ncr' | 'conformance-ncr' | 'cost';
-const KINDS: Record<ImportKind, { label: string; columns: string[]; sample: string[] }> = {
+const KINDS: Record<ImportKind, { label: string; columns: string[]; sample: string[]; send?: Record<string, string> }> = {
   'customer-ncr': {
-    label: 'Customer NCR',
-    columns: ['date', 'customerNo', 'itemCode', 'reference', 'priority', 'title', 'description', 'qty', 'claimAmount', 'department', 'owner', 'targetDate'],
-    sample: ['2026-11-01', 'CUST/00001', '', 'INV-104', 'Major', 'Paint peeling on delivery', 'Paint peeling on 12 panels', '12', '5000', 'Quality', 'A. Patil', '2026-11-15'],
+    label: 'Customer Complaint Record',
+    columns: ['date', 'ncrNo', 'customerNo', 'itemCode', 'drawingNo', 'poNo', 'invoiceNo', 'reference', 'problemDescription', 'containmentAction', 'qty', 'claimAmount', 'department', 'owner', 'targetDate'],
+    sample: ['2026-11-01', '', 'CUST/00001', '', 'N/A', 'PO-88', 'INV-104', '', 'Paint peeling on delivery', 'Replaced 12 panels and checked the rest of the lot', '12', '5000', 'Quality', 'A. Patil', '2026-11-15'],
+    // the server's names; a file made from the old template still has these headings
+    send: { problemDescription: 'title', containmentAction: 'description' },
   },
   'conformance-ncr': {
     label: 'Conformance NCR',
-    columns: ['date', 'department', 'priority', 'result', 'process', 'title', 'description', 'rootCause', 'correctiveAction', 'owner', 'targetDate'],
-    sample: ['2026-11-01', 'Production', 'Minor', 'Non conformance', 'Welding', 'Weld porosity', 'Porosity on 3 joints', '', '', 'A. Patil', '2026-11-15'],
+    columns: ['date', 'ncrNo', 'department', 'result', 'process', 'title', 'description', 'rootCause', 'correctiveAction', 'owner', 'targetDate'],
+    sample: ['2026-11-01', '', 'Production', 'Non conformance', 'Welding', 'Weld porosity', 'Porosity on 3 joints', '', '', 'A. Patil', '2026-11-15'],
   },
   cost: {
     label: 'Quality costs (COPQ)',
@@ -36,7 +38,9 @@ export function ImportDialog({ kinds, onClose, onDone }: { kinds: ImportKind[]; 
   const [rowErrors, setRowErrors] = useState<{ row: number; message: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const k = KINDS[kind];
-  const missing = sheet ? k.columns.filter((c) => !sheet.headers.some((h) => h.trim().toLowerCase() === c.toLowerCase())) : [];
+  const headingOf = (c: string): string | undefined =>
+    [c, k.send?.[c]].filter(Boolean).map((name) => sheet?.headers.find((h) => h.trim().toLowerCase() === name!.toLowerCase())).find((h) => h !== undefined);
+  const missing = sheet ? k.columns.filter((c) => headingOf(c) === undefined) : [];
 
   const choose = async (f: File | undefined): Promise<void> => {
     setSheet(null);
@@ -61,7 +65,7 @@ export function ImportDialog({ kinds, onClose, onDone }: { kinds: ImportKind[]; 
     setRowErrors([]);
     // headings are matched without caring about capitals
     const rows = sheet.rows.map((r) =>
-      Object.fromEntries(k.columns.map((c) => [c, String(r[sheet.headers.find((h) => h.trim().toLowerCase() === c.toLowerCase()) ?? c] ?? '')])),
+      Object.fromEntries(k.columns.map((c) => [k.send?.[c] ?? c, String(r[headingOf(c) ?? c] ?? '')])),
     );
     try {
       const out = await qpost<{ imported: number; errors: { row: number; message: string }[] }>('/import', { kind, rows });

@@ -186,7 +186,8 @@ export const formatService = {
       prisma,
       `SELECT f.key, f.enabled, f.updated_at, u.name AS updated_by_name FROM qms_features f LEFT JOIN users u ON u.id=f.updated_by_id`,
     );
-    return (Object.keys(FEATURES) as FeatureKey[]).map((key) => {
+    // the two Critical-priority switches are not offered: the Priority field is gone from the Quality screens
+    return (Object.keys(FEATURES) as FeatureKey[]).filter((key) => key === 'CONDITIONED_CHECKS').map((key) => {
       const r = rows.find((x) => S(x.key) === key);
       return {
         key,

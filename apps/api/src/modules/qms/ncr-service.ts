@@ -1,6 +1,6 @@
 // Customer NCR (complaint registration, the D1-D8 corrective workflow, gates, summary) and Conformance NCR (internal
 // conformance / non-conformance with root cause and closure). Open -> Pending Acceptance -> Closed; Return sends it back
-// with a compulsory comment.
+// with a compulsory comment. A CAPA (8D form) can be raised from inside an NCR or a rejection, one per record.
 import { prisma } from '../../core/db/prisma';
 import type { Db } from '../../core/db/prisma';
 import { AppError, Errors } from '../../core/http/errors';
@@ -9,13 +9,15 @@ import { D } from '../inventory/money';
 import { TX, audit, checkVersion, exec, fyOfCaller, insertRow, norm, query, scopeSql, todayIst, updateRow } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import type { Caller } from '../records/service';
-import { alertPeople, assertCriticalAllowed, escalate, event, qualityLeads, trail } from './common';
-import type { Priority } from './common';
-import { S } from './inspection-service';
+import { alertPeople, event, qualityLeads, trail } from './common';
+import { S, resolveTemplate } from './inspection-service';
+import type { HeaderField } from './logic';
 
 export type NcrType = 'CUSTOMER' | 'CONFORMANCE';
 export const PAGE_OF_NCR: Record<NcrType, string> = { CUSTOMER: 'qms-customer-ncr', CONFORMANCE: 'qms-conformance-ncr' };
 const PREFIX: Record<NcrType, string> = { CUSTOMER: 'CNCR', CONFORMANCE: 'CONF' };
+/** What a typed NCR number may look like. */
+export const NCR_NUMBER = /^[A-Za-z0-9][A-Za-z0-9 _\-/.]{0,39}$/;
 
 export const STAGES = [
   ['d1', 'D1 Team'],
@@ -43,7 +45,12 @@ export interface NcrInput {
   type: NcrType;
   ncrDate?: string | undefined;
   department?: string | undefined;
-  priority?: Priority | undefined;
+  /** typed by a person with edit rights; left empty the series gives the number */
+  number?: string | undefined;
+  drawingNo?: string | null | undefined;
+  drawingNa?: boolean | undefined;
+  poNo?: string | null | undefined;
+  invoiceNo?: string | null | undefined;
   result?: 'CONFORMANCE' | 'NON_CONFORMANCE' | undefined;
   customerId?: string | null | undefined;
   itemId?: string | null | undefined;
@@ -97,15 +104,18 @@ const open = (cur: Row): void => {
   if (S(cur.status) !== 'Open') throw Errors.conflict('Only an open NCR can be changed.');
 };
 
-const critical = (db: Db, r: { id: string; number: string; unitId: string; type: NcrType; title: string }): Promise<void> =>
-  escalate(db, {
-    id: r.id,
-    number: r.number,
-    unitId: r.unitId,
-    type: 'qms_ncr',
-    what: `${r.type === 'CUSTOMER' ? 'Customer complaint' : 'Non-conformance'} marked Critical: ${r.title}`,
-    link: `/m/${PAGE_OF_NCR[r.type]}`,
-  });
+/** An NCR number is unique in the plant, whatever the year or type, so a typed number can never stand for two records. */
+async function numberTaken(tx: Db, unitId: string, number: string, exceptId: string | null): Promise<boolean> {
+  const found = await query(
+    tx,
+    `SELECT 1 FROM qms_ncrs WHERE unit_id=$1::uuid AND lower(number)=lower($2) AND ($3::uuid IS NULL OR id<>$3::uuid) LIMIT 1`,
+    unitId,
+    number,
+    exceptId,
+  );
+  return found.length > 0;
+}
+const taken = (number: string) => Errors.validation({ number: `${number} is already used by another record.` });
 
 export const ncrService = {
   async typeOf(id: string): Promise<NcrType> {
@@ -131,6 +141,7 @@ export const ncrService = {
       doneBy: st[key]?.doneBy ?? null,
     }));
     delete out.eightD;
+    delete out.priority;
     out.events = await trail('NCR', id);
     return out;
   },
@@ -146,7 +157,14 @@ export const ncrService = {
     const page = PAGE_OF_NCR[b.type];
     const id = await prisma.$transaction(async (tx) => {
       await assertRefs(tx, b);
-      const no = await NumberingService.allocate(tx, { pageId: `qms:${PREFIX[b.type]}`, unitId, fyId: fy.id, prefix: PREFIX[b.type] });
+      let no = blank(b.number);
+      if (no) {
+        if (await numberTaken(tx, unitId, no, null)) throw taken(no);
+      } else {
+        // a number somebody typed earlier is stepped over, so the series never collides with it
+        do no = await NumberingService.allocate(tx, { pageId: `qms:${PREFIX[b.type]}`, unitId, fyId: fy.id, prefix: PREFIX[b.type] });
+        while (await numberTaken(tx, unitId, no, null));
+      }
       const nid = await insertRow(tx, 'qms_ncrs', {
         unitId,
         fyId: fy.id,
@@ -154,7 +172,10 @@ export const ncrService = {
         type: b.type,
         ncrDate: date,
         department: b.department ?? 'Quality',
-        priority: b.priority ?? 'MINOR',
+        drawingNo: b.drawingNa ? null : blank(b.drawingNo),
+        drawingNa: b.drawingNa ?? false,
+        poNo: blank(b.poNo),
+        invoiceNo: blank(b.invoiceNo),
         result: b.type === 'CUSTOMER' ? 'NON_CONFORMANCE' : (b.result ?? 'NON_CONFORMANCE'),
         customerId: b.type === 'CUSTOMER' ? b.customerId : null,
         itemId: b.itemId ?? null,
@@ -174,7 +195,6 @@ export const ncrService = {
       });
       await event(tx, 'NCR', nid, 'REGISTERED', caller.auth.userId);
       await audit(tx, caller, caller.auth.userId, 'QMS_NCR_CREATED', 'qms_ncr', { id: nid, code: no }, page, { type: b.type });
-      if (b.priority === 'CRITICAL') await critical(tx, { id: nid, number: no, unitId, type: b.type, title: b.title });
       return nid;
     }, TX);
     return this.get(caller, b.type, id);
@@ -188,8 +208,10 @@ export const ncrService = {
       open(cur);
       await assertRefs(tx, b);
       if (type === 'CUSTOMER' && b.customerId === null) throw Errors.validation({ customerId: 'Choose the customer who complained.' });
-      const before = S(cur.priority) as Priority;
-      if (b.priority && b.priority !== before && before === 'CRITICAL') await assertCriticalAllowed(tx, caller, before);
+      const oldNo = S(cur.number);
+      const newNo = blank(b.number);
+      const renamed = newNo !== null && newNo !== oldNo ? newNo : null;
+      if (renamed && (await numberTaken(tx, S(cur.unit_id), renamed, id))) throw taken(renamed);
       const date = b.ncrDate ?? new Date(cur.ncr_date as string | Date).toISOString().slice(0, 10);
       const target = b.targetDate === undefined ? undefined : blank(b.targetDate);
       if (target && target < date) throw Errors.validation({ targetDate: 'The target date is before the NCR date.' });
@@ -197,7 +219,11 @@ export const ncrService = {
       await updateRow(tx, 'qms_ncrs', id, {
         ncrDate: b.ncrDate,
         department: b.department,
-        priority: b.priority,
+        number: renamed ?? undefined,
+        drawingNo: b.drawingNa ? null : opt(b.drawingNo),
+        drawingNa: b.drawingNa,
+        poNo: opt(b.poNo),
+        invoiceNo: opt(b.invoiceNo),
         result: type === 'CONFORMANCE' ? b.result : undefined,
         customerId: type === 'CUSTOMER' ? (b.customerId ?? undefined) : undefined,
         itemId: b.itemId,
@@ -216,12 +242,17 @@ export const ncrService = {
         updatedById: caller.auth.userId,
       });
       await exec(tx, `UPDATE qms_ncrs SET updated_at=now(), version=version+1 WHERE id=$1::uuid`, id);
-      if (b.priority && b.priority !== before) {
-        await event(tx, 'NCR', id, 'PRIORITY', caller.auth.userId, b.priority);
-        if (b.priority === 'CRITICAL')
-          await critical(tx, { id, number: S(cur.number), unitId: S(cur.unit_id), type, title: b.title ?? S(cur.title) });
+      if (renamed) {
+        await event(tx, 'NCR', id, 'NUMBER CHANGED', caller.auth.userId, `${oldNo} to ${renamed}`);
+        // the CAPA raised from this record carries its number
+        await exec(
+          tx,
+          `UPDATE qms_forms SET data=jsonb_set(data,'{ncr_ref}',to_jsonb($1::text)), version=version+1, updated_at=now() WHERE source_type='NCR' AND source_id=$2::uuid`,
+          renamed,
+          id,
+        );
       }
-      await audit(tx, caller, caller.auth.userId, 'QMS_NCR_UPDATED', 'qms_ncr', { id, code: S(cur.number) }, page);
+      await audit(tx, caller, caller.auth.userId, 'QMS_NCR_UPDATED', 'qms_ncr', { id, code: renamed ?? oldNo }, page, renamed ? { previousNumber: oldNo } : undefined);
     }, TX);
     return this.get(caller, type, id);
   },
@@ -315,7 +346,6 @@ export const ncrService = {
     await prisma.$transaction(async (tx) => {
       const cur = await lock(tx, caller, page, type, id);
       if (S(cur.status) !== 'Pending Acceptance') throw Errors.conflict('Only an NCR waiting for acceptance can be accepted.');
-      await assertCriticalAllowed(tx, caller, cur.priority);
       await exec(
         tx,
         `UPDATE qms_ncrs SET status='Closed', closed_at=now(), closed_by_id=$1::uuid, closure_note=$2, updated_by_id=$1::uuid, updated_at=now(), version=version+1 WHERE id=$3::uuid`,
@@ -365,7 +395,6 @@ export const ncrService = {
     await prisma.$transaction(async (tx) => {
       const cur = await lock(tx, caller, page, type, id);
       if (!['Open', 'Pending Acceptance'].includes(S(cur.status))) throw Errors.conflict('A closed or cancelled NCR cannot be cancelled.');
-      await assertCriticalAllowed(tx, caller, cur.priority);
       await exec(
         tx,
         `UPDATE qms_ncrs SET status='Cancelled', cancel_reason=$1, updated_by_id=$2::uuid, updated_at=now(), version=version+1 WHERE id=$3::uuid`,
@@ -379,11 +408,11 @@ export const ncrService = {
     return this.get(caller, type, id);
   },
 
-  /** The records behind the Pending Acceptance, Priority, 8D and gauge views. */
+  /** The records behind the Pending Acceptance, 8D and gauge views. */
   async list(
     caller: Caller,
     type: NcrType,
-    q: { status?: string | undefined; priority?: string | undefined; customerId?: string | undefined; page: number; size: number },
+    q: { status?: string | undefined; customerId?: string | undefined; page: number; size: number },
   ) {
     const sc = await scopeSql(caller, PAGE_OF_NCR[type]);
     const args = [...sc.args, type];
@@ -396,26 +425,26 @@ export const ncrService = {
     if (q.status === 'open') where += ` AND t.status IN ('Open','Pending Acceptance')`;
     else if (q.status) eq('t.status = ?', q.status);
     else where += ` AND t.status <> 'Cancelled'`;
-    if (q.priority) eq('t.priority = ?', q.priority);
     if (q.customerId) eq('t.customer_id = ?::uuid', q.customerId);
     const total = Number((await query(prisma, `SELECT count(*)::int AS n FROM qms_ncrs t WHERE ${where}`, ...args))[0]!.n);
     const rows = await query(
       prisma,
-      `${SELECT} WHERE ${where} ORDER BY CASE t.priority WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1 ELSE 2 END, t.ncr_date DESC, t.number DESC
+      `${SELECT} WHERE ${where} ORDER BY t.ncr_date DESC, t.number DESC
         LIMIT ${q.size} OFFSET ${(q.page - 1) * q.size}`,
       ...args,
     );
     return {
       total,
       rows: rows.map((r) => {
-        const { eightD: _e, ...rest } = norm(r);
+        const { eightD: _e, priority: _p, ...rest } = norm(r);
         void _e;
+        void _p;
         return rest as Row;
       }),
     };
   },
 
-  /** Summary sheet: open against closed, by priority, and how far the open ones are through the eight gates. */
+  /** Summary sheet: open against closed, and how far the open ones are through the eight gates. */
   async counts(caller: Caller, type: NcrType, customerId?: string) {
     const sc = await scopeSql(caller, PAGE_OF_NCR[type]);
     const args = [...sc.args, type];
@@ -430,10 +459,6 @@ export const ncrService = {
         `SELECT count(*) FILTER (WHERE t.status='Open')::int AS open,
             count(*) FILTER (WHERE t.status='Pending Acceptance')::int AS pending,
             count(*) FILTER (WHERE t.status='Closed')::int AS closed,
-            count(*) FILTER (WHERE t.status <> 'Cancelled' AND t.priority='MINOR')::int AS minor,
-            count(*) FILTER (WHERE t.status <> 'Cancelled' AND t.priority='MAJOR')::int AS major,
-            count(*) FILTER (WHERE t.status <> 'Cancelled' AND t.priority='CRITICAL')::int AS critical,
-            count(*) FILTER (WHERE t.status IN ('Open','Pending Acceptance') AND t.priority='CRITICAL')::int AS critical_open,
             count(*) FILTER (WHERE t.status IN ('Open','Pending Acceptance') AND t.target_date < $${args.length + 1}::date)::int AS overdue
           FROM qms_ncrs t WHERE ${where}`,
         ...args,
@@ -455,9 +480,6 @@ export const ncrService = {
           count(*) FILTER (WHERE t.status='Open')::int AS open,
           count(*) FILTER (WHERE t.status='Pending Acceptance')::int AS pending,
           count(*) FILTER (WHERE t.status='Closed')::int AS closed,
-          count(*) FILTER (WHERE t.priority='MINOR')::int AS minor,
-          count(*) FILTER (WHERE t.priority='MAJOR')::int AS major,
-          count(*) FILTER (WHERE t.priority='CRITICAL')::int AS critical,
           trim_scale(COALESCE(sum(t.qty),0))::text AS qty,
           COALESCE(sum(t.claim_amount),0)::text AS claim_amount,
           to_char(max(t.ncr_date),'YYYY-MM-DD') AS last_date
@@ -494,12 +516,128 @@ export const ncrService = {
           number: S(r.number),
           customerName: S(r.customer_name),
           title: S(r.title),
-          priority: S(r.priority),
           status: S(r.status),
           done,
           gates: STAGES.map(([key, label]) => ({ key, label, done: Boolean(st[key]?.done), doneOn: st[key]?.doneOn ?? null })),
         };
       }),
     };
+  },
+};
+
+// ------------------------------------------------------------------------------------------------ CAPA inside the NCR
+/** A CAPA is the existing 8D form (qms-capa); this raises one from a record and fills Part details, D2 and D3 from it. */
+export type CapaSource = 'NCR' | 'REJECTION';
+export const CAPA_PAGE = 'qms-capa';
+
+export async function capaSourcePage(source: CapaSource, id: string): Promise<string> {
+  return source === 'REJECTION' ? 'qms-ncr' : PAGE_OF_NCR[await ncrService.typeOf(id)];
+}
+
+/** The record the CAPA is about, fenced to what the caller may see. */
+async function capaRecord(db: Db, caller: Caller, pageId: string, source: CapaSource, id: string, lockIt: boolean): Promise<Row> {
+  const sc = await scopeSql(caller, pageId);
+  const table = source === 'NCR' ? 'qms_ncrs' : 'qms_rejections';
+  const r = (
+    await query(db, `SELECT t.* FROM ${table} t WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql}${lockIt ? ' FOR UPDATE OF t' : ''}`, ...sc.args, id)
+  )[0];
+  if (!r) throw Errors.notFound(source === 'NCR' ? 'NCR not found.' : 'Rejection not found.');
+  return r;
+}
+
+const liveCapa = async (db: Db, source: CapaSource, id: string): Promise<{ id: string; number: string; status: string } | null> => {
+  const f = (
+    await query(
+      db,
+      `SELECT id::text AS id, number, status FROM qms_forms WHERE source_type=$1 AND source_id=$2::uuid AND deleted_at IS NULL AND status <> 'Cancelled' LIMIT 1`,
+      source,
+      id,
+    )
+  )[0];
+  return f ? { id: S(f.id), number: S(f.number), status: S(f.status) } : null;
+};
+
+/** What the new CAPA starts with. */
+async function capaPrefill(db: Db, source: CapaSource, r: Row): Promise<Record<string, string>> {
+  const item = r.item_id ? (await query(db, `SELECT code, name, part_number FROM items WHERE id=$1::uuid`, S(r.item_id)))[0] : undefined;
+  const line = (label: string, value: unknown): string => (value === null || value === undefined || S(value).trim() === '' ? '' : `${label}: ${S(value)}`);
+  // a rejection has no drawing / PO / invoice of its own: they are on the inspection sheet that raised it
+  const sheet = r.source_inspection_id
+    ? ((await query(db, `SELECT header FROM qms_inspections WHERE id=$1::uuid`, S(r.source_inspection_id)))[0]?.header as Record<string, unknown> | undefined)
+    : undefined;
+  const part = [
+    line('Item', item ? `${S(item.code)} · ${S(item.name)}` : r.part),
+    line('Part no', item?.part_number),
+    line('Drawing no', r.drawing_na ? 'N/A' : (r.drawing_no ?? sheet?.drawing_no)),
+    line('Quantity', source === 'NCR' ? r.qty : r.hold_qty),
+    line('PO no', r.po_no ?? sheet?.po_no),
+    line('Invoice / challan no', r.invoice_no ?? sheet?.invoice_no),
+  ];
+  const st = stagesOf(r);
+  // for a customer complaint the description column holds the containment action and the title the problem
+  const customer = source === 'NCR' && S(r.type) === 'CUSTOMER';
+  const problem =
+    source === 'REJECTION'
+      ? `${S(r.defect)}${r.defect_type ? ` (${S(r.defect_type)})` : ''}`
+      : customer
+        ? st.d2?.text || S(r.title)
+        : `${S(r.title)}\n${S(r.description)}`;
+  const containment =
+    source === 'REJECTION'
+      ? `Held ${S(r.hold_qty)} at ${S(r.process)}.${r.disposition_note ? ` ${S(r.disposition_note)}` : ''}`
+      : customer
+        ? st.d3?.text || S(r.description)
+        : '';
+  return { ncr_ref: S(r.number), part_details: part.filter(Boolean).join('\n'), d2_problem: problem.slice(0, 4000), d3_containment: containment.slice(0, 4000) };
+}
+
+export const capaService = {
+  async find(caller: Caller, pageId: string, source: CapaSource, id: string) {
+    await capaRecord(prisma, caller, pageId, source, id, false);
+    return liveCapa(prisma, source, id);
+  },
+
+  /** Raise the CAPA of a record; asked again it answers with the one already there. */
+  async create(caller: Caller, pageId: string, source: CapaSource, id: string): Promise<{ id: string; number: string; status: string }> {
+    const fy = await fyOfCaller(caller);
+    return prisma.$transaction(async (tx) => {
+      // the lock on the record makes a double click wait and then find the first CAPA
+      const r = await capaRecord(tx, caller, pageId, source, id, true);
+      const found = await liveCapa(tx, source, id);
+      if (found) return found;
+      if (S(r.status) === 'Cancelled') throw Errors.conflict('A cancelled record cannot get a CAPA.');
+      const unitId = S(r.unit_id);
+      const tpl = await resolveTemplate(tx, 'EIGHT_D', r.customer_id ? S(r.customer_id) : null, unitId);
+      const own = tpl.header_fields as HeaderField[];
+      const extra: HeaderField[] = [
+        { key: 'ncr_ref', label: 'NCR No.', type: 'text' },
+        { key: 'part_details', label: 'Part details', type: 'textarea' },
+      ];
+      const fields = [...extra.filter((x) => !own.some((f) => f.key === x.key)), ...own];
+      const prefill = await capaPrefill(tx, source, r);
+      const data = Object.fromEntries(Object.entries(prefill).filter(([k, v]) => v !== '' && fields.some((f) => f.key === k)));
+      const no = await NumberingService.allocate(tx, { pageId: 'qms:EIGHT_D', unitId, fyId: fy.id, prefix: '8D' });
+      const fid = await insertRow(tx, 'qms_forms', {
+        unitId,
+        fyId: fy.id,
+        number: no,
+        kind: 'EIGHT_D',
+        status: 'Open',
+        title: `CAPA for ${S(r.number)}: ${S(source === 'NCR' ? r.title : r.defect)}`.slice(0, 200),
+        docDate: todayIst(),
+        templateId: S(tpl.id),
+        templateSnapshot: { code: tpl.code, name: tpl.name, version: tpl.version, headerFields: fields, closeRequires: tpl.close_requires },
+        customerId: r.customer_id ? S(r.customer_id) : null,
+        itemId: r.item_id ? S(r.item_id) : null,
+        data,
+        sourceType: source,
+        sourceId: id,
+        createdById: caller.auth.userId,
+        updatedById: caller.auth.userId,
+      });
+      if (source === 'NCR') await event(tx, 'NCR', id, 'CAPA CREATED', caller.auth.userId, no);
+      await audit(tx, caller, caller.auth.userId, 'QMS_FORM_CREATED', 'qms_form', { id: fid, code: no }, CAPA_PAGE, { kind: 'EIGHT_D', from: S(r.number) });
+      return { id: fid, number: no, status: 'Open' };
+    }, TX);
   },
 };

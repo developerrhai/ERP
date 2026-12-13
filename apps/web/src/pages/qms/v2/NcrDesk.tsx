@@ -1,8 +1,8 @@
-// Customer NCR and Conformance NCR inside their tabs: the register, the customer-wise summary, the 8D board, the gate
-// chart, the summary sheet with its dial, Pending Acceptance and Priority.
+// Customer Complaint Record and Conformance NCR inside their tabs: the register, the customer-wise summary, the 8D board,
+// the gate chart, the summary sheet with its dial and Pending Acceptance.
 import { useEffect, useRef, useState } from 'react';
 import { useToast } from '../../../components/Toast';
-import { qget, qlist, qpatch } from '../../../lib/qmsApi';
+import { qget, qlist } from '../../../lib/qmsApi';
 import { useLoad } from '../../../lib/useLoad';
 import type { ActionSet } from '../../../types';
 import { dmy, Empty, ErrorBox, inr, PageHead, Pill } from '../../finance/shared';
@@ -11,7 +11,7 @@ import { recordOf, useWmsActions as useActions, WmsRegister as Register } from '
 import { Gauge, ProgressList, SERIES, STATUS } from './charts';
 import { ImportButton } from './ImportDialog';
 import { EightD, GateStrip, NcrForm, NcrStepDialog, NcrView, pageOf, type Ncr, type NcrStep, type NcrType } from './NcrParts';
-import { messageOf, PRIORITIES, PRIORITY_LABEL, PriorityPill, PrioritySelect, saveCsv } from './shared';
+import { useSaveSheet } from './shared';
 
 interface Summary {
   customerId: string;
@@ -21,9 +21,6 @@ interface Summary {
   open: number;
   pending: number;
   closed: number;
-  minor: number;
-  major: number;
-  critical: number;
   qty: string;
   claimAmount: string;
   lastDate: string;
@@ -33,10 +30,6 @@ interface Counts {
   open: number;
   pending: number;
   closed: number;
-  minor: number;
-  major: number;
-  critical: number;
-  criticalOpen: number;
   overdue: number;
 }
 interface GateRow {
@@ -44,7 +37,6 @@ interface GateRow {
   number: string;
   customerName: string;
   title: string;
-  priority: string;
   status: string;
   done: number;
   gates: { key: string; label: string; done: boolean; doneOn: string | null }[];
@@ -57,14 +49,15 @@ interface Open {
 
 /** Customer No. + All Summary: the customer-wise ledger; a customer opens to its complaints. */
 function CustomerSummary({ canExport, tick, open }: { canExport: boolean; tick: number; open: Open }) {
+  const saveSheet = useSaveSheet();
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Summary | null>(null);
   const load = useLoad(() => qget<{ rows: Summary[] }>('/ncrs/customers'), [tick]);
   const mine = useLoad(() => (picked ? qlist<Ncr>('/ncrs', { type: 'CUSTOMER', customerId: picked.customerId, size: 100 }) : Promise.resolve(null)), [picked?.customerId, tick]);
   const rows = (load.data?.rows ?? []).filter((r) => `${r.customerNo} ${r.customerName}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const sum = (k: 'total' | 'open' | 'pending' | 'closed' | 'minor' | 'major' | 'critical') => rows.reduce((a, r) => a + r[k], 0);
+  const sum = (k: 'total' | 'open' | 'pending' | 'closed') => rows.reduce((a, r) => a + r[k], 0);
   const money = rows.reduce((a, r) => a + Number(r.claimAmount), 0);
-  const head = ['Customer No', 'Customer', 'Complaints', 'Open', 'Waiting', 'Closed', 'Minor', 'Major', 'Critical', 'Qty', 'Claim amount', 'Last complaint'];
+  const head = ['Customer No', 'Customer', 'Complaints', 'Open', 'Waiting', 'Closed', 'Qty', 'Claim amount', 'Last complaint'];
   return (
     <>
       <div className="toolbar">
@@ -76,7 +69,7 @@ function CustomerSummary({ canExport, tick, open }: { canExport: boolean; tick: 
             className="btn"
             disabled={rows.length === 0}
             title={rows.length === 0 ? 'There is nothing to export.' : undefined}
-            onClick={() => saveCsv('customer-ncr-summary.csv', [head, ...rows.map((r) => [r.customerNo, r.customerName, r.total, r.open, r.pending, r.closed, r.minor, r.major, r.critical, r.qty, r.claimAmount, r.lastDate])])}
+            onClick={() => saveSheet('qms-customer-ncr', 'Customer Complaint Summary', [head, ...rows.map((r) => [r.customerNo, r.customerName, r.total, r.open, r.pending, r.closed, r.qty, r.claimAmount, r.lastDate])])}
           >
             Export summary
           </button>
@@ -105,9 +98,6 @@ function CustomerSummary({ canExport, tick, open }: { canExport: boolean; tick: 
                 <td className="num">{r.open}</td>
                 <td className="num">{r.pending}</td>
                 <td className="num">{r.closed}</td>
-                <td className="num">{r.minor}</td>
-                <td className="num">{r.major}</td>
-                <td className="num">{r.critical}</td>
                 <td className="num">{r.qty}</td>
                 <td className="num">{inr(r.claimAmount)}</td>
                 <td>{dmy(r.lastDate)}</td>
@@ -121,9 +111,6 @@ function CustomerSummary({ canExport, tick, open }: { canExport: boolean; tick: 
                 <td className="num">{sum('open')}</td>
                 <td className="num">{sum('pending')}</td>
                 <td className="num">{sum('closed')}</td>
-                <td className="num">{sum('minor')}</td>
-                <td className="num">{sum('major')}</td>
-                <td className="num">{sum('critical')}</td>
                 <td />
                 <td className="num">{inr(money)}</td>
                 <td />
@@ -142,8 +129,7 @@ function CustomerSummary({ canExport, tick, open }: { canExport: boolean; tick: 
                 <tr>
                   <th>NCR No</th>
                   <th>Date</th>
-                  <th>Title</th>
-                  <th>Priority</th>
+                  <th>Problem Description</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -157,9 +143,6 @@ function CustomerSummary({ canExport, tick, open }: { canExport: boolean; tick: 
                     </td>
                     <td>{dmy(r.ncrDate)}</td>
                     <td>{r.title}</td>
-                    <td>
-                      <PriorityPill value={r.priority} />
-                    </td>
                     <td>
                       <Pill>{r.status}</Pill>
                     </td>
@@ -210,7 +193,6 @@ function EightDBoard({ actions, tick, onChanged, open, onAdd }: { actions: Actio
             {r ? (
               <>
                 <Pill>{r.status}</Pill>
-                <PriorityPill value={r.priority} />
                 <button type="button" className="btn" onClick={() => open.view(r.id)}>
                   Open record
                 </button>
@@ -251,6 +233,7 @@ function EightDBoard({ actions, tick, onChanged, open, onAdd }: { actions: Actio
 }
 
 function GateChart({ tick, canExport, open }: { tick: number; canExport: boolean; open: Open }) {
+  const saveSheet = useSaveSheet();
   const [customerId, setCustomerId] = useState('');
   const [page, setPage] = useState(1);
   const customers = useLoad(() => qget<{ rows: Summary[] }>('/ncrs/customers'), [tick]);
@@ -283,9 +266,9 @@ function GateChart({ tick, canExport, open }: { tick: number; canExport: boolean
             disabled={rows.length === 0}
             title={rows.length === 0 ? 'There is nothing to export.' : undefined}
             onClick={() =>
-              saveCsv('customer-ncr-gate-chart.csv', [
-                ['NCR No', 'Customer', 'Title', 'Priority', 'Status', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8'],
-                ...rows.map((r) => [r.number, r.customerName, r.title, PRIORITY_LABEL[r.priority], r.status, ...r.gates.map((g) => (g.done ? g.doneOn : ''))]),
+              saveSheet('qms-customer-ncr', 'Customer Complaint Gate Chart', [
+                ['NCR No', 'Customer', 'Problem Description', 'Status', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8'],
+                ...rows.map((r) => [r.number, r.customerName, r.title, r.status, ...r.gates.map((g) => (g.done ? g.doneOn : ''))]),
               ])
             }
           >
@@ -305,7 +288,6 @@ function GateChart({ tick, canExport, open }: { tick: number; canExport: boolean
             <tr>
               <th>NCR No</th>
               <th>Customer</th>
-              <th>Priority</th>
               <th>Status</th>
               <th>Stage gates D1 → D8</th>
               <th>Passed</th>
@@ -322,9 +304,6 @@ function GateChart({ tick, canExport, open }: { tick: number; canExport: boolean
                 </td>
                 <td>{r.customerName}</td>
                 <td>
-                  <PriorityPill value={r.priority} />
-                </td>
-                <td>
                   <Pill>{r.status}</Pill>
                 </td>
                 <td>
@@ -333,7 +312,7 @@ function GateChart({ tick, canExport, open }: { tick: number; canExport: boolean
                 <td className="num">{r.done} / 8</td>
               </tr>
             ))}
-            {rows.length === 0 && !load.loading ? <Empty cols={6}>No customer complaints yet.</Empty> : null}
+            {rows.length === 0 && !load.loading ? <Empty cols={5}>No customer complaints yet.</Empty> : null}
           </tbody>
         </table>
       </div>
@@ -403,18 +382,8 @@ function SummarySheet({ type, tick, open }: { type: NcrType; tick: number; open:
               ]}
             />
             <p className="qv-note">
-              {c.overdue} open past the target date · {c.criticalOpen} Critical still open
+              {c.overdue} open past the target date
             </p>
-          </section>
-          <section className="qv-card" aria-label="By priority">
-            <h3>Priority</h3>
-            <ProgressList
-              rows={[
-                { label: 'Minor', value: c.minor, of: c.total, color: STATUS.warning },
-                { label: 'Major', value: c.major, of: c.total, color: STATUS.serious },
-                { label: 'Critical', value: c.critical, of: c.total, color: STATUS.critical },
-              ]}
-            />
           </section>
         </div>
       ) : null}
@@ -435,8 +404,7 @@ function NcrTable({ type, rows, loading, open, buttons }: { type: NcrType; rows:
             <th>NCR No</th>
             <th>Date</th>
             <th>{type === 'CUSTOMER' ? 'Customer' : 'Department'}</th>
-            <th>Title</th>
-            <th>Priority</th>
+            <th>{type === 'CUSTOMER' ? 'Problem Description' : 'Title'}</th>
             <th>Owner</th>
             <th>Target</th>
             <th>Status</th>
@@ -454,9 +422,6 @@ function NcrTable({ type, rows, loading, open, buttons }: { type: NcrType; rows:
               <td>{dmy(r.ncrDate)}</td>
               <td>{type === 'CUSTOMER' ? r.customerName : r.department}</td>
               <td>{r.title}</td>
-              <td>
-                <PriorityPill value={r.priority} />
-              </td>
               <td>{r.ownerName ?? '—'}</td>
               <td>{dmy(r.targetDate)}</td>
               <td>
@@ -465,7 +430,7 @@ function NcrTable({ type, rows, loading, open, buttons }: { type: NcrType; rows:
               {buttons ? <td className="row-actions">{buttons(r)}</td> : null}
             </tr>
           ))}
-          {rows.length === 0 && !loading ? <Empty cols={buttons ? 9 : 8}>Nothing here.</Empty> : null}
+          {rows.length === 0 && !loading ? <Empty cols={buttons ? 8 : 7}>Nothing here.</Empty> : null}
         </tbody>
       </table>
     </div>
@@ -505,47 +470,6 @@ function PendingTab({ type, actions, tick, open }: { type: NcrType; actions: Act
   );
 }
 
-function PriorityTab({ type, actions, tick, onChanged, open }: { type: NcrType; actions: ActionSet; tick: number; onChanged: () => void; open: Open }) {
-  const toast = useToast();
-  const [priority, setPriority] = useState('');
-  const counts = useLoad(() => qget<Counts>('/ncrs/counts', { type }), [type, tick]);
-  const list = useLoad(() => qlist<Ncr>('/ncrs', { type, status: 'open', priority: priority || undefined, size: 100 }), [type, priority, tick]);
-  const change = (r: Ncr, value: string): void => {
-    qpatch(`/ncrs/${r.id}`, r.version, { priority: value })
-      .then(() => toast(`${r.number} is now ${PRIORITY_LABEL[value]}.`))
-      .catch((e: unknown) => toast(messageOf(e)))
-      .finally(onChanged);
-  };
-  return (
-    <>
-      <div className="qv-switch" role="group" aria-label="Priority">
-        <button type="button" className={`btn${priority === '' ? ' primary' : ''}`} aria-pressed={priority === ''} onClick={() => setPriority('')}>
-          All open
-        </button>
-        {PRIORITIES.map((p) => (
-          <button key={p} type="button" className={`btn${priority === p ? ' primary' : ''}`} aria-pressed={priority === p} onClick={() => setPriority(p)}>
-            {PRIORITY_LABEL[p]} ({counts.data ? counts.data[p.toLowerCase() as 'minor' | 'major' | 'critical'] : 0} in all)
-          </button>
-        ))}
-      </div>
-      <ErrorBox message={list.error} />
-      <NcrTable
-        type={type}
-        rows={list.data?.rows ?? []}
-        loading={list.loading}
-        open={open}
-        buttons={(r) =>
-          r.status === 'Open' && actions.edit ? (
-            <PrioritySelect label={`Priority of ${r.number}`} value={r.priority} onChange={(v) => change(r, v)} />
-          ) : (
-            <span className="qv-note">{r.status === 'Open' ? 'No edit right' : 'Waiting for acceptance'}</span>
-          )
-        }
-      />
-    </>
-  );
-}
-
 export function NcrDesk({ type, actions, title, sub }: { type: NcrType; actions: ActionSet; title: string; sub: string }) {
   const pageId = pageOf(type);
   const frame = useFrame();
@@ -563,7 +487,6 @@ export function NcrDesk({ type, actions, title, sub }: { type: NcrType; actions:
     'Summary & Gauge': <SummarySheet type={type} tick={act.reloadKey} open={open} />,
     Summary: <SummarySheet type={type} tick={act.reloadKey} open={open} />,
     'Pending Acceptance': <PendingTab type={type} actions={actions} tick={act.reloadKey} open={open} />,
-    Priority: <PriorityTab type={type} actions={actions} tick={act.reloadKey} onChanged={act.reload} open={open} />,
   };
   const dialogs = (
     <>
@@ -571,6 +494,7 @@ export function NcrDesk({ type, actions, title, sub }: { type: NcrType; actions:
         <NcrForm
           type={type}
           id={form.id}
+          canNumber={actions.edit}
           onClose={() => setForm(null)}
           onSaved={(r) => {
             const fresh = form.id === null;

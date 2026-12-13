@@ -1,8 +1,9 @@
 // Phase 12 set-up and calibration screens: inspection plans, the form templates (versioned data, R-16), targets, and the
 // instruments list with the history card and calibration entries.
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
+import { useAppContext } from '../../lib/context';
 import { toUiError } from '../../lib/errors';
 import { qget, qlist, qpatch, qpost, qput } from '../../lib/qmsApi';
 import type { FieldColumn, FieldDef, Row } from '../../lib/qmsApi';
@@ -24,6 +25,9 @@ interface CharState {
   type: 'NUMERIC' | 'ATTRIBUTE';
   lsl: string;
   usl: string;
+  tolMinus: string;
+  tolPlus: string;
+  checkpoint: '' | 'CTQ' | 'OTHER';
 }
 function PlanDialog({
   plan,
@@ -50,6 +54,9 @@ function PlanDialog({
       type: s(c.type) === 'ATTRIBUTE' ? 'ATTRIBUTE' : 'NUMERIC',
       lsl: s(c.lsl),
       usl: s(c.usl),
+      tolMinus: s(c.tolMinus),
+      tolPlus: s(c.tolPlus),
+      checkpoint: s(c.checkpoint) === 'CTQ' ? 'CTQ' : s(c.checkpoint) === 'OTHER' ? 'OTHER' : '',
     })),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -66,8 +73,12 @@ function PlanDialog({
         method: c.method || undefined,
         unit: c.unit || undefined,
         type: c.type,
+        // limits of a plan saved earlier are kept until a tolerance replaces them; the server derives them from it
         lsl: c.type === 'NUMERIC' && c.lsl !== '' ? c.lsl : null,
         usl: c.type === 'NUMERIC' && c.usl !== '' ? c.usl : null,
+        tolMinus: c.type === 'NUMERIC' && c.tolMinus !== '' ? c.tolMinus : null,
+        tolPlus: c.type === 'NUMERIC' && c.tolPlus !== '' ? c.tolPlus : null,
+        checkpoint: c.checkpoint || null,
       })),
   });
   return (
@@ -162,18 +173,19 @@ function PlanDialog({
         <table>
           <thead>
             <tr>
-              <th>Name</th>
+              <th>Dimension / Parameter</th>
               <th>Specification</th>
-              <th>Method</th>
+              <th>Tolerance (-)</th>
+              <th>Tolerance (+)</th>
+              <th>Measuring Method</th>
               <th>Unit</th>
               <th>Type</th>
-              <th>Lower</th>
-              <th>Upper</th>
+              <th>Checkpoint</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {chars.length === 0 ? <Empty cols={8}>No characteristics yet.</Empty> : null}
+            {chars.length === 0 ? <Empty cols={9}>No characteristics yet.</Empty> : null}
             {chars.map((c, i) => (
               <tr key={i}>
                 <td>
@@ -193,6 +205,28 @@ function PlanDialog({
                     onChange={(e) => setC(i, { spec: e.target.value })}
                   />
                 </td>
+                {(['tolMinus', 'tolPlus'] as const).map((side) => (
+                  <td key={side}>
+                    <input
+                      aria-label={`Tolerance ${side === 'tolMinus' ? '-' : '+'} ${i + 1}`}
+                      size={7}
+                      placeholder={side === 'tolMinus' ? '-0.05' : '+0.05'}
+                      value={c[side]}
+                      disabled={c.type === 'ATTRIBUTE'}
+                      onChange={(e) =>
+                        setC(i, { ...(side === 'tolMinus' ? { tolMinus: e.target.value } : { tolPlus: e.target.value }), lsl: '', usl: '' })
+                      }
+                    />
+                    {side === 'tolPlus' && !c.tolMinus && !c.tolPlus && (c.lsl || c.usl) ? (
+                      <small className="qv-sub">
+                        Limits {c.lsl || '—'} to {c.usl || '—'}
+                      </small>
+                    ) : null}
+                    {side === 'tolMinus' && errors[`characteristics.${i}.lsl`] ? (
+                      <div className="field-error">{errors[`characteristics.${i}.lsl`]}</div>
+                    ) : null}
+                  </td>
+                ))}
                 <td>
                   <input
                     aria-label={`Method ${i + 1}`}
@@ -214,30 +248,20 @@ function PlanDialog({
                     value={c.type}
                     onChange={(e) => setC(i, { type: e.target.value as CharState['type'] })}
                   >
-                    <option value="NUMERIC">Measured</option>
-                    <option value="ATTRIBUTE">OK / NOT OK</option>
+                    <option value="NUMERIC">Dimensional</option>
+                    <option value="ATTRIBUTE">Visual</option>
                   </select>
                 </td>
                 <td>
-                  <input
-                    aria-label={`Lower ${i + 1}`}
-                    size={6}
-                    value={c.lsl}
-                    disabled={c.type === 'ATTRIBUTE'}
-                    onChange={(e) => setC(i, { lsl: e.target.value })}
-                  />
-                </td>
-                <td>
-                  <input
-                    aria-label={`Upper ${i + 1}`}
-                    size={6}
-                    value={c.usl}
-                    disabled={c.type === 'ATTRIBUTE'}
-                    onChange={(e) => setC(i, { usl: e.target.value })}
-                  />
-                  {errors[`characteristics.${i}.lsl`] ? (
-                    <div className="field-error">{errors[`characteristics.${i}.lsl`]}</div>
-                  ) : null}
+                  <select
+                    aria-label={`Checkpoint ${i + 1}`}
+                    value={c.checkpoint}
+                    onChange={(e) => setC(i, { checkpoint: e.target.value as CharState['checkpoint'] })}
+                  >
+                    <option value="">—</option>
+                    <option value="CTQ">CTQ</option>
+                    <option value="OTHER">Other</option>
+                  </select>
                 </td>
                 <td>
                   <button
@@ -259,7 +283,7 @@ function PlanDialog({
         onClick={() =>
           setChars((x) => [
             ...x,
-            { name: '', spec: '', method: '', unit: '', type: 'NUMERIC', lsl: '', usl: '' },
+            { name: '', spec: '', method: '', unit: '', type: 'NUMERIC', lsl: '', usl: '', tolMinus: '', tolPlus: '', checkpoint: 'OTHER' },
           ])
         }
       >
@@ -271,7 +295,9 @@ function PlanDialog({
 
 function Plans({ actions }: { actions: ActionSet }) {
   const [editing, setEditing] = useState<{ plan: Row | null } | null>(null);
+  const [type, setType] = useState('');
   const list = useLoad(() => qget<{ rows: Row[] }>('/plans'), []);
+  const rows = (list.data?.rows ?? []).filter((p) => !type || s(p.kind) === type);
   return (
     <>
       <div className="toolbar">
@@ -280,6 +306,15 @@ function Plans({ actions }: { actions: ActionSet }) {
             + New inspection plan
           </button>
         ) : null}
+        <label htmlFor="pl-type">Type</label>
+        <select id="pl-type" value={type} onChange={(e) => setType(e.target.value)}>
+          <option value="">All</option>
+          {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABEL[k]}
+            </option>
+          ))}
+        </select>
       </div>
       <ErrorBox message={list.error} />
       <div className="card table-wrap">
@@ -295,10 +330,10 @@ function Plans({ actions }: { actions: ActionSet }) {
             </tr>
           </thead>
           <tbody>
-            {list.data && list.data.rows.length === 0 && !list.loading ? (
+            {list.data && rows.length === 0 && !list.loading ? (
               <Empty cols={6}>No plans yet. Click “+ New inspection plan”.</Empty>
             ) : null}
-            {(list.data?.rows ?? []).map((p) => (
+            {rows.map((p) => (
               <tr key={s(p.id)}>
                 <td>
                   <button type="button" className="link" onClick={() => setEditing({ plan: p })}>
@@ -344,6 +379,9 @@ function TemplateDialog({
   const toast = useToast();
   const [name, setName] = useState(s(tpl.name));
   const [customerId, setCustomerId] = useState(s(tpl.customerId));
+  const [unitId, setUnitId] = useState(s(tpl.unitId));
+  const units = useAppContext().data?.units ?? [];
+  const [formatNo, setFormatNo] = useState(s((tpl.rowConfig as { formatNo?: string } | undefined)?.formatNo));
   const [fields, setFields] = useState<FieldDef[]>((tpl.headerFields as FieldDef[]) ?? []);
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
@@ -352,7 +390,7 @@ function TemplateDialog({
   return (
     <Modal
       title={`Form ${s(tpl.name)}`}
-      sub="Publishing creates a new version. Sheets already made keep the version they were made with."
+      sub="Publishing creates a new version for the unit and customer chosen. Sheets already made keep the version they were made with."
       onClose={onClose}
       footer={
         <button
@@ -365,12 +403,13 @@ function TemplateDialog({
               kind: s(tpl.kind),
               name,
               ...(customerId ? { customerId } : {}),
+              ...(unitId ? { unitId } : {}),
               headerFields: fields.map((f) => ({
                 ...f,
                 options: f.type === 'select' ? f.options : undefined,
                 columns: f.type === 'table' ? f.columns : undefined,
               })),
-              rowConfig: tpl.rowConfig,
+              rowConfig: { ...(tpl.rowConfig as Record<string, unknown>), formatNo: formatNo.trim() || undefined },
               closeRequires: tpl.closeRequires,
               reason,
             })
@@ -400,6 +439,21 @@ function TemplateDialog({
             label={s(tpl.customerName)}
             onChange={(id) => setCustomerId(id)}
           />
+        </div>
+        <div className="field">
+          <label htmlFor="tp-unit">Only for unit (leave empty for every unit)</label>
+          <select id="tp-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+            <option value="">Every unit</option>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.code} · {u.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="tp-format">Document format no.</label>
+          <input id="tp-format" maxLength={40} placeholder="e.g. SAI/QA/F/14" value={formatNo} onChange={(e) => setFormatNo(e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="tp-reason">Reason for this version *</label>
@@ -538,7 +592,8 @@ function Templates({ actions }: { actions: ActionSet }) {
   return (
     <>
       <p>
-        Every client form is a template on the same inspection engine.{' '}
+        Every client form is a template on the same inspection engine. A sheet takes the format of its unit and customer,
+        or else the general one.{' '}
         {actions.controls
           ? 'Open one to publish a new version or a customer-specific format.'
           : 'Only the department head can publish a new version.'}
@@ -551,6 +606,7 @@ function Templates({ actions }: { actions: ActionSet }) {
               <th>Form</th>
               <th>Type</th>
               <th>Version</th>
+              <th>Unit</th>
               <th>Customer</th>
               <th>Fields</th>
             </tr>
@@ -569,6 +625,7 @@ function Templates({ actions }: { actions: ActionSet }) {
                 </td>
                 <td>{s(t.kind)}</td>
                 <td>{s(t.version)}</td>
+                <td>{s(t.unitName) || 'All'}</td>
                 <td>{s(t.customerName) || 'All'}</td>
                 <td>{((t.headerFields as unknown[]) ?? []).length}</td>
               </tr>
@@ -694,6 +751,16 @@ const CAL_TONE: Record<string, string> = {
   VALID: 'approved',
 };
 
+/** Calibration date + months, kept inside the month (31 Jan + 1 month = end of February), as the server does it. */
+function dueDate(on: string, months: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(on) || !Number.isInteger(months) || months < 1) return '';
+  const m = Number(on.slice(5, 7)) - 1 + months;
+  const year = Number(on.slice(0, 4)) + Math.floor(m / 12);
+  const month = m % 12;
+  const day = Math.min(Number(on.slice(8, 10)), new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 function HistoryCard({
   id,
   actions,
@@ -745,7 +812,10 @@ function HistoryCard({
               Frequency: <b>{s(d.frequencyMonths)} months</b>
             </div>
             <div>
-              Valid until: <b>{d.validUntil ? dmy(s(d.validUntil)) : '—'}</b>{' '}
+              Calibration date: <b>{d.lastCalibratedOn ? dmy(s(d.lastCalibratedOn)) : '—'}</b>
+            </div>
+            <div>
+              Due / expiry date: <b>{d.validUntil ? dmy(s(d.validUntil)) : '—'}</b>{' '}
               <Pill tone={CAL_TONE[s(d.calibrationStatus)]}>
                 {CAL_WORDS[s(d.calibrationStatus)]}
               </Pill>
@@ -756,8 +826,8 @@ function HistoryCard({
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Valid until</th>
+                  <th>Calibration date</th>
+                  <th>Due / expiry date</th>
                   <th>Certificate</th>
                   <th>Agency</th>
                   <th>Result</th>
@@ -790,7 +860,7 @@ function HistoryCard({
               <h3>Record a calibration</h3>
               <div className="form-grid">
                 <div className="field">
-                  <label htmlFor="cal-on">Calibrated on *</label>
+                  <label htmlFor="cal-on">Calibration date *</label>
                   <DateField
                     id="cal-on"
                     value={f.calibratedOn}
@@ -801,7 +871,9 @@ function HistoryCard({
                   ) : null}
                 </div>
                 <div className="field">
-                  <label htmlFor="cal-until">Valid until (empty = frequency from the card)</label>
+                  <label htmlFor="cal-until">
+                    Due / expiry date (empty = {dmy(dueDate(f.calibratedOn, Number(d.frequencyMonths)))}, from the frequency)
+                  </label>
                   <DateField
                     id="cal-until"
                     value={f.validUntil}
@@ -886,29 +958,32 @@ function HistoryCard({
 function InstrumentDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [f, setF] = useState({
-    historyCardNo: '',
     name: '',
     equipmentNo: '',
+    historyCardNo: '',
+    calibratedOn: '',
+    frequencyMonths: '12',
     division: '',
     measuringRange: '',
     leastCount: '',
     make: '',
     location: '',
-    frequencyMonths: '12',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
   const fields: [keyof typeof f, string, boolean][] = [
-    ['historyCardNo', 'History card no', true],
-    ['equipmentNo', 'Equipment no', true],
-    ['name', 'Equipment name', true],
+    ['name', 'Equipment / Instrument Name', true],
+    ['equipmentNo', 'Equipment No.', true],
+    ['historyCardNo', 'History Card No.', true],
+    ['calibratedOn', 'Calibration Date', false],
+    ['frequencyMonths', 'Calibration Frequency (Months)', true],
     ['division', 'Division / unit', false],
     ['measuringRange', 'Range', false],
     ['leastCount', 'Least count', false],
     ['make', 'Make', false],
     ['location', 'Location', false],
-    ['frequencyMonths', 'Calibration every (months)', true],
   ];
+  const due = dueDate(f.calibratedOn, Number(f.frequencyMonths));
   return (
     <Modal
       title="Add an instrument"
@@ -942,18 +1017,26 @@ function InstrumentDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
       <ErrorBox message={msg} />
       <div className="form-grid">
         {fields.map(([k, label, req]) => (
-          <div className="field" key={k}>
-            <label htmlFor={`in-${k}`}>
-              {label}
-              {req ? ' *' : ''}
-            </label>
-            <input
-              id={`in-${k}`}
-              value={f[k]}
-              onChange={(e) => setF({ ...f, [k]: e.target.value })}
-            />
-            {errors[k] ? <div className="field-error">{errors[k]}</div> : null}
-          </div>
+          <Fragment key={k}>
+            <div className="field">
+              <label htmlFor={`in-${k}`}>
+                {label}
+                {req ? ' *' : ''}
+              </label>
+              {k === 'calibratedOn' ? (
+                <DateField id={`in-${k}`} value={f[k]} max={todayIso()} onChange={(e) => setF((x) => ({ ...x, calibratedOn: e.target.value }))} />
+              ) : (
+                <input id={`in-${k}`} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+              )}
+              {errors[k] ? <div className="field-error">{errors[k]}</div> : null}
+            </div>
+            {k === 'frequencyMonths' ? (
+              <div className="field">
+                <label htmlFor="in-due">Due / Expiry Date</label>
+                <input id="in-due" readOnly value={due ? dmy(due) : ''} placeholder="Calibration date + frequency" />
+              </div>
+            ) : null}
+          </Fragment>
         ))}
       </div>
     </Modal>
@@ -1003,10 +1086,10 @@ function CalibrationPageBody({ actions }: { actions: ActionSet }) {
             <tr>
               <th>History card</th>
               <th>Equipment no</th>
-              <th>Name</th>
+              <th>Equipment / instrument name</th>
               <th>Range</th>
               <th>Least count</th>
-              <th>Valid until</th>
+              <th>Due / expiry date</th>
               <th>Calibration</th>
               <th>Status</th>
             </tr>

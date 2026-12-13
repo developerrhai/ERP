@@ -162,7 +162,7 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
   {
     type: 'SCM_PO_DELAYED',
     label: 'Purchase order line delayed',
-    description: 'A purchase order line is past its expected delivery date.',
+    description: 'A purchase order line is past its delivery date.',
     group: 'System',
     severity: 'WARN',
     inAppLocked: false,

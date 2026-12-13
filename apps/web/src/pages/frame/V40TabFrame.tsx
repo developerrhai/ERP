@@ -76,9 +76,13 @@ const OWN_LAYOUT: ReadonlySet<string> = new Set(['my-approvals', 'document-movem
 
 const TABS = new Map<string, string[]>(Object.entries(tabsMap as Record<string, string[]>));
 
+/** Client changes to the Quality tabs (the map itself stays as generated): no Priority tab, "Revoke" reads "Rework". */
+const QMS_TAB_NAMES: Readonly<Record<string, string>> = { 'Pending Revokes': 'Pending Rework', Revoked: 'Reworked' };
+
 export function v40TabsFor(pageId: string): string[] {
   if (OWN_LAYOUT.has(pageId) || /^dept-(inbox|work)-/.test(pageId)) return [];
-  return TABS.get(pageId) ?? [];
+  const tabs = TABS.get(pageId) ?? [];
+  return pageId.startsWith('qms-') ? tabs.filter((t) => t !== 'Priority').map((t) => QMS_TAB_NAMES[t] ?? t) : tabs;
 }
 
 type Kind = 'audit' | 'approvals' | 'register';

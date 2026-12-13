@@ -1,7 +1,7 @@
 // The Quality pages of the v2 specification whose register is the shared V40 register (no imports here: the register,
 // the tab frame and the module page all read this).
 const NOUNS: Record<string, string> = {
-  'qms-customer-ncr': 'Customer NCRs',
+  'qms-customer-ncr': 'Customer Complaints',
   'qms-conformance-ncr': 'Conformance NCRs',
   'qms-templates': 'Formats',
   'qms-rejection-revoke': 'Rejections',

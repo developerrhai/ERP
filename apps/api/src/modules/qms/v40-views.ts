@@ -3,6 +3,7 @@
 // Sales views: a label with no real source returns NULL (a dash on screen) and is listed by noSourceColumns(); nothing is invented.
 import { ACTIONS, DOCS, apJoin, approvalCols, d, m, n, none, t } from '../sales/v40-views';
 import type { PageDef, ViewDef } from '../sales/v40-views';
+import { DISPOSED_QTY } from './revoke-service';
 
 const V = (re: string, labels: string[], extra: Partial<ViewDef> = {}): ViewDef => ({
   match: new RegExp(`^(${re})$`, 'i'),
@@ -429,6 +430,7 @@ const CAL_C = [
   'Accuracy',
   'Calibration Frequency',
   'Last Calibration',
+  'Next Due',
   'Status',
   'Actions',
 ];
@@ -542,6 +544,9 @@ const PLANS: PageDef = {
 // ------------------------------------------------------------------------------------------------ Customer NCR / Conformance NCR
 const NCR_FROM = (page: string): string =>
   `qms_ncrs t LEFT JOIN customers cu ON cu.id=t.customer_id LEFT JOIN items it ON it.id=t.item_id ${apJoin(page)}`;
+/** The customer complaint record calls its two text fields what the client calls them. */
+const PROBLEM = 'Problem Description';
+const CONTAIN = 'Containment Action';
 const NCR_COLS = (page: string): PageDef['cols'] => ({
   'NCR No': t('t.number'),
   Date: d('t.ncr_date'),
@@ -553,8 +558,12 @@ const NCR_COLS = (page: string): PageDef['cols'] => ({
   Process: t('t.process'),
   Title: t('t.title'),
   Description: t('t.description'),
+  [PROBLEM]: t('t.title'),
+  [CONTAIN]: t('t.description'),
+  'Drawing No': t(`CASE WHEN t.drawing_na THEN 'N/A' ELSE t.drawing_no END`),
+  'PO No': t('t.po_no'),
+  'Invoice / Challan No': t('t.invoice_no'),
   Result: t(`CASE t.result WHEN 'CONFORMANCE' THEN 'Conformance' ELSE 'Non-conformance' END`),
-  Priority: pill(`initcap(t.priority)`),
   Qty: n('t.qty'),
   'Claim Amount': m('t.claim_amount'),
   'Gates Passed': t(`(SELECT count(*) FROM jsonb_each(t.eight_d) g WHERE (g.value->>'done')='true') || ' of 8'`),
@@ -582,9 +591,9 @@ const ncrPage = (page: string, type: string, register: string[], views: ViewDef[
   compact: register,
   views,
 });
-const CNCR_C = ['NCR No', 'Status', 'Priority', 'Date', 'Customer No', 'Customer', 'Title', 'Gates Passed', 'Qty', 'Claim Amount', 'Target Date', 'Actions'];
+const CNCR_C = ['NCR No', 'Status', 'Date', 'Customer No', 'Customer', PROBLEM, 'Drawing No', 'PO No', 'Invoice / Challan No', 'Gates Passed', 'Qty', 'Claim Amount', 'Target Date', 'Actions'];
 const CUSTOMER_NCR = ncrPage('qms-customer-ncr', 'CUSTOMER', CNCR_C, [V('audit trail', CNCR_C, { audit: true })]);
-const CONF_C = ['NCR No', 'Status', 'Priority', 'Date', 'Result', 'Department', 'Title', 'Process', 'Responsible Owner', 'Target Date', 'Actions'];
+const CONF_C = ['NCR No', 'Status', 'Date', 'Result', 'Department', 'Title', 'Process', 'Responsible Owner', 'Target Date', 'Actions'];
 const CONFORMANCE_NCR = ncrPage('qms-conformance-ncr', 'CONFORMANCE', CONF_C, [
   V('root cause & closure', ['NCR No', 'Title', 'Root Cause', 'Corrective Action', 'Preventive Action', 'Target Date', 'Closed On', 'Closure Note', 'Status', 'Actions']),
   V('audit trail', CONF_C, { audit: true }),
@@ -627,8 +636,9 @@ const TEMPLATES: PageDef = {
   ],
 };
 
-// ------------------------------------------------------------------------------------------------ Rejection & Revoke Register
-const REV_C = ['Rejection No', 'Status', 'Revoke Status', 'Date', 'Item', 'Qty', 'Defect', 'Source', 'Revoke No', 'Revoke Reason', 'Actions'];
+// ------------------------------------------------------------------------------------------------ Rejection & Rework Management
+const SPLIT = DISPOSED_QTY.map(([, label]) => label);
+const REV_C = ['Rejection No', 'Status', 'Request Status', 'Date', 'Item', 'Qty', ...SPLIT, 'Defect', 'Source', 'Request No', 'Rework Reason', 'Actions'];
 const REVOKE: PageDef = {
   from: `qms_rejections t LEFT JOIN items it ON it.id=t.item_id
     LEFT JOIN LATERAL (SELECT q.number, q.status, q.reason, q.requested_at, q.decided_at, q.decision_note, q.override,
@@ -646,16 +656,18 @@ const REVOKE: PageDef = {
     Qty: n('t.hold_qty'),
     Defect: t('t.defect'),
     Disposition: t('t.disposition'),
-    'Revoke No': t('rq.number'),
-    'Revoke Status': pill('rq.status'),
-    'Revoke Reason': t('rq.reason'),
+    ...Object.fromEntries(DISPOSED_QTY.map(([, label, disposition]) => [label, n(`CASE WHEN t.disposition='${disposition}' THEN t.hold_qty END`)])),
+    'Request No': t('rq.number'),
+    'Request Status': pill('rq.status'),
+    'Rework Reason': t('rq.reason'),
     'Requested By': t('rq.asked_by'),
     'Requested On': d('rq.requested_at'),
     'Decided By': t('rq.decided_by'),
     'Decided On': d('rq.decided_at'),
     'Decision Note': t('rq.decision_note'),
     Override: t(`CASE WHEN rq.override THEN 'Yes' END`),
-    Status: pill('t.status'),
+    // the stored code stays Revoked
+    Status: pill(`CASE t.status WHEN 'Revoked' THEN 'Reworked' ELSE t.status END`),
     ...approvalCols('t.number'),
     Docs: DOCS('qms-rejection-revoke'),
     Actions: ACTIONS,
@@ -663,10 +675,10 @@ const REVOKE: PageDef = {
   register: REV_C,
   compact: REV_C,
   views: [
-    V('pending revokes', ['Rejection No', 'Item', 'Qty', 'Defect', 'Revoke No', 'Revoke Reason', 'Requested By', 'Requested On', 'Status', 'Actions'], {
+    V('pending revokes|pending rework', ['Rejection No', 'Item', 'Qty', 'Defect', 'Request No', 'Rework Reason', 'Requested By', 'Requested On', 'Status', 'Actions'], {
       where: [`rq.status='Pending'`],
     }),
-    V('revoked', ['Rejection No', 'Item', 'Qty', 'Revoke No', 'Revoke Reason', 'Decided By', 'Decided On', 'Decision Note', 'Override', 'Status', 'Actions'], {
+    V('revoked|reworked', ['Rejection No', 'Item', 'Qty', 'Request No', 'Rework Reason', 'Decided By', 'Decided On', 'Decision Note', 'Override', 'Status', 'Actions'], {
       where: [`t.status='Revoked'`],
     }),
     V('audit trail', REV_C, { audit: true }),

@@ -76,12 +76,12 @@ export async function sourceDocument(caller: Caller, kind: SourceKind, id: strin
     prisma,
     kind === 'pr'
       ? `SELECT l.id::text AS pr_line_id, l.item_id::text, l.service_text, l.uom, l.required_date, l.est_rate,
-                i.code AS item_code, i.name AS item_name, i.hsn_sac,
+                COALESCE(NULLIF(i.material_grade, ''), i.code) AS item_code, i.name AS item_name, i.hsn_sac,
                 l.qty - l.closed_qty - COALESCE((SELECT sum(d.qty) FROM document_links d
                   WHERE d.from_type = 'PR' AND d.from_line_id = l.id AND d.to_type = 'PO'), 0) AS qty
            FROM purchase_requisition_lines l LEFT JOIN items i ON i.id = l.item_id WHERE l.pr_id = $1::uuid ORDER BY l.line_no`
       : `SELECT l.id::text AS rfq_line_id, l.pr_line_id::text, l.item_id::text, l.service_text, l.uom, l.required_date, l.qty,
-                i.code AS item_code, i.name AS item_name, i.hsn_sac
+                COALESCE(NULLIF(i.material_grade, ''), i.code) AS item_code, i.name AS item_name, i.hsn_sac
            FROM rfq_lines l LEFT JOIN items i ON i.id = l.item_id WHERE l.rfq_id = $1::uuid ORDER BY l.line_no`,
     id,
   );

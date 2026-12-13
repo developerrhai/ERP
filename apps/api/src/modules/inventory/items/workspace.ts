@@ -24,6 +24,7 @@ export const ITEM_WORKSPACE_FIELDS: readonly FieldMeta[] = [
   // asked for a raw material only; saved as the item's supplier link, which the stock and planning screens read
   field('supplierId', 'Supplier', 'ref', { lookup: 'suppliers', sortable: false, showWhen: { key: 'itemType', equals: 'Raw Material' } }),
   field('partNumber', 'Part Number', 'text', { maxLength: 60 }),
+  field('materialGrade', 'Material Grade', 'text', { maxLength: 60 }),
   field('minStock', 'Minimum Stock', 'qty', { min: 0, max: 99_999_999_999_999 }),
   field('taxPct', 'Tax / GST % (from HSN)', 'text', { readOnly: true }),
   // REQ-05: chosen on the form (filled from the HSN code); another rate than the code's becomes the item's own rate

@@ -1,5 +1,6 @@
-// Rejection & Revoke Register: rejected batches and items, and the controlled revoke of a rejection (reason compulsory,
-// approved or refused with a note, MR / Quality Head override, full trail).
+// Rejection & Rework Management: rejected batches and items, and the controlled rework request on a rejection (reason
+// compulsory, approved or refused with a note, MR / Quality Head override, full trail). The server keeps the old names
+// (status Revoked, /revokes); only what a person reads says Rework.
 import { useState } from 'react';
 import { Modal } from '../../../components/Modal';
 import { useToast } from '../../../components/Toast';
@@ -33,10 +34,10 @@ type Step = { kind: 'ask' | 'override'; id: string; number: string } | { kind: '
 function StepDialog({ step, onClose, onDone }: { step: Step; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const t = {
-    ask: ['Request revoke', `Somebody else has to approve the request for ${step.number}.`, 'Reason for revoking', 'Send request'],
-    override: ['Revoke override', `${step.number} is revoked at once, without a second approval.`, 'Reason for revoking', 'Revoke now'],
-    approve: ['Approve revoke', `${step.number}: the rejection will stop counting. Blocked stock is not moved.`, 'Approval note', 'Approve'],
-    refuse: ['Refuse revoke', `${step.number}: the rejection stays.`, 'Why it is refused', 'Refuse'],
+    ask: ['Request rework', `Somebody else has to approve the request for ${step.number}.`, 'Reason for rework', 'Send request'],
+    override: ['Rework override', `${step.number} is marked Reworked at once, without a second approval.`, 'Reason for rework', 'Mark Reworked'],
+    approve: ['Approve rework', `${step.number}: the rejection will stop counting. Blocked stock is not moved.`, 'Approval note', 'Approve'],
+    refuse: ['Refuse rework', `${step.number}: the rejection stays.`, 'Why it is refused', 'Refuse'],
   }[step.kind] as [string, string, string, string];
   return (
     <CommentDialog
@@ -51,7 +52,7 @@ function StepDialog({ step, onClose, onDone }: { step: Step; onClose: () => void
         if (step.kind === 'ask') await qpost('/revokes', { rejectionId: step.id, reason: words });
         else if (step.kind === 'override') await qpost('/revokes/override', { rejectionId: step.id, reason: words });
         else await qpost(`/revokes/${step.id}/decide`, { approved: step.kind === 'approve', note: words });
-        toast(step.kind === 'ask' ? 'Revoke requested.' : step.kind === 'refuse' ? 'Request refused.' : 'Rejection revoked.');
+        toast(step.kind === 'ask' ? 'Rework requested.' : step.kind === 'refuse' ? 'Request refused.' : 'Rejection marked Reworked.');
         onDone();
       }}
     />
@@ -73,14 +74,14 @@ function Record({ id, actions, tick, canOverride, onStep, onWithdraw, onClose }:
   return (
     <Modal
       title={r?.number ?? 'Loading…'}
-      sub={r ? 'Rejection and its revoke requests' : ''}
+      sub={r ? 'Rejection and its rework requests' : ''}
       onClose={onClose}
       footer={
         r ? (
           <>
             {live && !waiting && actions.add ? (
               <button type="button" className="btn primary" onClick={() => onStep({ kind: 'ask', id: r.id, number: r.number })}>
-                Request Revoke
+                Request Rework
               </button>
             ) : null}
             {waiting && actions.approve ? (
@@ -100,7 +101,7 @@ function Record({ id, actions, tick, canOverride, onStep, onWithdraw, onClose }:
             ) : null}
             {live && canOverride ? (
               <button type="button" className="btn danger" onClick={() => onStep({ kind: 'override', id: r.id, number: r.number })}>
-                Revoke Override
+                Rework Override
               </button>
             ) : null}
             <button type="button" className="btn" onClick={onClose}>
@@ -114,7 +115,7 @@ function Record({ id, actions, tick, canOverride, onStep, onWithdraw, onClose }:
       {r ? (
         <>
           <p className="qv-pills">
-            <Pill>{r.status}</Pill>
+            <Pill>{r.status === 'Revoked' ? 'Reworked' : r.status}</Pill>
           </p>
           <div className="drawer-grid">
             {fact('Rejected on', dmy(r.rejectDate))}
@@ -123,8 +124,11 @@ function Record({ id, actions, tick, canOverride, onStep, onWithdraw, onClose }:
             {fact('Quantity', r.holdQty)}
             {fact('Defect', r.defect)}
             {fact('Disposition', r.disposition.replace(/_/g, ' ').toLowerCase())}
+            {fact('Rework qty', r.disposition === 'REWORK' ? r.holdQty : '')}
+            {fact('Scrap qty', r.disposition === 'SCRAP' ? r.holdQty : '')}
+            {fact('Vendor return qty', r.disposition === 'RETURN_TO_VENDOR' ? r.holdQty : '')}
           </div>
-          {h.requests.length === 0 ? <p className="qv-note">No revoke has been requested for this rejection.</p> : null}
+          {h.requests.length === 0 ? <p className="qv-note">No rework has been requested for this rejection.</p> : null}
           {h.requests.map((q) => (
             <section key={q.id} className="qv-panel" aria-label={q.number}>
               <h3>
@@ -149,7 +153,7 @@ function Record({ id, actions, tick, canOverride, onStep, onWithdraw, onClose }:
   );
 }
 
-/** "＋ Request Revoke": choose the rejection first. */
+/** "＋ Request Rework": choose the rejection first. */
 function Pick({ onClose, onPicked }: { onClose: () => void; onPicked: (id: string) => void }) {
   const [id, setId] = useState('');
   const load = useLoad(() => getSalesV40(PAGE, { tab: '', first: true, page: 1, size: 100 }), []);
@@ -184,7 +188,7 @@ function Pick({ onClose, onPicked }: { onClose: () => void; onPicked: (id: strin
           ))}
         </select>
       </div>
-      {!load.loading && rows.length === 0 ? <p className="qv-note">There is no rejection that can be revoked. Rejections are recorded by inspections and on the Non-Conformance / NCR page.</p> : null}
+      {!load.loading && rows.length === 0 ? <p className="qv-note">There is no rejection that can be sent for rework. Rejections are recorded by inspections and on the Non-Conformance / NCR page.</p> : null}
     </Modal>
   );
 }
@@ -195,7 +199,10 @@ export function RevokeDesk({ actions, title, sub }: { actions: ActionSet; title:
   const [view, setView] = useState<string | null>(null);
   const [step, setStep] = useState<Step | null>(null);
   const [picking, setPicking] = useState(false);
-  const counts = useLoad(() => qget<{ rejected: number; revoked: number; pending: number; revokedPct: number; canOverride: boolean }>('/revokes/counts'), [act.reloadKey]);
+  const counts = useLoad(
+    () => qget<{ rejected: number; revoked: number; pending: number; revokedPct: number; reworkQty: string; scrapQty: string; returnQty: string; canOverride: boolean }>('/revokes/counts'),
+    [act.reloadKey],
+  );
   const c = counts.data;
   const withdraw = (id: string, number: string): void => {
     qpost(`/revokes/${id}/withdraw`)
@@ -210,7 +217,7 @@ export function RevokeDesk({ actions, title, sub }: { actions: ActionSet; title:
         title={title}
         sub={sub}
         actions={actions}
-        add={[{ label: '＋ Request Revoke', onClick: () => setPicking(true) }]}
+        add={[{ label: '＋ Request Rework', onClick: () => setPicking(true) }]}
         error={act.error}
         reloadKey={act.reloadKey}
         reload={act.reload}
@@ -223,23 +230,35 @@ export function RevokeDesk({ actions, title, sub }: { actions: ActionSet; title:
                 <b>{c.rejected}</b>
               </div>
               <div className="card">
-                <small>Revoke requests waiting</small>
+                <small>Rework requests waiting</small>
                 <b>{c.pending}</b>
               </div>
               <div className="card">
-                <small>Revoked</small>
+                <small>Reworked</small>
                 <b>{c.revoked}</b>
               </div>
               <div className="card">
-                <small>Share revoked</small>
+                <small>Share reworked</small>
                 <b>{c.revokedPct}%</b>
+              </div>
+              <div className="card">
+                <small>Rework qty</small>
+                <b>{c.reworkQty}</b>
+              </div>
+              <div className="card">
+                <small>Scrap qty</small>
+                <b>{c.scrapQty}</b>
+              </div>
+              <div className="card">
+                <small>Vendor return qty</small>
+                <b>{c.returnQty}</b>
               </div>
             </div>
           ) : null
         }
         rowExtra={(r) => (
           <button type="button" className="btn sm primary" onClick={() => setView(recordOf(r))}>
-            Revoke / Trail
+            Rework / Trail
           </button>
         )}
       >

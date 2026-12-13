@@ -13,7 +13,7 @@ import { Confirm } from '../../wms/WmsRegister';
 import { SERIES, StackedColumns } from './charts';
 import { ImportButton } from './ImportDialog';
 import { OwnTab } from './NcrDesk';
-import { messageOf, monthIso, saveCsv } from './shared';
+import { messageOf, monthIso, useSaveSheet } from './shared';
 
 const PAGE = 'qms-copq';
 const CATEGORY: Record<string, string> = {
@@ -125,7 +125,8 @@ function AddCost({ onClose, onDone }: { onClose: () => void; onDone: () => void 
   );
 }
 
-export function CopqPage({ actions, title, sub }: { actions: ActionSet; title: string; sub: string }) {
+export function CopqPage({ actions, title, sub }: { actions: ActionSet; title: string; sub: string }) {
+  const saveSheet = useSaveSheet();
   const toast = useToast();
   const tab = useFrame()?.tabName ?? 'COPQ Summary';
   const [from, setFrom] = useState(monthIso(5));
@@ -143,9 +144,9 @@ export function CopqPage({ actions, title, sub }: { actions: ActionSet; title: s
   const exportAll = (): void => {
     if (!r) return;
     if (tab === 'Cost Entries')
-      saveCsv('copq-cost-entries.csv', [['Month', 'Category', 'Source', 'Document', 'Description', 'Amount'], ...lines.map((l) => [l.month, CATEGORY[l.category], l.source, l.doc, l.description, l.amount])]);
+      saveSheet('qms-copq', 'COPQ Cost Entries', [['Month', 'Category', 'Source', 'Document', 'Description', 'Amount'], ...lines.map((l) => [l.month, CATEGORY[l.category], l.source, l.doc, l.description, l.amount])]);
     else
-      saveCsv('copq-monthly.csv', [
+      saveSheet('qms-copq', 'COPQ Monthly', [
         ['Month', 'Scrap', 'Rework', 'Internal failure', 'Customer claims', 'External failure', 'Appraisal', 'Prevention', 'Total', 'Sales value', 'COPQ % of sales'],
         ...months.map((m) => [m.month, m.scrap, m.rework, m.internalFailure, m.claims, m.externalFailure, m.appraisal, m.prevention, m.total, m.salesValue, m.costPercent]),
       ]);

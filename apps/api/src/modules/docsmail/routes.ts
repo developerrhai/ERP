@@ -7,7 +7,9 @@ import { authenticate, requirePasswordChanged } from '../../core/auth/authentica
 import { resolveContext } from '../../core/context/resolve-context';
 import { asyncHandler } from '../../core/http/async-handler';
 import { validate, validated } from '../../core/http/validate';
-import { accessUserOf, requirePageAction } from '../../core/rbac/access';
+import { accessUserOf, can, requirePageAction } from '../../core/rbac/access';
+import { Errors } from '../../core/http/errors';
+import { isQualityDoc, registerWorkbook } from '../qms/excel-brand';
 import { requireAnyPageAction } from '../../core/rbac/guards';
 import { callerOf } from '../inventory/routes-shared';
 import { workService } from '../work/service';
@@ -41,6 +43,20 @@ export function createDocsMailRouter(): Router {
     res.send(out.buffer);
   }));
   r.get('/print-kinds', (_req, res) => ok(res, PRINT_KINDS));
+  // a Quality register as a branded workbook: the rows are the ones the person already has on screen
+  const cellText = z.string().max(2000);
+  const reg = z.object({ pageId: z.string().min(1).max(80), title: z.string().min(1).max(120), columns: z.array(cellText).min(1).max(40), rows: z.array(z.array(cellText).max(40)).max(10000) }).strict();
+  r.post('/print/register', validate({ body: reg }), h(async (req, res) => {
+    const b = validated(res, 'body', reg);
+    const caller = callerOf(req);
+    const user = accessUserOf(caller.auth.user);
+    if (!isQualityDoc(b.pageId) || !(await can(user, b.pageId, 'view')) || !(await can(user, b.pageId, 'export'))) throw Errors.forbidden();
+    const buffer = await registerWorkbook(b.title, b.columns, b.rows, caller.ctx.unitId ?? null);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${b.pageId}.xlsx"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  }));
 
   // ---- Document Center
   // Department Mail attaches ERP documents from the same list (only the types the person may open)
@@ -102,7 +118,7 @@ export function createDocsMailRouter(): Router {
   const cqy = z.object({ q: z.string().max(40).optional() }).strict();
   r.get('/qms/certificates', requirePageAction('quality-certificate', 'view'), validate({ query: cqy }), h(async (req, res) => ok(res, await certificatesService.list(callerOf(req), validated(res, 'query', cqy).q))));
   const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-  const cb = z.object({ jobCardNo: z.string().max(40).nullable().optional(), partCode: z.string().max(40).nullable().optional(), partName: z.string().min(1).max(120), inspectionDate: date.optional(), sampleQty: z.number().min(0), acceptedQty: z.number().min(0), rejectedQty: z.number().min(0), drawingRevision: z.string().max(20).nullable().optional(), inspector: z.string().max(80).nullable().optional(), result: z.enum(['Pass', 'Fail', 'Conditional']).optional(), ncrNo: z.string().max(40).nullable().optional(), remarks: z.string().max(500).nullable().optional(), soId: z.string().uuid().nullable().optional(), dcId: z.string().uuid().nullable().optional(), unitId: z.string().uuid().optional() }).strict();
+  const cb = z.object({ jobCardNo: z.string().max(40).nullable().optional(), partCode: z.string().max(40).nullable().optional(), partName: z.string().min(1).max(120), inspectionDate: date.optional(), sampleQty: z.number().min(0), acceptedQty: z.number().min(0), rejectedQty: z.number().min(0), drawingRevision: z.string().max(20).nullable().optional(), inspector: z.string().max(80).nullable().optional(), result: z.enum(['Pass', 'Fail', 'Conditional']).optional(), ncrNo: z.string().max(40).nullable().optional(), remarks: z.string().max(500).nullable().optional(), soId: z.string().uuid().nullable().optional(), dcId: z.string().uuid().nullable().optional(), unitId: z.string().uuid().optional(), poNo: z.string().max(60).nullable().optional(), receivedQty: z.number().min(0).nullable().optional(), preparedBy: z.string().max(80).nullable().optional(), approvedBy: z.string().max(80).nullable().optional() }).strict();
   r.post('/qms/certificates', requirePageAction('quality-certificate', 'add'), validate({ body: cb }), h(async (req, res) => ok(res, await certificatesService.create(callerOf(req), validated(res, 'body', cb)), 201)));
   r.put('/qms/certificates/:id', requirePageAction('quality-certificate', 'edit'), validate({ params: id, body: cb }), h(async (req, res) => ok(res, await certificatesService.update(callerOf(req), validated(res, 'params', id).id, validated(res, 'body', cb)))));
   r.post('/qms/certificates/:id/approve', requirePageAction('quality-certificate', 'approve'), validate({ params: id }), h(async (req, res) => ok(res, await certificatesService.decide(callerOf(req), validated(res, 'params', id).id, true))));

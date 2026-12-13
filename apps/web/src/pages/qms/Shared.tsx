@@ -190,6 +190,58 @@ function TableField({
   );
 }
 
+/** Fields that may be answered "Not applicable" (the server counts N/A as filled: see NA_KEYS in qms/logic.ts). */
+export const NA_KEYS: ReadonlySet<string> = new Set(['drawing_no', 'drawing_revision', 'revision', 'job_card_no']);
+export const NA = 'N/A';
+
+/** A sheet keeps the form it was made with: the old wording of a field is shown in today's words. */
+export function fieldLabel(f: FieldDef): string {
+  if (f.key === 'machine' && /^machine/i.test(f.label)) return 'Instrument';
+  if (f.key === 'in_charge' || f.key === 'reviewed_by') return 'Prepared by';
+  if (f.key === 'invoice_no' && f.label === 'Invoice no') return 'Invoice / Challan No.';
+  return f.label;
+}
+
+export function NaToggle({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label htmlFor={`${id}-na`} className="x-d-flex">
+      <input
+        id={`${id}-na`}
+        type="checkbox"
+        aria-label={`${label} not applicable`}
+        checked={value === NA}
+        onChange={(e) => onChange(e.target.checked ? NA : '')}
+      />{' '}
+      Not applicable
+    </label>
+  );
+}
+
+/** The "Instrument" box of the in-process sheet: free text, with the instruments of the plant offered as you type. */
+function InstrumentText({ id, value, disabled, onChange }: { id: string; value: string; disabled?: boolean | undefined; onChange: (v: string) => void }) {
+  const [opts, setOpts] = useState<Option[]>([]);
+  useEffect(() => {
+    if (disabled) return;
+    let alive = true;
+    lookupRef('instrument', '')
+      .then((o) => alive && setOpts(o))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [disabled]);
+  return (
+    <>
+      <input id={id} list={`${id}-list`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+      <datalist id={`${id}-list`}>
+        {opts.map((o) => (
+          <option key={o.id} value={o.label} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
 /** Draws the fields of a template. Values are strings (or, for 'table', rows); errors come from the API by field key. */
 export function DynamicFields({
   fields,
@@ -215,8 +267,12 @@ export function DynamicFields({
         const v = s(values[f.key]);
         const err = errors?.[f.key];
         const wide = f.type === 'textarea' || f.type === 'table';
+        const label = fieldLabel(f);
+        const naKey = NA_KEYS.has(f.key);
         let input: ReactNode;
-        if (f.type === 'table')
+        if (f.key === 'machine' && (f.type ?? 'text') === 'text')
+          input = <InstrumentText id={id} value={v} disabled={readOnly} onChange={(x) => onChange(f.key, x)} />;
+        else if (f.type === 'table')
           input = (
             <TableField
               idPrefix={id}
@@ -274,17 +330,18 @@ export function DynamicFields({
               id={id}
               type={f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}
               value={v}
-              disabled={readOnly}
+              disabled={readOnly || (naKey && v === NA)}
               onChange={(e) => onChange(f.key, e.target.value)}
             />
           );
         return (
           <div className="field" key={f.key} style={wide ? { gridColumn: '1 / -1' } : undefined}>
             <label htmlFor={id}>
-              {f.label}
+              {label}
               {f.required ? ' *' : ''}
             </label>
             {input}
+            {naKey && !readOnly ? <NaToggle id={id} label={label} value={v} onChange={(x) => onChange(f.key, x)} /> : null}
             {err ? (
               <div className="field-error" role="alert">
                 {err}
@@ -307,4 +364,6 @@ export const STATUS_TONE: Record<string, string> = {
   ACCEPTED: 'approved',
   REJECTED: 'rejected',
   CONDITIONAL: 'pending',
+  DEVIATION: 'pending',
+  HOLD: 'pending',
 };

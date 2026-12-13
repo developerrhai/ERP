@@ -22,10 +22,9 @@ import {
 } from '../procurement/core';
 import type { Row } from '../procurement/core';
 import { D } from '../inventory/money';
-import { headerErrors, judgeRow, sheetResult } from './logic';
+import { headerErrors, judgeRow, sheetResult, toleranceLimits } from './logic';
 import type { CheckType, HeaderField, RowStatus, RowType } from './logic';
-import { alertPeople, assertCriticalAllowed, escalate, event, featureOn, qualityLeads, trail } from './common';
-import type { Priority } from './common';
+import { alertPeople, event, featureOn, qualityLeads, seniorsOfPlant, trail } from './common';
 
 export const S = (v: unknown): string => {
   if (v === null || v === undefined) return '';
@@ -76,9 +75,14 @@ export interface RowInput {
   remark?: string | null;
   /** STANDARD (default) or CONDITIONED: an out-of-limit conditioned checkpoint does not reject the sheet. */
   checkType?: CheckType | undefined;
+  /** Tolerance below and above the specification, as typed; when given, lsl / usl are derived from them. */
+  tolMinus?: string | null;
+  tolPlus?: string | null;
+  checkpoint?: Checkpoint | null | undefined;
 }
+export type Checkpoint = 'CTQ' | 'OTHER';
+export type Result = 'ACCEPTED' | 'REJECTED' | 'CONDITIONAL' | 'DEVIATION';
 export interface InspectionInput {
-  priority?: Priority | null | undefined;
   kind: Kind;
   templateId?: string | undefined;
   planId?: string | undefined;
@@ -139,6 +143,9 @@ interface PlanChar {
   type?: RowType;
   lsl?: string | number | null;
   usl?: string | number | null;
+  tolMinus?: string | null;
+  tolPlus?: string | null;
+  checkpoint?: Checkpoint | null;
 }
 async function pickPlan(
   db: Db,
@@ -182,6 +189,9 @@ const planRows = (p: Row | null): RowInput[] =>
     rowType: c.type ?? 'NUMERIC',
     lsl: c.lsl ?? null,
     usl: c.usl ?? null,
+    tolMinus: c.tolMinus ?? null,
+    tolPlus: c.tolPlus ?? null,
+    checkpoint: c.checkpoint ?? null,
     readings: [],
   }));
 
@@ -200,6 +210,15 @@ interface JudgedRow {
   status: RowStatus;
   remark: string | null;
   checkType: CheckType;
+  tolMinus: string | null;
+  tolPlus: string | null;
+  checkpoint: Checkpoint | null;
+}
+/** How many observations a row may hold: the form's columns, or the sample quantity of the sheet when that is more. */
+export const MAX_SAMPLES = 50;
+function samplesOf(configured: number | undefined, header: Record<string, unknown>): number {
+  const sample = Math.floor(Number(S(header.sample_qty)));
+  return Math.max(configured ?? 5, Number.isFinite(sample) ? Math.min(sample, MAX_SAMPLES) : 0, 1);
 }
 function judgeAll(rows: RowInput[], maxReadings: number): JudgedRow[] {
   const errs: Record<string, string> = {};
@@ -207,8 +226,11 @@ function judgeAll(rows: RowInput[], maxReadings: number): JudgedRow[] {
     const label = (r.label ?? '').trim();
     if (!label) errs[`rows.${i}.label`] = 'Name the characteristic.';
     const rowType: RowType = r.rowType === 'ATTRIBUTE' ? 'ATTRIBUTE' : 'NUMERIC';
-    const lsl = num(r.lsl);
-    const usl = num(r.usl);
+    const tol = rowType === 'NUMERIC' ? toleranceLimits(r.spec ?? null, r.tolMinus ?? null, r.tolPlus ?? null) : null;
+    if (tol?.error) errs[`rows.${i}.tolMinus`] = tol.error;
+    // the tolerance decides the limits; a row without one (a sheet saved before, or limits from an old plan) keeps its own
+    const lsl = tol ? tol.lsl : num(r.lsl);
+    const usl = tol ? tol.usl : num(r.usl);
     if (rowType === 'NUMERIC') {
       for (const [k, v] of [
         ['lsl', lsl],
@@ -245,6 +267,9 @@ function judgeAll(rows: RowInput[], maxReadings: number): JudgedRow[] {
       status: j.status,
       remark: r.remark?.trim() || null,
       checkType: r.checkType === 'CONDITIONED' ? ('CONDITIONED' as const) : ('STANDARD' as const),
+      tolMinus: rowType === 'NUMERIC' ? r.tolMinus?.trim() || null : null,
+      tolPlus: rowType === 'NUMERIC' ? r.tolPlus?.trim() || null : null,
+      checkpoint: r.checkpoint ?? null,
     };
   });
   if (Object.keys(errs).length) throw Errors.validation(errs);
@@ -274,6 +299,9 @@ async function writeRows(tx: Db, id: string, rows: JudgedRow[]): Promise<void> {
       rowStatus: r.status,
       remark: r.remark,
       checkType: r.checkType,
+      tolMinus: r.tolMinus,
+      tolPlus: r.tolPlus,
+      checkpoint: r.checkpoint,
     });
 }
 
@@ -398,7 +426,8 @@ export async function getInspection(caller: Caller, pageId: string, id: string):
     const g = (
       await query(
         prisma,
-        `SELECT g.number AS grn_no, g.id::text AS grn_id, l.line_no, l.received_qty::text AS received_qty, l.uom FROM goods_receipt_lines l JOIN goods_receipts g ON g.id=l.grn_id WHERE l.id=$1::uuid`,
+        `SELECT g.number AS grn_no, g.id::text AS grn_id, l.line_no, l.received_qty::text AS received_qty, l.uom, po.number AS po_no, g.vendor_invoice_ref AS invoice_no
+           FROM goods_receipt_lines l JOIN goods_receipts g ON g.id=l.grn_id LEFT JOIN purchase_orders po ON po.id=g.po_id WHERE l.id=$1::uuid`,
         S(out.sourceId),
       )
     )[0];
@@ -521,7 +550,7 @@ export async function createInspection(
       refs.customerId,
       input.planId,
     );
-    const rows = judgeAll(input.rows ?? planRows(plan), Math.max(rowCfg(tpl).readings ?? 5, 1));
+    const rows = judgeAll(input.rows ?? planRows(plan), samplesOf(rowCfg(tpl).readings, header));
     await assertChecksAllowed(tx, rows);
     const date = input.docDate ?? todayIst();
     const no = await number(tx, input.kind, unitId, fy.id);
@@ -549,12 +578,10 @@ export async function createInspection(
       header,
       lotQty: num(input.lotQty),
       inspectorId: input.inspectorId ?? caller.auth.userId,
-      priority: input.priority ?? null,
       createdById: caller.auth.userId,
       updatedById: caller.auth.userId,
     });
     await writeRows(tx, rid, rows);
-    if (input.priority === 'CRITICAL') await escalateSheet(tx, { id: rid, number: no, unitId, kind: input.kind });
     await audit(
       tx,
       caller,
@@ -585,7 +612,7 @@ export async function updateInspection(
   pageId: string,
   id: string,
   ifMatch: number,
-  body: Partial<Pick<InspectionInput, 'docDate' | 'header' | 'rows' | 'lotQty' | 'priority'>>,
+  body: Partial<Pick<InspectionInput, 'docDate' | 'header' | 'rows' | 'lotQty'>>,
 ): Promise<Row> {
   const sc = await inspectionScope(caller, pageId);
   await prisma.$transaction(async (tx) => {
@@ -612,11 +639,10 @@ export async function updateInspection(
     const refs = refsOf(snap.headerFields, header);
     await assertRefs(tx, refs);
     if (body.rows) {
-      const judged = judgeAll(body.rows, Math.max(snap.rowConfig.readings ?? 5, 1));
+      const judged = judgeAll(body.rows, samplesOf(snap.rowConfig.readings, header));
       await assertChecksAllowed(tx, judged);
       await writeRows(tx, id, judged);
     }
-    if (body.priority !== undefined) await changePriority(tx, caller, cur, body.priority);
     await exec(
       tx,
       `UPDATE qms_inspections SET header=$1::jsonb, doc_date=COALESCE($2::date, doc_date), lot_qty=CASE WHEN $3::boolean THEN $4::numeric ELSE lot_qty END,
@@ -645,12 +671,24 @@ export async function updateInspection(
 }
 
 // ------------------------------------------------------------------------------------------------ submit / decide / cancel
+/** "Prepared by" / "Approved by" left empty on a form that has it gets the name of the person who did that step. */
+async function signOff(tx: Db, cur: Row, key: 'prepared_by' | 'approved_by', userId: string): Promise<void> {
+  const fields = (cur.template_snapshot as { headerFields?: HeaderField[] }).headerFields ?? [];
+  if (!fields.some((f) => f.key === key) || S((cur.header as Record<string, unknown>)[key]).trim()) return;
+  await exec(
+    tx,
+    `UPDATE qms_inspections SET header = header || jsonb_build_object($1::text, (SELECT name FROM users WHERE id=$2::uuid)) WHERE id=$3::uuid`,
+    key,
+    userId,
+    S(cur.id),
+  );
+}
 export async function submitInspection(
   caller: Caller,
   pageId: string,
   id: string,
   ifMatch: number,
-  body: { result?: 'ACCEPTED' | 'REJECTED' | 'CONDITIONAL' | undefined; note?: string | undefined },
+  body: { result?: Result | undefined; note?: string | undefined },
 ): Promise<Row> {
   const sc = await inspectionScope(caller, pageId);
   await prisma.$transaction(async (tx) => {
@@ -702,8 +740,8 @@ export async function submitInspection(
         'A conditioned checkpoint is not met. Choose conditionally accepted or rejected.',
         { result: 'A conditioned checkpoint is not met. Choose conditionally accepted or rejected.' },
       );
-    if (result === 'CONDITIONAL' && (body.note ?? '').trim().length < 3)
-      throw Errors.validation({ note: 'Say on what condition the lot is accepted.' });
+    if ((result === 'CONDITIONAL' || result === 'DEVIATION') && (body.note ?? '').trim().length < 3)
+      throw Errors.validation({ note: 'Say on what condition or deviation the lot is accepted.' });
     await exec(
       tx,
       `UPDATE qms_inspections SET status='Submitted', result=$1, result_note=$2, inspector_id=COALESCE(inspector_id,$3::uuid), submitted_at=now(),
@@ -713,6 +751,7 @@ export async function submitInspection(
       caller.auth.userId,
       id,
     );
+    await signOff(tx, cur, 'prepared_by', caller.auth.userId);
     await event(tx, 'INSPECTION', id, 'SUBMITTED', caller.auth.userId, body.note);
     if (S(cur.kind) === 'INCOMING')
       await alertPeople(
@@ -783,7 +822,7 @@ async function raiseRejection(tx: Db, caller: Caller, lot: Row, rejected: string
 
 /**
  * The same usage decision can be taken from the goods-receipt screen. This keeps the line's inspection lot in step:
- * the same guards apply (Critical priority, a rejected sheet releases nothing), rejected pieces get a rejection
+ * the same guard applies (a rejected sheet releases nothing), rejected pieces get a rejection
  * record, and the lot is closed once the whole line is decided. `decide` moves the stock.
  */
 export async function decideLotFromReceipt(
@@ -804,7 +843,6 @@ export async function decideLotFromReceipt(
     await decide();
     return;
   }
-  await assertCriticalAllowed(tx, caller, lot.priority);
   const acc = D(input.acceptedQty);
   const rej = D(input.rejectedQty);
   if (S(lot.result) === 'REJECTED' && acc.gt(0)) {
@@ -850,6 +888,7 @@ export async function decideLotFromReceipt(
     caller.auth.userId,
     id,
   );
+  await signOff(tx, lot, 'approved_by', caller.auth.userId);
   await event(tx, 'INSPECTION', id, decision === 'REJECTED' ? 'REJECTED' : 'ACCEPTED', caller.auth.userId, note);
   await audit(
     tx,
@@ -888,12 +927,11 @@ export async function decideInspection(
     if (!cur) throw Errors.notFound('Inspection not found.');
     if (S(cur.status) !== 'Submitted')
       throw Errors.conflict('Only a submitted inspection can get a usage decision.');
-    await assertCriticalAllowed(tx, caller, cur.priority);
     const acc = D(S(body.acceptedQty));
     const rej = D(S(body.rejectedQty));
     if (acc.lt(0) || rej.lt(0) || acc.plus(rej).lte(0))
       throw Errors.validation({ acceptedQty: 'Enter the accepted and the rejected quantity.' });
-    const result = S(cur.result) as 'ACCEPTED' | 'REJECTED' | 'CONDITIONAL';
+    const result = S(cur.result) as Result;
     if (result === 'REJECTED' && acc.gt(0))
       throw new AppError(
         422,
@@ -914,12 +952,13 @@ export async function decideInspection(
         },
       );
     const note = (body.note ?? '').trim();
-    if ((rej.gt(0) || result === 'CONDITIONAL') && note.length < 3)
+    const conditional = result === 'CONDITIONAL' || result === 'DEVIATION';
+    if ((rej.gt(0) || conditional) && note.length < 3)
       throw Errors.validation({
         note: 'Give the reason (defect found, or the condition of acceptance).',
       });
     const decision = rej.isZero()
-      ? result === 'CONDITIONAL'
+      ? conditional
         ? 'CONDITIONAL'
         : 'ACCEPTED'
       : acc.isZero()
@@ -944,6 +983,7 @@ export async function decideInspection(
       caller.auth.userId,
       id,
     );
+    await signOff(tx, cur, 'approved_by', caller.auth.userId);
     await event(tx, 'INSPECTION', id, decision === 'REJECTED' ? 'REJECTED' : 'ACCEPTED', caller.auth.userId, note);
     // After the UPDATE (same transaction): the manufacturing hook re-reads the order's decided inspections
     // (syncOrder sums accepted_qty of status='Decided'), so the sheet must already be Decided here.
@@ -964,6 +1004,44 @@ export async function decideInspection(
         rejected: rej.toFixed(),
       },
     );
+  }, TX);
+  return getInspection(caller, pageId, id);
+}
+
+/**
+ * Incoming lot (RM sheet or ISIR) put on hold: no stock moves and the sheet stays Submitted, so the usage decision can
+ * still be taken later. The plant's seniors are told in the app and by e-mail to review the disposition.
+ */
+export async function holdInspection(caller: Caller, pageId: string, id: string, note: string): Promise<Row> {
+  const text = note.trim();
+  if (text.length < 3) throw Errors.validation({ note: 'Say why the lot is put on hold.' });
+  const sc = await inspectionScope(caller, pageId);
+  await prisma.$transaction(async (tx) => {
+    const cur = (
+      await query(tx, `SELECT t.* FROM qms_inspections t WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql} FOR UPDATE OF t`, ...sc.args, id)
+    )[0];
+    if (!cur) throw Errors.notFound('Inspection not found.');
+    if (!['INCOMING', 'ISIR'].includes(S(cur.kind))) throw Errors.conflict('Only an incoming lot can be put on hold.');
+    if (S(cur.status) !== 'Submitted') throw Errors.conflict('Only a submitted inspection can be put on hold.');
+    await exec(
+      tx,
+      `UPDATE qms_inspections SET decision='HOLD', decision_note=$1, updated_by_id=$2::uuid, updated_at=now(), version=version+1 WHERE id=$3::uuid`,
+      text,
+      caller.auth.userId,
+      id,
+    );
+    await event(tx, 'INSPECTION', id, 'HOLD', caller.auth.userId, text);
+    await alertPeople(
+      tx,
+      (await seniorsOfPlant(tx, S(cur.unit_id))).filter((u) => u !== caller.auth.userId),
+      'quality.hold',
+      `${S(cur.number)} is on hold`,
+      `Disposition review needed: ${text}`,
+      { type: 'qms_inspection', id },
+      `/m/${pageId}`,
+      `quality-hold:${id}:${Number(cur.version)}`,
+    );
+    await audit(tx, caller, caller.auth.userId, 'QMS_INSPECTION_HELD', 'qms_inspection', { id, code: S(cur.number) }, pageId, { reason: text });
   }, TX);
   return getInspection(caller, pageId, id);
 }
@@ -1012,46 +1090,6 @@ export async function cancelInspection(
   return getInspection(caller, pageId, id);
 }
 
-const escalateSheet = (db: Db, r: { id: string; number: string; unitId: string; kind: string }): Promise<void> =>
-  escalate(db, {
-    id: r.id,
-    number: r.number,
-    unitId: r.unitId,
-    type: 'qms_inspection',
-    what: `${PROCESS_NAME[r.kind as Kind]} inspection marked Critical.`,
-    link: `/m/${PAGE_OF_KIND[r.kind as Kind]}`,
-  });
-
-async function changePriority(tx: Db, caller: Caller, cur: Row, priority: Priority | null): Promise<void> {
-  const before = cur.priority === null ? null : S(cur.priority);
-  if (before === priority) return;
-  // a Critical mark cannot be taken off by someone who could not release a Critical record
-  if (before === 'CRITICAL') await assertCriticalAllowed(tx, caller, before);
-  await exec(tx, `UPDATE qms_inspections SET priority=$1 WHERE id=$2::uuid`, priority, S(cur.id));
-  await event(tx, 'INSPECTION', S(cur.id), 'PRIORITY', caller.auth.userId, priority ?? 'None');
-  if (priority === 'CRITICAL')
-    await escalateSheet(tx, { id: S(cur.id), number: S(cur.number), unitId: S(cur.unit_id), kind: S(cur.kind) });
-}
-
-/** Priority can be set while the sheet is still open (Draft or waiting for the usage decision). */
-export async function setInspectionPriority(caller: Caller, pageId: string, id: string, priority: Priority | null): Promise<Row> {
-  const sc = await inspectionScope(caller, pageId);
-  await prisma.$transaction(async (tx) => {
-    const cur = (
-      await query(tx, `SELECT t.* FROM qms_inspections t WHERE t.id=$${sc.args.length + 1}::uuid AND ${sc.sql} FOR UPDATE OF t`, ...sc.args, id)
-    )[0];
-    if (!cur) throw Errors.notFound('Inspection not found.');
-    if (!['Draft', 'Submitted'].includes(S(cur.status)))
-      throw Errors.conflict('The priority of a decided or cancelled sheet cannot be changed.');
-    await changePriority(tx, caller, cur, priority);
-    await exec(tx, `UPDATE qms_inspections SET updated_by_id=$1::uuid, updated_at=now(), version=version+1 WHERE id=$2::uuid`, caller.auth.userId, id);
-    await audit(tx, caller, caller.auth.userId, 'QMS_INSPECTION_PRIORITY', 'qms_inspection', { id, code: S(cur.number) }, pageId, {
-      priority: priority ?? 'None',
-    });
-  }, TX);
-  return getInspection(caller, pageId, id);
-}
-
 /** Pending Acceptance: send a submitted sheet back to the inspector. The comment is compulsory. */
 export async function returnInspection(caller: Caller, pageId: string, id: string, comment: string): Promise<Row> {
   const text = comment.trim();
@@ -1065,7 +1103,7 @@ export async function returnInspection(caller: Caller, pageId: string, id: strin
     if (S(cur.status) !== 'Submitted') throw Errors.conflict('Only a submitted inspection can be returned.');
     await exec(
       tx,
-      `UPDATE qms_inspections SET status='Draft', result=NULL, submitted_at=NULL, return_comment=$1, returned_at=now(), returned_by_id=$2::uuid,
+      `UPDATE qms_inspections SET status='Draft', result=NULL, decision=NULL, decision_note=NULL, submitted_at=NULL, return_comment=$1, returned_at=now(), returned_by_id=$2::uuid,
          updated_by_id=$2::uuid, updated_at=now(), version=version+1 WHERE id=$3::uuid`,
       text,
       caller.auth.userId,

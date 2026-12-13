@@ -1,6 +1,6 @@
 // Centralized Quality dashboard: All Departments filter, Import / Export / All Data on top, and the live graphs
 // (incoming acceptance ring, in-process defect trend with shift / hour drill-down, supplier columns, customer complaint
-// status with the 8D gates, rejection and revoke dial). Every figure comes from GET /qms/dashboard.
+// status with the 8D gates, internal rejection and rework dial). Every figure comes from GET /qms/dashboard.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../../components/Toast';
@@ -10,7 +10,7 @@ import type { ActionSet } from '../../../types';
 import { dmy, Empty, ErrorBox, PageHead, Pill, todayIso } from '../../finance/shared';
 import { Columns, Donut, Gauge, ProgressList, SERIES, STATUS, TrendLine } from './charts';
 import { ImportDialog } from './ImportDialog';
-import { messageOf, PriorityPill, saveCsv } from './shared';
+import { messageOf, useSaveSheet } from './shared';
 
 interface Dash {
   from: string;
@@ -19,7 +19,7 @@ interface Dash {
   incoming: {
     accepted: number;
     conditional: number;
-    partial: number;
+    hold: number;
     rejected: number;
     decided: number;
     pending: number;
@@ -30,8 +30,8 @@ interface Dash {
   };
   inProcess: { drill: string; machines: string[]; series: { label: string; sheets: number; checks: number; failed: number; rate: number }[]; checks: number; failed: number; rate: number | null };
   suppliers: { totalDefects: number; rows: { supplier: string; lots: number; rejectedLots: number; defects: number; rating: number | null }[] };
-  complaints: { total: number; open: number; pending: number; closed: number; priority: Record<'MINOR' | 'MAJOR' | 'CRITICAL', number>; stages: { key: string; label: string; done: number }[] };
-  revoke: { rejected: number; openLots: number; revoked: number; pending: number; revokedPct: number | null };
+  complaints: { total: number; open: number; pending: number; closed: number; stages: { key: string; label: string; done: number }[] };
+  revoke: { rejected: number; openLots: number; revoked: number; pending: number; revokedPct: number | null; reworkQty: string; scrapQty: string; returnQty: string };
 }
 interface DataRow {
   type: string;
@@ -42,7 +42,6 @@ interface DataRow {
   party: string | null;
   title: string | null;
   status: string;
-  priority: string | null;
   department: string | null;
 }
 
@@ -69,6 +68,7 @@ function Card({ title, to, value, sub, note, children }: { title: string; to: st
 }
 
 function AllData({ department, canExport }: { department: string; canExport: boolean }) {
+  const saveSheet = useSaveSheet();
   const toast = useToast();
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
@@ -79,14 +79,14 @@ function AllData({ department, canExport }: { department: string; canExport: boo
   const types = (load.data?.meta as { types?: string[] } | undefined)?.types ?? [];
   const pages = Math.max(1, Math.ceil(total / 25));
   const exportAll = async (): Promise<void> => {
-    const out: unknown[][] = [['Type', 'Number', 'Date', 'Party', 'Title', 'Status', 'Priority', 'Department']];
+    const out: unknown[][] = [['Type', 'Number', 'Date', 'Party', 'Title', 'Status', 'Department']];
     try {
       for (let p = 1; p <= 100; p += 1) {
         const r = await qlist<DataRow>('/all-data', { q: q || undefined, type: type || undefined, department: department || undefined, page: p, size: 100 });
-        out.push(...r.rows.map((x) => [x.type, x.number, x.date, x.party, x.title, x.status, x.priority, x.department]));
+        out.push(...r.rows.map((x) => [x.type, x.number, x.date, x.party, x.title, x.status, x.department]));
         if (r.rows.length < 100) break;
       }
-      saveCsv('quality-all-data.csv', out);
+      saveSheet('qms-dashboard', 'Quality - All Data', out);
     } catch (e) {
       toast(messageOf(e));
     }
@@ -123,7 +123,7 @@ function AllData({ department, canExport }: { department: string; canExport: boo
           </button>
         ) : null}
       </div>
-      {department ? <p className="qv-note">Only records that carry a department are listed for {department}: customer NCRs and meeting minutes.</p> : null}
+      {department ? <p className="qv-note">Only records that carry a department are listed for {department}: customer complaints and meeting minutes.</p> : null}
       <ErrorBox message={load.error} />
       <div className="card table-wrap">
         <table className="register-table plain">
@@ -135,7 +135,6 @@ function AllData({ department, canExport }: { department: string; canExport: boo
               <th>Party / source</th>
               <th>Title</th>
               <th>Status</th>
-              <th>Priority</th>
               <th>Department</th>
             </tr>
           </thead>
@@ -152,13 +151,10 @@ function AllData({ department, canExport }: { department: string; canExport: boo
                 <td>
                   <Pill>{r.status}</Pill>
                 </td>
-                <td>
-                  <PriorityPill value={r.priority} />
-                </td>
                 <td>{r.department ?? '—'}</td>
               </tr>
             ))}
-            {rows.length === 0 && !load.loading ? <Empty cols={8}>No quality record matches.</Empty> : null}
+            {rows.length === 0 && !load.loading ? <Empty cols={7}>No quality record matches.</Empty> : null}
           </tbody>
         </table>
       </div>
@@ -178,6 +174,7 @@ function AllData({ department, canExport }: { department: string; canExport: boo
 }
 
 export function QualityDashboard({ actions }: { actions: ActionSet }) {
+  const saveSheet = useSaveSheet();
   const [department, setDepartment] = useState('');
   const [from, setFrom] = useState(() => daysAgo(179));
   const [to, setTo] = useState(todayIso);
@@ -195,15 +192,15 @@ export function QualityDashboard({ actions }: { actions: ActionSet }) {
 
   const exportDashboard = (): void => {
     if (!d) return;
-    saveCsv('quality-dashboard.csv', [
+    saveSheet('qms-dashboard', 'Quality Dashboard', [
       ['Quality dashboard', `${d.from} to ${d.to}`, department || 'All Departments'],
       [],
       ['Incoming quality', 'Lots', 'Share %'],
       ['Accepted', d.incoming.accepted, d.incoming.acceptancePct],
       ['Conditionally accepted', d.incoming.conditional, d.incoming.conditionalPct],
-      ['Partly rejected', d.incoming.partial],
+      ['Hold', d.incoming.hold],
       ['Rejected', d.incoming.rejected],
-      ['Rejection ratio (rejected + partly)', d.incoming.rejected + d.incoming.partial, d.incoming.rejectionPct],
+      ['Rejection ratio (rejected)', d.incoming.rejected, d.incoming.rejectionPct],
       ['Waiting for decision', d.incoming.pending],
       [],
       [`In-process by ${d.inProcess.drill}`, 'Sheets', 'Checks', 'Failed', 'Defect rate %'],
@@ -216,16 +213,16 @@ export function QualityDashboard({ actions }: { actions: ActionSet }) {
       ['Open', d.complaints.open],
       ['Pending acceptance', d.complaints.pending],
       ['Closed', d.complaints.closed],
-      ['Minor', d.complaints.priority.MINOR],
-      ['Major', d.complaints.priority.MAJOR],
-      ['Critical', d.complaints.priority.CRITICAL],
       ...d.complaints.stages.map((s) => [`${s.label} passed`, s.done]),
       [],
-      ['Rejection and revoke', 'Value'],
+      ['Internal rejection and rework', 'Value'],
       ['Rejected lots', d.revoke.rejected],
-      ['Revoke requests waiting', d.revoke.pending],
-      ['Revoked', d.revoke.revoked],
-      ['Revoked %', d.revoke.revokedPct],
+      ['Rework requests waiting', d.revoke.pending],
+      ['Reworked', d.revoke.revoked],
+      ['Reworked %', d.revoke.revokedPct],
+      ['Rework qty', d.revoke.reworkQty],
+      ['Scrap qty', d.revoke.scrapQty],
+      ['Vendor return qty', d.revoke.returnQty],
     ]);
   };
 
@@ -298,8 +295,8 @@ export function QualityDashboard({ actions }: { actions: ActionSet }) {
               center={show(d.incoming.acceptancePct)}
               slices={[
                 { label: 'Accepted', value: d.incoming.accepted, color: STATUS.good },
-                { label: 'Conditionally accepted', value: d.incoming.conditional, color: STATUS.warning },
-                { label: 'Partly rejected', value: d.incoming.partial, color: STATUS.serious },
+                { label: 'Conditionally accepted', value: d.incoming.conditional, color: SERIES.blue },
+                { label: 'Hold', value: d.incoming.hold, color: STATUS.warning },
                 { label: 'Rejected', value: d.incoming.rejected, color: STATUS.critical },
               ]}
             />
@@ -316,10 +313,10 @@ export function QualityDashboard({ actions }: { actions: ActionSet }) {
                 <option value="day">By day</option>
                 <option value="shift">By shift</option>
                 <option value="hour">By hour</option>
-                <option value="machine">By machine / line</option>
+                <option value="machine">By instrument</option>
               </select>
-              <select aria-label="Machine" value={machine} onChange={(e) => setMachine(e.target.value)}>
-                <option value="">All machines</option>
+              <select aria-label="Instrument" value={machine} onChange={(e) => setMachine(e.target.value)}>
+                <option value="">All instruments</option>
                 {d.inProcess.machines.map((m) => (
                   <option key={m}>{m}</option>
                 ))}
@@ -386,14 +383,6 @@ export function QualityDashboard({ actions }: { actions: ActionSet }) {
                 { label: 'Closed', value: d.complaints.closed, of: d.complaints.total, color: STATUS.good },
               ]}
             />
-            <h4>Priority</h4>
-            <ProgressList
-              rows={[
-                { label: 'Minor', value: d.complaints.priority.MINOR, of: d.complaints.total, color: STATUS.warning },
-                { label: 'Major', value: d.complaints.priority.MAJOR, of: d.complaints.total, color: STATUS.serious },
-                { label: 'Critical', value: d.complaints.priority.CRITICAL, of: d.complaints.total, color: STATUS.critical },
-              ]}
-            />
           </Card>
           <Card
             title="Complaint 8D Gates"
@@ -403,14 +392,30 @@ export function QualityDashboard({ actions }: { actions: ActionSet }) {
           >
             <ProgressList rows={d.complaints.stages.map((s) => ({ label: s.label, value: s.done, of: d.complaints.total, color: SERIES.blue }))} />
           </Card>
-          <Card title="Internal Rejection Revoke" to="/m/qms-rejection-revoke" value={String(d.revoke.rejected)} sub={`Rejected lots · ${d.revoke.openLots} still open`} note={notByDepartment}>
-            <Gauge share={(d.revoke.revokedPct ?? 0) / 100} color={STATUS.critical} value={show(d.revoke.revokedPct)} caption="Rejections revoked in these dates" />
+          <Card title="Internal Rejection & Rework" to="/m/qms-rejection-revoke" value={String(d.revoke.rejected)} sub={`Rejected lots · ${d.revoke.openLots} still open`} note={notByDepartment}>
+            <Gauge share={(d.revoke.revokedPct ?? 0) / 100} color={STATUS.critical} value={show(d.revoke.revokedPct)} caption="Rejections marked Reworked in these dates" />
             <ProgressList
               rows={[
-                { label: 'Revoked', value: d.revoke.revoked, of: d.revoke.rejected, color: STATUS.critical },
-                { label: 'Revoke requests waiting (now)', value: d.revoke.pending, of: Math.max(d.revoke.rejected, d.revoke.pending), color: STATUS.warning, text: String(d.revoke.pending) },
+                { label: 'Reworked', value: d.revoke.revoked, of: d.revoke.rejected, color: STATUS.critical },
+                { label: 'Rework requests waiting (now)', value: d.revoke.pending, of: Math.max(d.revoke.rejected, d.revoke.pending), color: STATUS.warning, text: String(d.revoke.pending) },
               ]}
             />
+            <table className="register-table plain qv-mini">
+              <thead>
+                <tr>
+                  <th>Rework qty</th>
+                  <th>Scrap qty</th>
+                  <th>Vendor return qty</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="num">{d.revoke.reworkQty}</td>
+                  <td className="num">{d.revoke.scrapQty}</td>
+                  <td className="num">{d.revoke.returnQty}</td>
+                </tr>
+              </tbody>
+            </table>
           </Card>
         </div>
       )}

@@ -1,5 +1,5 @@
 // Centralized Quality dashboard (all departments): incoming acceptance, in-process defect rate with shift / hour
-// drill-down, supplier defects and rating, customer complaints with the 8D gates and priorities, rejections and revokes;
+// drill-down, supplier defects and rating, customer complaints with the 8D gates, rejections and rework;
 // the "All Data" lookup across every quality record; and the import of NCRs and quality costs. Every figure is counted
 // from stored records.
 import { prisma } from '../../core/db/prisma';
@@ -7,12 +7,11 @@ import { Errors } from '../../core/http/errors';
 import { accessUserOf, can } from '../../core/rbac/access';
 import { norm, query, todayIst } from '../procurement/core';
 import type { Caller } from '../records/service';
-import { PRIORITIES } from './common';
-import type { Priority } from './common';
 import { S } from './inspection-service';
-import { PAGE_OF_NCR, STAGES, ncrService } from './ncr-service';
+import { NCR_NUMBER, PAGE_OF_NCR, STAGES, ncrService } from './ncr-service';
 import type { NcrType } from './ncr-service';
 import { COST_CATEGORIES, registersService } from './registers-service';
+import { DISPOSED_QTY } from './revoke-service';
 
 export const DASHBOARD_PAGE = 'qms-dashboard';
 export const DRILLS = ['day', 'hour', 'shift', 'machine'] as const;
@@ -49,29 +48,30 @@ export const dashboardService = {
     const prevFrom = day(prevTo, -(days - 1));
 
     // -------------------------------------------------------------- incoming quality
+    // a held lot keeps status Submitted until its usage decision; a partly rejected lot counts as rejected, not held
     const incomingOf = async (f: string, t: string) => {
       const args: unknown[] = [f, t];
       const u = plant(caller, args, 't');
       const r = (
         await query(
           prisma,
-          `SELECT count(*) FILTER (WHERE t.decision='ACCEPTED')::int AS accepted,
-              count(*) FILTER (WHERE t.decision='CONDITIONAL')::int AS conditional,
-              count(*) FILTER (WHERE t.decision='PARTIAL')::int AS partial,
-              count(*) FILTER (WHERE t.decision='REJECTED')::int AS rejected
-            FROM qms_inspections t WHERE t.deleted_at IS NULL AND t.kind='INCOMING' AND t.status='Decided' AND t.doc_date BETWEEN $1::date AND $2::date${u}`,
+          `SELECT count(*) FILTER (WHERE t.status='Decided' AND t.decision='ACCEPTED')::int AS accepted,
+              count(*) FILTER (WHERE t.status='Decided' AND t.decision='CONDITIONAL')::int AS conditional,
+              count(*) FILTER (WHERE t.status='Submitted' AND t.decision='HOLD')::int AS hold,
+              count(*) FILTER (WHERE t.status='Decided' AND t.decision IN ('REJECTED','PARTIAL'))::int AS rejected
+            FROM qms_inspections t WHERE t.deleted_at IS NULL AND t.kind='INCOMING' AND t.status IN ('Submitted','Decided') AND t.doc_date BETWEEN $1::date AND $2::date${u}`,
           ...args,
         )
       )[0]!;
-      const c = { accepted: n(r.accepted), conditional: n(r.conditional), partial: n(r.partial), rejected: n(r.rejected) };
-      return { ...c, decided: c.accepted + c.conditional + c.partial + c.rejected };
+      const c = { accepted: n(r.accepted), conditional: n(r.conditional), hold: n(r.hold), rejected: n(r.rejected) };
+      return { ...c, decided: c.accepted + c.conditional + c.rejected };
     };
     const inc = await incomingOf(from, to);
     const before = await incomingOf(prevFrom, prevTo);
     const pArgs: unknown[] = [];
     const pUnit = plant(caller, pArgs, 't');
     const pending = n(
-      (await query(prisma, `SELECT count(*)::int AS n FROM qms_inspections t WHERE t.deleted_at IS NULL AND t.kind='INCOMING' AND t.status='Submitted'${pUnit}`, ...pArgs))[0]!.n,
+      (await query(prisma, `SELECT count(*)::int AS n FROM qms_inspections t WHERE t.deleted_at IS NULL AND t.kind='INCOMING' AND t.status='Submitted' AND t.decision IS DISTINCT FROM 'HOLD'${pUnit}`, ...pArgs))[0]!.n,
     );
 
     // -------------------------------------------------------------- in-process defect rate
@@ -89,7 +89,7 @@ export const dashboardService = {
       shift: `COALESCE((SELECT s.name FROM shifts s WHERE CASE WHEN s.start_time <= s.end_time
           THEN ${local}::time >= s.start_time AND ${local}::time < s.end_time
           ELSE ${local}::time >= s.start_time OR ${local}::time < s.end_time END ORDER BY s.start_time, s.code LIMIT 1), 'Outside shift times')`,
-      machine: `COALESCE(NULLIF(t.header->>'machine',''), 'No machine')`,
+      machine: `COALESCE(NULLIF(t.header->>'machine',''), 'No instrument')`,
     };
     // unpaginated: one row per day / hour / shift / machine of the range
     const series = (
@@ -154,21 +154,21 @@ export const dashboardService = {
         prisma,
         `SELECT count(*)::int AS total, count(*) FILTER (WHERE t.status='Open')::int AS open,
             count(*) FILTER (WHERE t.status='Pending Acceptance')::int AS pending, count(*) FILTER (WHERE t.status='Closed')::int AS closed,
-            count(*) FILTER (WHERE t.priority='MINOR')::int AS minor, count(*) FILTER (WHERE t.priority='MAJOR')::int AS major,
-            count(*) FILTER (WHERE t.priority='CRITICAL')::int AS critical, ${stageCols}
+            ${stageCols}
           FROM qms_ncrs t WHERE ${cWhere}`,
         ...cArgs,
       )
     )[0]!;
 
-    // -------------------------------------------------------------- rejections and revokes
+    // -------------------------------------------------------------- rejections and rework
     const rArgs: unknown[] = [from, to];
     const rUnit = plant(caller, rArgs, 't');
     const rv = (
       await query(
         prisma,
         `SELECT count(*)::int AS rejected, count(*) FILTER (WHERE t.status='Revoked')::int AS revoked,
-            count(*) FILTER (WHERE t.status='Open')::int AS open
+            count(*) FILTER (WHERE t.status='Open')::int AS open,
+            ${DISPOSED_QTY.map(([key, , disposition]) => `trim_scale(COALESCE(sum(t.hold_qty) FILTER (WHERE t.disposition='${disposition}' AND t.status<>'Revoked'),0))::text AS ${key}`).join(', ')}
           FROM qms_rejections t WHERE t.deleted_at IS NULL AND t.status <> 'Cancelled' AND t.reject_date BETWEEN $1::date AND $2::date${rUnit}`,
         ...rArgs,
       )
@@ -189,7 +189,7 @@ export const dashboardService = {
         pending,
         acceptancePct: pct(inc.accepted, inc.decided),
         conditionalPct: pct(inc.conditional, inc.decided),
-        rejectionPct: pct(inc.rejected + inc.partial, inc.decided),
+        rejectionPct: pct(inc.rejected, inc.decided),
         previousAcceptancePct: pct(before.accepted, before.decided),
       },
       inProcess: { drill, machine: q.machine ?? null, machines, series, checks, failed, rate: pct(failed, checks) },
@@ -199,10 +199,18 @@ export const dashboardService = {
         open: n(c.open),
         pending: n(c.pending),
         closed: n(c.closed),
-        priority: { MINOR: n(c.minor), MAJOR: n(c.major), CRITICAL: n(c.critical) },
         stages: STAGES.map(([key, label]) => ({ key, label, done: n(c[key]) })),
       },
-      revoke: { rejected: n(rv.rejected), openLots: n(rv.open), revoked: n(rv.revoked), pending: waiting, revokedPct: pct(n(rv.revoked), n(rv.rejected)) },
+      revoke: {
+        rejected: n(rv.rejected),
+        openLots: n(rv.open),
+        revoked: n(rv.revoked),
+        pending: waiting,
+        revokedPct: pct(n(rv.revoked), n(rv.rejected)),
+        reworkQty: S(rv.rework_qty),
+        scrapQty: S(rv.scrap_qty),
+        returnQty: S(rv.return_qty),
+      },
     };
   },
 
@@ -215,33 +223,33 @@ export const dashboardService = {
       if (!(await may(page))) return;
       parts.push(build(plant(caller, args, alias)));
     };
-    const row = (type: string, page: string, number: string, date: string, party: string, title: string, status: string, priority: string, department: string, from: string) =>
+    const row = (type: string, page: string, number: string, date: string, party: string, title: string, status: string, department: string, from: string) =>
       `SELECT ${type} AS type, '${page}' AS page, t.id::text AS id, ${number} AS number, to_char(${date},'YYYY-MM-DD') AS date, ${party} AS party,
-          ${title} AS title, ${status} AS status, ${priority} AS priority, ${department} AS department FROM ${from}`;
+          ${title} AS title, ${status} AS status, ${department} AS department FROM ${from}`;
     for (const [kind, page, label] of [
       ['INCOMING', 'qms-incoming', 'Incoming inspection'],
       ['IN_PROCESS', 'qms-process', 'In-process inspection'],
-      ['PRE_DISPATCH', 'qms-final', 'Final inspection'],
+      ['PRE_DISPATCH', 'qms-final', 'PDI report'],
       ['WELDING', 'qms-final', 'Welding inspection'],
       ['VT', 'qms-final', 'Visual test'],
       ['ISIR', 'qms-supplier', 'Supplier ISIR'],
     ] as const)
       await add(page, (u) =>
-        `${row(`'${label}'`, page, 't.number', 't.doc_date', 'COALESCE(s.name, c.name)', 'i.name', 't.status', 't.priority', 'NULL::varchar',
+        `${row(`'${label}'`, page, 't.number', 't.doc_date', 'COALESCE(s.name, c.name)', 'i.name', 't.status', 'NULL::varchar',
           'qms_inspections t LEFT JOIN suppliers s ON s.id=t.supplier_id LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN items i ON i.id=t.item_id')}
           WHERE t.deleted_at IS NULL AND t.kind='${kind}'${u}`,
       );
-    for (const [type, label] of [['CUSTOMER', 'Customer NCR']] as const)
+    for (const [type, label] of [['CUSTOMER', 'Customer complaint']] as const)
       await add(PAGE_OF_NCR[type], (u) =>
-        `${row(`'${label}'`, PAGE_OF_NCR[type], 't.number', 't.ncr_date', 'c.name', 't.title', 't.status', 't.priority', 't.department',
+        `${row(`'${label}'`, PAGE_OF_NCR[type], 't.number', 't.ncr_date', 'c.name', 't.title', 't.status', 't.department',
           'qms_ncrs t LEFT JOIN customers c ON c.id=t.customer_id')} WHERE t.deleted_at IS NULL AND t.type='${type}'${u}`,
       );
     await add('qms-ncr', (u) =>
-      `${row(`'Rejection'`, 'qms-ncr', 't.number', 't.reject_date', 't.process', 't.part', 't.status', 'NULL::varchar', 'NULL::varchar', 'qms_rejections t')}
+      `${row(`'Rejection'`, 'qms-ncr', 't.number', 't.reject_date', 't.process', 't.part', 't.status', 'NULL::varchar', 'qms_rejections t')}
         WHERE t.deleted_at IS NULL${u}`,
     );
     await add('qms-rejection-revoke', (u) =>
-      `${row(`'Revoke request'`, 'qms-rejection-revoke', 't.number', 't.requested_at', 'r.number', 't.reason', 't.status', 'NULL::varchar', 'NULL::varchar',
+      `${row(`'Rework request'`, 'qms-rejection-revoke', 't.number', 't.requested_at', 'r.number', 't.reason', 't.status', 'NULL::varchar',
         'qms_revoke_requests t JOIN qms_rejections r ON r.id=t.rejection_id')} WHERE true${u}`,
     );
     for (const [kind, page, label] of [
@@ -251,12 +259,12 @@ export const dashboardService = {
       ['ALERT', 'qms-ncr', 'Quality alert'],
     ] as const)
       await add(page, (u) =>
-        `${row(`'${label}'`, page, 't.number', 't.doc_date', 'COALESCE(c.name, s.name)', 't.title', 't.status', 'NULL::varchar', `t.data->>'department'`,
+        `${row(`'${label}'`, page, 't.number', 't.doc_date', 'COALESCE(c.name, s.name)', 't.title', 't.status', `t.data->>'department'`,
           'qms_forms t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN suppliers s ON s.id=t.supplier_id')}
           WHERE t.deleted_at IS NULL AND t.kind='${kind}'${u}`,
       );
     await add('qms-copq', (u) =>
-      `${row(`'Quality cost'`, 'qms-copq', `to_char(t.month,'YYYY-MM')`, 't.month', `t.category || ' · ' || t.amount::text`, 't.description', `'Recorded'`, 'NULL::varchar', 'NULL::varchar', 'qms_cost_entries t')}
+      `${row(`'Quality cost'`, 'qms-copq', `to_char(t.month,'YYYY-MM')`, 't.month', `t.category || ' · ' || t.amount::text`, 't.description', `'Recorded'`, 'NULL::varchar', 'qms_cost_entries t')}
         WHERE t.deleted_at IS NULL${u}`,
     );
     if (parts.length === 0) return { rows: [], total: 0, types: [] };
@@ -302,6 +310,9 @@ export const dashboardService = {
     const dateOk = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
     const amountOk = (s: string): boolean => /^\d+(\.\d{1,3})?$/.test(s);
     const departments = new Set((await query(prisma, `SELECT name FROM departments`)).map((r) => S(r.name)));
+    // typing NCR numbers is an edit right; numbers already given in this file may not repeat
+    const mayNumber = kind !== 'cost' && (await can(accessUserOf(caller.auth.user), page, 'edit'));
+    const numbers = new Set<string>();
     for (const [i, r] of rows.entries()) {
       const bad: string[] = [];
       if (kind === 'cost') {
@@ -322,17 +333,26 @@ export const dashboardService = {
           );
       } else {
         const type: NcrType = kind === 'customer-ncr' ? 'CUSTOMER' : 'CONFORMANCE';
-        const priority = (v(r, 'priority') || 'MINOR').toUpperCase();
         const department = v(r, 'department') || 'Quality';
         const result = (v(r, 'result') || 'NON_CONFORMANCE').toUpperCase().replace(/[ -]+/g, '_');
         let customerId: string | null = null;
         let itemId: string | null = null;
         if (v(r, 'date') && !dateOk(v(r, 'date'))) bad.push('date must be YYYY-MM-DD');
         if (v(r, 'targetDate') && !dateOk(v(r, 'targetDate'))) bad.push('targetDate must be YYYY-MM-DD');
-        if (!(PRIORITIES as readonly string[]).includes(priority)) bad.push('priority must be Minor, Major or Critical');
         if (!departments.has(department)) bad.push(`department "${department}" does not exist`);
-        if (v(r, 'title').length < 3) bad.push('title is required');
-        if (v(r, 'description').length < 3) bad.push('description is required');
+        if (v(r, 'title').length < 3) bad.push(type === 'CUSTOMER' ? 'problemDescription is required' : 'title is required');
+        if (v(r, 'description').length < 3) bad.push(type === 'CUSTOMER' ? 'containmentAction is required' : 'description is required');
+        const number = v(r, 'ncrNo');
+        if (number) {
+          if (!mayNumber) bad.push('your role cannot type NCR numbers: leave ncrNo empty');
+          else if (!NCR_NUMBER.test(number)) bad.push('ncrNo may hold letters, digits, space - _ / . (at most 40)');
+          else if (
+            numbers.has(number.toLowerCase()) ||
+            (await lookup(`SELECT id::text AS id FROM qms_ncrs WHERE unit_id='${caller.ctx.unitId}'::uuid AND lower(number)=lower($1) LIMIT 1`, number))
+          )
+            bad.push(`ncrNo "${number}" is already used`);
+          numbers.add(number.toLowerCase());
+        }
         for (const k of ['qty', 'claimAmount']) if (v(r, k) && !amountOk(v(r, k))) bad.push(`${k} must be a number`);
         if (type === 'CUSTOMER') {
           customerId = await lookup(`SELECT id::text AS id FROM customers WHERE deleted_at IS NULL AND (lower(code)=lower($1) OR lower(name)=lower($1)) LIMIT 1`, v(r, 'customerNo'));
@@ -349,7 +369,11 @@ export const dashboardService = {
               type,
               ncrDate: v(r, 'date') || undefined,
               department,
-              priority: priority as Priority,
+              number: number || undefined,
+              drawingNa: /^n\/?a$/i.test(v(r, 'drawingNo')),
+              drawingNo: v(r, 'drawingNo').slice(0, 60),
+              poNo: v(r, 'poNo').slice(0, 60),
+              invoiceNo: v(r, 'invoiceNo').slice(0, 60),
               result: result as 'CONFORMANCE' | 'NON_CONFORMANCE',
               customerId,
               itemId,

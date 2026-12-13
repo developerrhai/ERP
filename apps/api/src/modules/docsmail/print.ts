@@ -15,6 +15,8 @@ import { getPrintDataBuilder } from '../../kit/print';
 import type { PrintDto } from '../../kit/print';
 import { letterheadFor, recordPdfService } from '../records/pdf';
 import { invoiceFile, quotationFile } from './invoice';
+import { isQualityDoc, qualityWorkbook } from '../qms/excel-brand';
+import { inspectionWorkbook } from '../qms/excel-sheet';
 import { quotationWorkbook } from './quotation-excel';
 import type { QuotationTemplate } from './quotation-excel';
 import type { Caller } from '../records/service';
@@ -22,6 +24,7 @@ import { stripHtml } from './letters';
 import { salesCopyMark, salesPrint } from './sales-print';
 import { query } from '../procurement/core';
 import { comparisonRows } from '../procurement/sourcing-service';
+import { DISPOSED_QTY } from '../qms/revoke-service';
 import type { Row } from '../procurement/core';
 
 export type PrintKind = 'standard' | 'letterhead' | 'commercial' | 'word' | 'excel' | 'html';
@@ -150,16 +153,16 @@ export const TYPED_DOCS: readonly CatalogDoc[] = [
   // documents straight from the table row ('' = the table has no status column)
   { pageId: 'qms-incoming', title: 'Incoming Inspection', group: 'Quality', table: 'qms_inspections', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-process', title: 'In-Process Inspection', group: 'Quality', table: 'qms_inspections', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
-  { pageId: 'qms-final', title: 'Final Inspection', group: 'Quality', table: 'qms_inspections', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'qms-final', title: 'PDI Report', group: 'Quality', table: 'qms_inspections', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-plans', title: 'Inspection Plan', group: 'Quality', table: 'qms_plans', numberCol: 'code', dateCol: 'created_at', statusCol: 'status', unitCol: null },
   { pageId: 'qms-ncr', title: 'Non-Conformance Report', group: 'Quality', table: 'qms_rejections', numberCol: 'number', dateCol: 'reject_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-capa', title: 'CAPA Report', group: 'Quality', table: 'qms_forms', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-ci', title: 'Continuous Improvement', group: 'Quality', table: 'qms_forms', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-mom', title: 'Minutes of Meeting', group: 'Quality', table: 'qms_forms', numberCol: 'number', dateCol: 'doc_date', statusCol: 'status', unitCol: 'unit_id' },
-  { pageId: 'qms-customer-ncr', title: 'Customer NCR', group: 'Quality', table: 'qms_ncrs', numberCol: 'number', dateCol: 'ncr_date', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'qms-customer-ncr', title: 'Customer Complaint Record', group: 'Quality', table: 'qms_ncrs', numberCol: 'number', dateCol: 'ncr_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-conformance-ncr', title: 'Conformance NCR', group: 'Quality', table: 'qms_ncrs', numberCol: 'number', dateCol: 'ncr_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-templates', title: 'Quality Format', group: 'Quality', table: 'qms_formats', numberCol: 'code', dateCol: 'created_at', statusCol: 'status', unitCol: null },
-  { pageId: 'qms-rejection-revoke', title: 'Rejection & Revoke', group: 'Quality', table: 'qms_rejections', numberCol: 'number', dateCol: 'reject_date', statusCol: 'status', unitCol: 'unit_id' },
+  { pageId: 'qms-rejection-revoke', title: 'Rejection & Rework', group: 'Quality', table: 'qms_rejections', numberCol: 'number', dateCol: 'reject_date', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-5why', title: '5 Why Analysis', group: 'Quality', table: 'five_why_cases', numberCol: 'number', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'qms-calibration', title: 'Calibration Record', group: 'Quality', table: 'qms_instruments', numberCol: 'equipment_no', dateCol: 'valid_until', statusCol: 'status', unitCol: 'unit_id' },
   { pageId: 'maint-machines', title: 'Machine', group: 'Maintenance', table: 'assets', numberCol: 'asset_no', dateCol: 'created_at', statusCol: 'status', unitCol: 'unit_id' },
@@ -201,6 +204,18 @@ export const TYPED_DOCS: readonly CatalogDoc[] = [
 /** The table-backed document of a page: a Document Center type first, then a typed master / register page. */
 export function printSourceOf(pageId: string): CatalogDoc | undefined {
   return CATALOG.find((c) => c.pageId === pageId) ?? TYPED_DOCS.find((c) => c.pageId === pageId);
+}
+
+/**
+ * The table that holds this record. Supplier Quality lists two kinds of rows, suppliers (the scorecards) and ISIR
+ * inspection sheets, so a sheet's id is looked up with the inspections; without this its print and its documents
+ * answered "Record not found".
+ */
+export async function printSourceFor(pageId: string, id: string): Promise<CatalogDoc | undefined> {
+  if (pageId === 'qms-supplier' && /^[0-9a-f-]{36}$/i.test(id) && (await query(prisma, 'SELECT 1 FROM qms_inspections WHERE id = $1::uuid', id)).length > 0) {
+    return printSourceOf('qms-inspections');
+  }
+  return printSourceOf(pageId);
 }
 
 /** SQL (alias t) giving the plant of a row of the catalog, or null when its records belong to no plant. */
@@ -306,6 +321,25 @@ async function linkedNames(r: Row): Promise<{ facts: { label: string; value: str
   return { facts, order };
 }
 
+/** A quality record's columns in the words its screen uses, and its stored "Revoked" as the word the department reads. */
+function qualityFacts(table: string, r: Row, facts: { label: string; value: string }[]): { label: string; value: string }[] {
+  if (!table.startsWith('qms_')) return facts;
+  const names: Record<string, string> = {
+    [pretty('po_no')]: 'PO No.',
+    [pretty('invoice_no')]: 'Invoice / Challan No.',
+    [pretty('drawing_no')]: 'Drawing No.',
+    ...(table === 'qms_ncrs' && r.type === 'CUSTOMER' ? { Title: 'Problem Description', Description: 'Containment Action' } : {}),
+  };
+  const hidden = new Set([pretty('drawing_na'), ...(table === 'qms_forms' ? [pretty('source_type')] : [])]);
+  const out = facts.filter((f) => !hidden.has(f.label)).map((f) => ({ label: names[f.label] ?? f.label, value: f.value === 'Revoked' ? 'Reworked' : f.value }));
+  if (r.drawing_na === true) out.push({ label: 'Drawing No.', value: 'N/A' });
+  if (table === 'qms_rejections' && r.status !== 'Cancelled' && r.status !== 'Revoked') {
+    const qty = DISPOSED_QTY.find(([, , disposition]) => disposition === r.disposition);
+    if (qty && r.hold_qty !== null && r.hold_qty !== undefined) out.push({ label: qty[1], value: String(Number(r.hold_qty as string)) });
+  }
+  return out;
+}
+
 async function rowDto(caller: Caller, doc: CatalogDoc, id: string): Promise<PrintDto> {
   const plant = doc.unitSql ? `, ${plantSql(doc)} AS unit_id` : '';
   const rows = await query(prisma, `SELECT t.*${plant} FROM ${doc.table} t WHERE t.id = $1::uuid`, id);
@@ -315,7 +349,7 @@ async function rowDto(caller: Caller, doc: CatalogDoc, id: string): Promise<Prin
   const unitId = doc.unitCol ? String(r[doc.unitCol] ?? '') : '';
   const unit = unitId ? await prisma.unit.findUnique({ where: { id: unitId } }) : null;
   const facts = Object.entries(r)
-    .filter(([k, v]) => !HIDE.test(k) && k !== doc.numberCol && v !== null && v !== '' && (typeof v !== 'object' || v instanceof Date))
+    .filter(([k, v]) => !HIDE.test(k) && !(k === 'priority' && doc.table.startsWith('qms_')) && k !== doc.numberCol && v !== null && v !== '' && (typeof v !== 'object' || v instanceof Date))
     // a quality record prints its coded values as words (NON_CONFORMANCE -> Non conformance)
     .map(([k, v]) => ({ label: pretty(k), value: doc.table.startsWith('qms_') && QUALITY_CODES.has(k) ? pretty(String(v).toLowerCase()) : cell(v) }));
   let lines: PrintDto['lines'] = null;
@@ -381,18 +415,18 @@ async function rowDto(caller: Caller, doc: CatalogDoc, id: string): Promise<Prin
     unit: { code: unit?.code ?? '-', name: unit?.name ?? '-', ...(unit?.gstin ? { gstin: unit.gstin } : {}), ...(unit?.address ? { address: [unit.address, unit.city].filter(Boolean).join(', ') } : {}) },
     letterhead: {},
     parties: [],
-    facts: [
+    facts: qualityFacts(doc.table, r, [
       ...(doc.statusCol ? [{ label: 'Status', value: String((r[doc.statusCol] ?? '') as string) }] : []),
       ...linked.facts,
       // a decimal column is not one of the plain facts above: the lead's value must be on its print
       ...(doc.table === 'leads' && r.est_value !== null && r.est_value !== undefined ? [{ label: 'Expected Value', value: formatInr(Number(r.est_value)) }] : []),
       ...facts.filter((f) => f.label !== 'Status'),
-    ],
+    ]),
     lines,
     sections: await qualitySections(doc.table, r),
     totals: total !== null ? [{ label: 'Total', value: formatInr(total), bold: true }] : [],
     ...(total !== null ? { amountInWords: rupeesInWords(total) } : {}),
-    signatures: [{ label: 'Prepared by', ...(created?.name ? { name: String(created.name) } : {}) }, { label: 'Checked by' }, { label: 'Approved by' }],
+    signatures: [{ label: 'Prepared by', ...(created?.name ? { name: String(created.name) } : {}) }, ...(isQualityDoc(doc.pageId) ? [] : [{ label: 'Checked by' }]), { label: 'Approved by' }],
   };
   if (!sales) return dto;
   const { amountInWords: _generic, ...plain } = dto;
@@ -420,7 +454,7 @@ async function qualitySections(table: string, r: Row): Promise<PrintDto['section
       r.id,
     );
     return asked.map((q) => ({
-      title: `Revoke request ${String(q.number as string)} - ${String(q.status as string)}`,
+      title: `Rework request ${String(q.number as string)} - ${String(q.status as string)}`,
       text: `Reason: ${String(q.reason as string)}${q.decision_note ? `\nDecision: ${String(q.decision_note as string)}` : ''}`,
     }));
   }
@@ -454,7 +488,7 @@ export async function buildPrintDto(
     };
     return { dto, status: String(l.status) };
   }
-  const doc = printSourceOf(pageId);
+  const doc = await printSourceFor(pageId, id);
   if (doc) {
     const dto = await rowDto(caller, doc, id);
     return { dto, status: dto.facts.find((f) => f.label === 'Status')?.value ?? '' };
@@ -591,7 +625,8 @@ export async function renderPrint(caller: Caller, pageId: string, id: string, ki
     contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     ext = 'docx';
   } else if (kind === 'excel') {
-    buffer = await excelOf(dto, copy);
+    const sheet = isQualityDoc(pageId) && (await printSourceFor(pageId, id))?.table === 'qms_inspections';
+    buffer = sheet ? await inspectionWorkbook(caller, pageId, id, copy) : isQualityDoc(pageId) ? await qualityWorkbook(dto, copy) : await excelOf(dto, copy);
     contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     ext = 'xlsx';
   } else {

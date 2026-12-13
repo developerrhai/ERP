@@ -1,23 +1,24 @@
-// The three inner tabs of Incoming Quality: Pending Acceptance (usage decision or Return with a comment), Priority
-// (Minor / Major / Critical of the open sheets) and Record Doc. Format.
+// Incoming Quality: the sheet selector (Incoming RM inspection / Supplier ISIR report) and the two inner tabs, Pending
+// Acceptance (usage decision, Hold or Return with a comment) and Record Doc. Format.
 import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useToast } from '../../../components/Toast';
-import { qget, qpost } from '../../../lib/qmsApi';
+import { qget, qlist, qpost } from '../../../lib/qmsApi';
 import { useLoad } from '../../../lib/useLoad';
+import { usePagePermissions } from '../../../lib/usePagePermissions';
 import type { ActionSet } from '../../../types';
 import { dmy, Empty, ErrorBox, PageHead, Pill } from '../../finance/shared';
 import { useFrame } from '../../frame/V40TabFrame';
-import { InspectionPage, SheetEditor } from '../InspectionPages';
-import { STATUS_TONE } from '../Shared';
+import { InspectionPage, InspectionPageBody, resultWord, SheetEditor } from '../InspectionPages';
+import { STATUS_TONE, Tabs } from '../Shared';
 import { RecordFormats } from './RecordFormats';
-import { CommentDialog, messageOf, PRIORITIES, PRIORITY_LABEL, PriorityPill, PrioritySelect } from './shared';
+import { CommentDialog } from './shared';
 
 interface QueueRow {
   id: string;
   number: string;
   docDate: string;
   status: string;
-  priority: string | null;
   result: string | null;
   resultNote: string | null;
   returnComment: string | null;
@@ -28,40 +29,20 @@ interface QueueRow {
   inspectorName: string | null;
 }
 
-function Queue({ mode, actions }: { mode: 'pending' | 'priority'; actions: ActionSet }) {
+function Queue({ actions }: { actions: ActionSet }) {
   const toast = useToast();
   const [tick, setTick] = useState(0);
-  const [filter, setFilter] = useState('');
   const [sheet, setSheet] = useState<string | null>(null);
   const [back, setBack] = useState<QueueRow | null>(null);
   const load = useLoad(() => qget<{ rows: QueueRow[] }>('/incoming/queue'), [tick]);
+  // which of the waiting sheets are on hold
+  const held = useLoad(() => qlist<{ id: string; decision: string | null }>('/inspections', { kind: 'INCOMING', status: 'Submitted', size: 200 }), [tick]);
+  const onHold = new Set((held.data?.rows ?? []).filter((r) => r.decision === 'HOLD').map((r) => r.id));
   const reload = (): void => setTick((n) => n + 1);
-  const all = load.data?.rows ?? [];
-  const pending = mode === 'pending';
-  const rows = pending ? all.filter((r) => r.status === 'Submitted') : all.filter((r) => filter === '' || (filter === 'NONE' ? !r.priority : r.priority === filter));
-  const count = (p: string): number => all.filter((r) => (p === 'NONE' ? !r.priority : r.priority === p)).length;
-  const setPriority = (r: QueueRow, value: string): void => {
-    qpost(`/inspections/${r.id}/priority`, { priority: value || null })
-      .then(() => toast(`${r.number}: priority ${value ? PRIORITY_LABEL[value] : 'cleared'}.`))
-      .catch((e: unknown) => toast(messageOf(e)))
-      .finally(reload);
-  };
+  const rows = (load.data?.rows ?? []).filter((r) => r.status === 'Submitted');
   return (
     <>
-      {pending ? (
-        <p className="qv-note">Submitted sheets waiting for the usage decision. Return sends one back to the inspector and needs a comment.</p>
-      ) : (
-        <div className="qv-switch" role="group" aria-label="Priority">
-          <button type="button" className={`btn${filter === '' ? ' primary' : ''}`} aria-pressed={filter === ''} onClick={() => setFilter('')}>
-            All open ({all.length})
-          </button>
-          {[...PRIORITIES, 'NONE'].map((p) => (
-            <button key={p} type="button" className={`btn${filter === p ? ' primary' : ''}`} aria-pressed={filter === p} onClick={() => setFilter(p)}>
-              {p === 'NONE' ? 'Not set' : PRIORITY_LABEL[p]} ({count(p)})
-            </button>
-          ))}
-        </div>
-      )}
+      <p className="qv-note">Submitted sheets waiting for the usage decision, including lots on hold. Return sends one back to the inspector and needs a comment.</p>
       <ErrorBox message={load.error} />
       <div className="card table-wrap">
         <table className="register-table plain">
@@ -71,9 +52,8 @@ function Queue({ mode, actions }: { mode: 'pending' | 'priority'; actions: Actio
               <th>Date</th>
               <th>Vendor</th>
               <th>Material</th>
-              <th>Lot</th>
-              <th>Priority</th>
-              <th>{pending ? 'Result' : 'Status'}</th>
+              <th>Received Qty</th>
+              <th>Result</th>
               <th>Inspector</th>
               <th>Actions</th>
             </tr>
@@ -92,21 +72,9 @@ function Queue({ mode, actions }: { mode: 'pending' | 'priority'; actions: Actio
                 <td>{r.itemName ?? '—'}</td>
                 <td className="num">{r.lotQty === null ? '—' : Number(r.lotQty).toLocaleString('en-IN')}</td>
                 <td>
-                  {!pending && actions.edit ? (
-                    <PrioritySelect optional label={`Priority of ${r.number}`} value={r.priority ?? ''} onChange={(v) => setPriority(r, v)} />
-                  ) : (
-                    <PriorityPill value={r.priority} />
-                  )}
-                </td>
-                <td>
-                  {pending ? (
-                    <>
-                      {r.result ? <Pill tone={STATUS_TONE[r.result]}>{r.result === 'CONDITIONAL' ? 'Conditional' : r.result === 'ACCEPTED' ? 'Accepted' : 'Rejected'}</Pill> : '—'}
-                      {r.resultNote ? <small className="qv-sub">{r.resultNote}</small> : null}
-                    </>
-                  ) : (
-                    <Pill tone={STATUS_TONE[r.status]}>{r.status}</Pill>
-                  )}
+                  {r.result ? <Pill tone={STATUS_TONE[r.result]}>{resultWord('INCOMING', r.result)}</Pill> : '—'}{' '}
+                  {onHold.has(r.id) ? <Pill tone={STATUS_TONE.HOLD}>Hold</Pill> : null}
+                  {r.resultNote ? <small className="qv-sub">{r.resultNote}</small> : null}
                 </td>
                 <td>{r.inspectorName ?? '—'}</td>
                 <td className="row-actions">
@@ -114,7 +82,7 @@ function Queue({ mode, actions }: { mode: 'pending' | 'priority'; actions: Actio
                     <button type="button" className="btn sm" onClick={() => setSheet(r.id)}>
                       Open
                     </button>
-                    {pending && actions.approve ? (
+                    {actions.approve ? (
                       <>
                         <button type="button" className="btn sm primary" onClick={() => setSheet(r.id)}>
                           Accept / Reject
@@ -128,7 +96,7 @@ function Queue({ mode, actions }: { mode: 'pending' | 'priority'; actions: Actio
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && !load.loading ? <Empty cols={9}>{pending ? 'No sheet is waiting for acceptance.' : 'No open sheet with this priority.'}</Empty> : null}
+            {rows.length === 0 && !load.loading ? <Empty cols={8}>No sheet is waiting for acceptance.</Empty> : null}
           </tbody>
         </table>
       </div>
@@ -163,16 +131,57 @@ function Queue({ mode, actions }: { mode: 'pending' | 'priority'; actions: Actio
   );
 }
 
-const INNER = new Set(['Pending Acceptance', 'Priority', 'Record Doc. Format']);
+const INNER = new Set(['Pending Acceptance', 'Record Doc. Format']);
 
 export function IncomingQuality({ actions }: { actions: ActionSet }) {
   const tab = useFrame()?.tabName ?? '';
+  // the ISIR sheets keep their own permission (qms-supplier); they are offered here to whoever may see them
+  const isir = usePagePermissions('qms-supplier').actions;
+  const [params, setParams] = useSearchParams();
+  const sheet = params.get('sheet') === 'isir' && isir.view ? 'isir' : 'incoming';
   const sub = 'Raw-material inspection sheets. A goods receipt of an item that needs inspection creates the lot; the usage decision releases or blocks the stock.';
-  if (!INNER.has(tab)) return <InspectionPage kinds={['INCOMING']} title="Incoming Quality" sub={sub} actions={actions} />;
+  if (!INNER.has(tab))
+    return (
+      <>
+        {isir.view ? (
+          <Tabs
+            value={sheet}
+            onChange={(v) =>
+              setParams((p) => {
+                const next = new URLSearchParams(p);
+                if (v === 'isir') next.set('sheet', v);
+                else next.delete('sheet');
+                return next;
+              })
+            }
+            tabs={[
+              ['incoming', 'Incoming RM Inspection'],
+              ['isir', 'Supplier ISIR Report'],
+            ]}
+          />
+        ) : null}
+        {sheet === 'isir' ? (
+          <>
+            <p>
+              <Link to="/m/qms-supplier">Supplier scorecards</Link>
+            </p>
+            <InspectionPageBody
+              key="isir"
+              kinds={['ISIR']}
+              title="Supplier ISIR Report"
+              sub="Initial sample inspection reports of supplier parts: dimensions against tolerance, per sample."
+              actions={isir}
+            />
+          </>
+        ) : (
+          <InspectionPage kinds={['INCOMING']} title="Incoming Quality" sub={sub} actions={actions} />
+        )}
+      </>
+    );
   return (
     <div className="qv-page">
       <PageHead title={`Incoming Quality · ${tab}`} sub={sub} />
-      {tab === 'Record Doc. Format' ? <RecordFormats actions={actions} /> : <Queue mode={tab === 'Priority' ? 'priority' : 'pending'} actions={actions} />}
+      {tab === 'Record Doc. Format' ? <RecordFormats actions={actions} /> : <Queue actions={actions} />}
     </div>
   );
 }
