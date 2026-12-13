@@ -82,6 +82,8 @@ export interface PartyAddress {
 export interface Customer extends PartyBase {
   /** our vendor code in the customer's books, printed on invoices */
   vendorCode?: string | null;
+  division?: string | null;
+  paymentTermId?: string | null;
   /** sent by GET /customers/:id */
   addresses?: (PartyAddress & { type: 'BILLING' | 'SHIPPING' })[];
   creditLimit: string | null;
@@ -113,6 +115,12 @@ export interface PartyInput {
   email?: string | null;
   /** "This is a different party": acknowledges WARN duplicates. */
   differentParty?: boolean;
+  /** customers only (CRM / Sales SRS) */
+  division?: string | null;
+  vendorCode?: string | null;
+  contactPerson?: string | null;
+  billingAddress?: PartyAddress;
+  shippingAddress?: PartyAddress;
 }
 
 export interface Paged<T> {
@@ -150,6 +158,8 @@ export interface CustomerEdit {
   tier?: 'A' | 'B' | 'C' | 'D';
   status?: 'ACTIVE' | 'INACTIVE';
   vendorCode?: string | null;
+  division?: string | null;
+  paymentTermId?: string | null;
   /** an empty first line removes the address */
   billingAddress?: PartyAddress;
   shippingAddress?: PartyAddress;

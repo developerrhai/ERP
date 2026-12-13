@@ -159,6 +159,7 @@ import { MyApprovalsPage } from './work/MyApprovalsPage';
 import { V40TabFrame, v40TabsFor } from './frame/V40TabFrame';
 import { DeptMailboxPage } from './work/DeptMailboxPage';
 import { SalesPriceListPage } from './sales/SalesPriceListPage';
+import { ProjectCreationPage } from './crm/ProjectCreationPage';
 import { DepartmentMovementPage, InterplantMovementPage, MaintPartMovementPage, ProcessMovementPage } from './work/MovementRegisterPage';
 import { PlantUnitRoutingPage } from './mfg/RoutePlantUnitRouting';
 import { MfgUnitRoutePage } from './mfg/RouteLivePage';
@@ -274,7 +275,7 @@ function GuardedPage({ user, page, sub }: { user: User; page: PageLookup; sub?: 
       {pageId === 'admin-formats' || pageId === 'dashboard' ? null : (
         <SettingsLauncher pageId={pageId} title={page.item.title} />
       )}
-      {SCREEN_PAGES.has(pageId) || pageId === 'dashboard' || pageId === 'qms-dashboard' ? null : (
+      {SCREEN_PAGES.has(pageId) || pageId === 'dashboard' || pageId === 'qms-dashboard' || pageId === 'sales-projects' ? null : (
         <ActionBar actions={perms.actions} mode="page" pageId={pageId} />
       )}
       {v40TabsFor(pageId).length > 0 ? (
@@ -869,6 +870,8 @@ function PageBody({
       return <CertificatesPage actions={actions} />;
     case 'hr-offer-letter':
       return <LettersPage />;
+    case 'sales-projects':
+      return <ProjectCreationPage actions={actions} />;
     case 'sales-enquiries':
       return <SalesEnquiriesPage actions={actions} />;
     case 'ops-order-360':

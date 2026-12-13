@@ -4,17 +4,15 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
-import { saveBlob, spineApi, type Enquiry, type Gate, type ProjectOption, ENQUIRY_SOURCES } from '../../lib/spineApi';
+import { saveBlob, spineApi, type Enquiry, type Gate, type ProjectOption } from '../../lib/spineApi';
 import { useLoad } from '../../lib/useLoad';
 import { usePagePermissions } from '../../lib/usePagePermissions';
 import { Combobox, DateField } from '../../ui/components';
-import { lookupItems, type Ref } from '../../lib/inventoryApi';
-import { lookupCustomers, type Option, lookupSalespeople, salesOnly } from '../../lib/scmApi';
-import { Modal } from '../../components/Modal';
-import { LookupCombo } from '../procurement/DocPage';
+import { lookupCustomers } from '../../lib/scmApi';
 import type { ActionSet } from '../../types';
 import { V40Register } from '../sales/V40Register';
 import { EnquiryDialog } from './EnquiryDialog';
+import { RfqForm } from '../crm/RfqForm';
 
 const errText = (e: unknown): string => {
   if (e instanceof ApiError) {
@@ -134,23 +132,6 @@ export function SalesEnquiriesPage({ actions }: { actions?: ActionSet } = {}) {
   );
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    prospectName: '',
-    product: '',
-    qty: '',
-    projectTemplate: '',
-    customerId: '',
-    itemId: '',
-    contact: '',
-    requiredDate: '',
-    application: '',
-    source: '',
-    assignedToId: '',
-    priceDiscussion: '',
-    nextFollowUp: '',
-    remarks: '',
-  });
-  const people = useLoad(() => (adding ? lookupSalespeople() : Promise.resolve([])), [adding]);
   const [lost, setLost] = useState<Enquiry | null>(null);
   const [reason, setReason] = useState('');
   // an enquiry line is free text with no HSN, so the GST rate is asked for here
@@ -232,10 +213,10 @@ export function SalesEnquiriesPage({ actions }: { actions?: ActionSet } = {}) {
     <div className="dash-page">
       <div className="page-head">
         <div>
-          <h1>Sales Enquiries</h1>
+          <h1>RFQ (Request for Quotation)</h1>
           <p className="muted">
-            Qualify an enquiry, make a quotation, start a project for a new product, then win or
-            lose it.
+            Record what the customer asked for with their drawings, make the quotation from it,
+            then mark it won or lost.
           </p>
         </div>
         <button type="button" className="btn primary" onClick={() => setAdding(true)}>
@@ -428,7 +409,7 @@ export function SalesEnquiriesPage({ actions }: { actions?: ActionSet } = {}) {
                 ))}
                 {!list.loading && (list.data ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={7}>No enquiries yet. Press Add.</td>
+                    <td colSpan={7}>No RFQs yet. Press Add.</td>
                   </tr>
                 ) : null}
               </tbody>
@@ -445,155 +426,15 @@ export function SalesEnquiriesPage({ actions }: { actions?: ActionSet } = {}) {
         />
       ) : null}
       {adding ? (
-        <Modal
-          title="New enquiry"
-          sub="Choose a customer or type a new prospect, then say what they asked for."
+        <RfqForm
           onClose={() => setAdding(false)}
-          footer={
-            <>
-              <button type="button" className="btn" onClick={() => setAdding(false)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() =>
-                  void run(
-                    () =>
-                      spineApi
-                        .addEnquiry({
-                          customerId: form.customerId || null,
-                          itemId: form.itemId || null,
-                          prospectName: form.customerId ? null : form.prospectName || null,
-                          product: form.product,
-                          contact: form.contact || null,
-                          application: form.application || null,
-                          requiredDate: form.requiredDate || null,
-                          qty: form.qty ? Number(form.qty) : null,
-                          projectTemplate: form.projectTemplate || null,
-                          source: form.source || null,
-                          assignedToId: form.assignedToId || null,
-                          priceDiscussion: form.priceDiscussion || null,
-                          nextFollowUp: form.nextFollowUp || null,
-                          remarks: form.remarks || null,
-                        })
-                        .then(() => {
-                          setAdding(false);
-                          setForm({
-                            prospectName: '',
-                            product: '',
-                            qty: '',
-                            projectTemplate: '',
-                            customerId: '',
-                            itemId: '',
-                            contact: '',
-                            requiredDate: '',
-                            application: '',
-                            source: '',
-                            assignedToId: '',
-                            priceDiscussion: '',
-                            nextFollowUp: '',
-                            remarks: '',
-                          });
-                        }),
-                    'Enquiry saved.',
-                  )
-                }
-              >
-                Save
-              </button>
-            </>
-          }
-        >
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="enq-cust">Customer (from the Customer master)</label>
-              <LookupCombo<Option>
-                id="enq-cust"
-                value={form.customerId}
-                search={lookupCustomers}
-                label={(o) => o.label}
-                onPick={(o) => setForm({ ...form, customerId: o?.id ?? '' })}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-prospectname">Or a new prospect's name</label>
-              <input id="enq-prospectname" disabled={!!form.customerId} value={form.prospectName} onChange={(e) => setForm({ ...form, prospectName: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-contact">Contact person</label>
-              <input id="enq-contact" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-item">Product (from the Item master)</label>
-              <LookupCombo<Ref>
-                id="enq-item"
-                value={form.itemId}
-                search={lookupItems}
-                label={(o) => `${o.code} · ${o.name}`}
-                onPick={(o) => setForm({ ...form, itemId: o?.id ?? '', product: o && o.name ? o.name : form.product })}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-product">Product description</label>
-              <input id="enq-product" placeholder="Filled from the item; type it for a new product" value={form.product} onChange={(e) => setForm({ ...form, product: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-application">Application</label>
-              <input id="enq-application" value={form.application} onChange={(e) => setForm({ ...form, application: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-qty">Quantity</label>
-              <input id="enq-qty" inputMode="decimal" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-requireddate">Expected delivery date</label>
-              <input id="enq-requireddate" type="date" value={form.requiredDate} onChange={(e) => setForm({ ...form, requiredDate: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-source">Source</label>
-              <select id="enq-source" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>
-                <option value="">Not set</option>
-                {ENQUIRY_SOURCES.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="enq-owner">Sales person</label>
-              <select id="enq-owner" value={form.assignedToId} onChange={(e) => setForm({ ...form, assignedToId: e.target.value })}>
-                <option value="">Not assigned</option>
-                {salesOnly(people.data ?? [], form.assignedToId).map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="enq-pricediscussion">Price discussion</label>
-              <input id="enq-pricediscussion" placeholder="Target price, quoted range ..." value={form.priceDiscussion} onChange={(e) => setForm({ ...form, priceDiscussion: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-nextfollowup">Next follow-up</label>
-              <input id="enq-nextfollowup" type="date" value={form.nextFollowUp} onChange={(e) => setForm({ ...form, nextFollowUp: e.target.value })} />
-            </div>
-            <div className="field">
-              <label htmlFor="enq-template">New product template</label>
-              <select id="enq-template" value={form.projectTemplate} onChange={(e) => setForm({ ...form, projectTemplate: e.target.value })}>
-                <option value="">None (ordinary enquiry)</option>
-                <option value="BLDC">BLDC motor</option>
-                <option value="SPPM">SPPM machine</option>
-                <option value="CUSTOM">Custom</option>
-              </select>
-            </div>
-            <div className="field field-wide">
-              <label htmlFor="enq-remarks">Remarks</label>
-              <textarea id="enq-remarks" rows={2} maxLength={1000} value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
-            </div>
-          </div>
-          <p className="muted">Documents (drawings, specifications) are attached with the Docs button after the enquiry is saved.</p>
-        </Modal>
+          onSaved={(id) => {
+            setAdding(false);
+            list.reload();
+            // open it at once: the parts and uploaded drawings are shown on the record
+            setOpenId(id);
+          }}
+        />
       ) : null}
       {quoting ? (
         <div
@@ -605,8 +446,7 @@ export function SalesEnquiriesPage({ actions }: { actions?: ActionSet } = {}) {
           <div className="modal">
             <h2>Quotation for {quoting.number}</h2>
             <p className="muted">
-              {quoting.product} has no HSN code, so its GST rate cannot be looked up. Enter the GST
-              % to charge.
+              {quoting.product}: enter the GST % to charge. You can change it line by line in the quotation.
             </p>
             <label>
               GST % (0 to 28)

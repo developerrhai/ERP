@@ -12,7 +12,7 @@ export interface Scanner {
   scan(buffer: Buffer, detectedType: AllowedKind): Promise<ScanResult>;
 }
 
-export type AllowedKind = 'pdf' | 'png' | 'jpg' | 'xlsx' | 'docx' | 'csv' | 'xls' | 'doc' | 'txt';
+export type AllowedKind = 'pdf' | 'png' | 'jpg' | 'xlsx' | 'docx' | 'csv' | 'xls' | 'doc' | 'txt' | 'dwg' | 'dxf' | 'step';
 
 export interface KindInfo {
   mime: string;
@@ -36,6 +36,10 @@ export const ALLOWED_KINDS: Readonly<Record<AllowedKind, KindInfo>> = {
   xls: { mime: 'application/vnd.ms-excel', extensions: ['xls'] },
   doc: { mime: 'application/msword', extensions: ['doc'] },
   txt: { mime: 'text/plain', extensions: ['txt'] },
+  // customer drawings (CRM / Sales SRS): AutoCAD and STEP files, checked by their own signatures
+  dwg: { mime: 'application/acad', extensions: ['dwg'] },
+  dxf: { mime: 'application/dxf', extensions: ['dxf'] },
+  step: { mime: 'application/step', extensions: ['step', 'stp'] },
 };
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -67,6 +71,9 @@ export function sniffKind(buffer: Buffer, extension: string): AllowedKind | null
   }
   if (extension === 'csv' && looksLikeText(buffer)) return 'csv';
   if (extension === 'txt' && looksLikeText(buffer)) return 'txt';
+  if (extension === 'dwg' && /^AC10\d\d/.test(buffer.subarray(0, 6).toString('latin1'))) return 'dwg';
+  if (extension === 'dxf' && looksLikeText(buffer) && buffer.subarray(0, 4096).includes('SECTION')) return 'dxf';
+  if ((extension === 'step' || extension === 'stp') && buffer.subarray(0, 12).toString('latin1') === 'ISO-10303-21') return 'step';
   return null;
 }
 

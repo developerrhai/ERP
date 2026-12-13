@@ -81,9 +81,9 @@ export interface DocumentRow {
   createdBy: { id: string; name: string } | null;
 }
 
-export const DOC_TYPES = ['GENERAL', 'INVOICE', 'CONTRACT', 'CERTIFICATE', 'DRAWING', 'POD', 'OTHER'];
+export const DOC_TYPES = ['GENERAL', 'INVOICE', 'CONTRACT', 'CERTIFICATE', 'DRAWING', 'POD', 'SPEC', 'NDA', 'VENDOR_REG', 'OTHER'];
 export const MAX_FILE_MB = 10;
-export const ACCEPT = '.pdf,.png,.jpg,.jpeg,.xlsx,.xls,.docx,.doc,.csv,.txt';
+export const ACCEPT = '.pdf,.png,.jpg,.jpeg,.xlsx,.xls,.docx,.doc,.csv,.txt,.dwg,.dxf,.step,.stp';
 
 const docsBase = (pageId: string, id: string) =>
   `${base(pageId)}/records/${encodeURIComponent(id)}/documents`;

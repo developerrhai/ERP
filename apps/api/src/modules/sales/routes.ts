@@ -50,6 +50,7 @@ import {
   gstTypeFor,
 } from './docs-service';
 import { poBalance } from './po-balance';
+import { mountHandoverRoutes } from './handover-routes';
 import { pageInfo } from '../../core/registry';
 import { SALES_V40_PAGES, noSourceColumns, runV40Summary, salesV40View } from './v40-views';
 import {
@@ -768,6 +769,8 @@ export function createSalesRouter(): Router {
       itemId: uuid,
       description: z.string().max(300).nullish(),
       partNo: z.string().max(60).nullish(),
+      // the PO number of this line, when the customer's PO number differs from the order's
+      customerPoNo: z.string().max(60).nullish(),
       colour: z.string().max(60).nullish(),
       hsnSac: z.string().max(8).nullish(),
       qty: lineQty,
@@ -1365,5 +1368,6 @@ export function createSalesRouter(): Router {
       }),
     ),
   );
+  mountHandoverRoutes(router);
   return router;
 }

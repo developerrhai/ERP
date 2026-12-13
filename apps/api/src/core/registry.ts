@@ -567,6 +567,13 @@ export const PHASE_ADDED_PAGES: readonly {
     purpose: 'Plant routing, BOM and material approval and material transfer between plants.',
   },
   {
+    id: 'sales-projects',
+    title: 'Project Creation',
+    family: 'Sales',
+    after: 'sales-orders',
+    purpose: 'Create the project of an approved customer PO and fill its CONWIP card (SAI/CONWIP/01).',
+  },
+  {
     id: 'sales-enquiries',
     title: 'Sales Enquiries',
     family: 'Sales',
@@ -982,7 +989,23 @@ export const registry = loadRegistry();
 
 /** Pages that stay reachable by their records but are not offered in any menu (owner, QA Dec 2026): there is no
  *  Engineering department, and Engineering Change Orders is not part of the demo ERP. */
-export const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set(['dept-work-engineering', 'dept-inbox-engineering', 'mfg-ecn']);
+export const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set([
+  'dept-work-engineering',
+  'dept-inbox-engineering',
+  'mfg-ecn',
+  // CRM / Sales SRS: the client has a handful of fixed customers and no sales team. These screens leave the menu; they
+  // still open by their address, keep their data and their permissions, so no link or flow breaks.
+  'crm-leads',
+  'crm-opportunities',
+  'crm-pipeline',
+  'crm-followups',
+  'crm-meetings',
+  'crm-customer360',
+  'crm-feedback',
+  'crm-sources',
+  'dept-work-sales',
+  'sales-pricelist',
+]);
 
 /** A menu entry whose content now sits inside other Quality pages. It is dropped only for somebody who has one of those
  *  pages, so a role that holds the old page alone keeps its way in. The page itself stays reachable by its address. */

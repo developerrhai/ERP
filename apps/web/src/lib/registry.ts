@@ -13,6 +13,9 @@ const TITLE_OVERRIDES: Readonly<Record<string, string>> = {
   'admin-company': 'Company Master',
   'admin-branches': 'Unit Master',
   'qms-final': 'PDI Report',
+  // CRM / Sales SRS: the names the client uses
+  'sales-quotations': 'Quotation',
+  'sales-orders': 'Customer PO',
 };
 
 /**
@@ -521,8 +524,15 @@ const PHASE_ADDED_PAGES = [
     purpose: 'Plant routing, BOM and material approval and material transfer between plants.',
   },
   {
+    id: 'sales-projects',
+    title: 'Project Creation',
+    family: 'Sales',
+    after: 'sales-orders',
+    purpose: 'Create the project of an approved customer PO and fill its CONWIP card (SAI/CONWIP/01).',
+  },
+  {
     id: 'sales-enquiries',
-    title: 'Sales Enquiries',
+    title: 'RFQ',
     family: 'Sales',
     after: 'sales-orders',
     purpose: 'Customer enquiries: qualify, make a quotation, start a project, win or lose.',
@@ -883,6 +893,38 @@ export function menuOrder<T extends { id: string }>(items: T[]): T[] {
   const isInbox = (i: T): boolean => i.id.startsWith('dept-inbox-') && kept.some((k) => k.id.startsWith('dept-work-'));
   return [...kept.filter(isInbox), ...kept.filter((i) => !isInbox(i))];
 }
+
+/** CRM and Sales are one menu section (client SRS), in the order the work is done. Permissions keep the two families. */
+export const CRM_SALES = 'CRM / Sales';
+const CRM_SALES_ORDER = ['master-customers', 'sales-enquiries', 'sales-quotations', 'sales-orders', 'sales-projects'];
+
+export function mergeCrmSales<F extends { name: string }, I extends { id: string }>(
+  families: F[],
+  itemsOf: (f: F) => I[],
+  withItems: (f: F, name: string, items: I[]) => F,
+): F[] {
+  const mine = families.filter((f) => f.name === 'CRM' || f.name === 'Sales');
+  const first = mine[0];
+  if (!first) return families;
+  const rank = (i: I): number => {
+    const at = CRM_SALES_ORDER.indexOf(i.id);
+    return at < 0 ? CRM_SALES_ORDER.length : at;
+  };
+  // sort is stable: the other pages keep the order they had
+  const items = mine.flatMap(itemsOf).sort((a, b) => rank(a) - rank(b));
+  const merged = withItems(first, CRM_SALES, items);
+  return families.flatMap((f) => (f === first ? [merged] : mine.includes(f) ? [] : [f]));
+}
+
+/**
+ * CRM / Sales screens the client does not use (no sales team, a handful of fixed customers). The server leaves them out
+ * of the menu (api core/registry HIDDEN_FROM_MENU); they stay in this registry, so their addresses and links still open.
+ * This list only keeps them from flashing in the sidebar before the server's menu has arrived.
+ */
+export const CRM_SALES_HIDDEN: ReadonlySet<string> = new Set([
+  'crm-leads', 'crm-opportunities', 'crm-pipeline', 'crm-followups', 'crm-meetings', 'crm-customer360',
+  'crm-feedback', 'crm-sources', 'dept-work-sales', 'sales-pricelist',
+]);
 
 const DEPT_INBOX_ITEMS = [
   { id: 'dept-inbox-administration', title: 'Administration Inbox (0)' },

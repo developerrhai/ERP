@@ -158,6 +158,31 @@ async function moveSpec(projectId: string, specId: string, from: string, to: str
   return r[0];
 }
 
+interface EnquiryLine { itemId?: string | null | undefined; partNo?: string | null | undefined; description: string; qty: number }
+interface EnquiryInput { lines?: EnquiryLine[] | undefined; enqDate?: string | undefined }
+
+/** The header product and quantity of an RFQ with line items: the first part (and how many more) and the total. */
+function headerOfLines(b: EnquiryInput): { product?: string; qty?: number; itemId?: string | null } {
+  const first = b.lines?.[0];
+  if (!first) return {};
+  const more = b.lines!.length - 1;
+  return {
+    product: `${first.description}${more ? ` (+${more} more)` : ''}`.slice(0, 200),
+    qty: b.lines!.reduce((s, l) => s + l.qty, 0),
+    itemId: first.itemId ?? null,
+  };
+}
+
+async function saveEnquiryLines(db: unknown, enquiryId: string, lines: EnquiryLine[] | undefined): Promise<void> {
+  if (!lines) return;
+  await query(db as never, `DELETE FROM sales_enquiry_lines WHERE enquiry_id = $1::uuid RETURNING id`, enquiryId);
+  let n = 0;
+  for (const l of lines) {
+    n += 1;
+    await query(db as never, `INSERT INTO sales_enquiry_lines (enquiry_id, line_no, item_id, part_no, description, qty) VALUES ($1::uuid,$2::int,$3::uuid,$4,$5,$6::numeric) RETURNING id`, enquiryId, n, l.itemId ?? null, l.partNo || null, l.description, l.qty);
+  }
+}
+
 export const spineService = {
   // ---------------------------------------------------------------- gate templates / gates
   async templates() {
@@ -632,8 +657,10 @@ export const spineService = {
     const rows = await query(prisma, `SELECT e.*, c.name AS customer_name, u.name AS assigned_to FROM sales_enquiries e LEFT JOIN customers c ON c.id = e.customer_id LEFT JOIN users u ON u.id = e.assigned_to_id WHERE ${where} ORDER BY e.created_at DESC LIMIT ${size} OFFSET ${off}`, ...args);
     return { rows, total };
   },
-  async createEnquiry(caller: Caller, b: { customerId?: string | null; itemId?: string | null; prospectName?: string | null; contact?: string | null; product: string; application?: string | null; qty?: number | null; requiredDate?: string | null; source?: string | null; assignedToId?: string | null; projectTemplate?: 'BLDC' | 'SPPM' | 'CUSTOM' | null; priceDiscussion?: string | null; nextFollowUp?: string | null; remarks?: string | null; unitId?: string }): Promise<Row> {
+  async createEnquiry(caller: Caller, input: EnquiryInput & { customerId?: string | null; itemId?: string | null; prospectName?: string | null; contact?: string | null; product?: string; application?: string | null; qty?: number | null; requiredDate?: string | null; source?: string | null; assignedToId?: string | null; projectTemplate?: 'BLDC' | 'SPPM' | 'CUSTOM' | null; priceDiscussion?: string | null; nextFollowUp?: string | null; remarks?: string | null; unitId?: string }): Promise<Row> {
+    const b = { ...input, ...headerOfLines(input) };
     if (!b.customerId && !b.prospectName?.trim()) throw Errors.validation({ prospectName: 'Choose a customer or type the prospect name.' });
+    if (!b.product?.trim()) throw Errors.validation({ product: 'Add at least one part with a description.' });
     const unitId = b.unitId ?? caller.ctx.unitId ?? '';
     if (!caller.ctx.unitIds.includes(unitId)) throw Errors.forbidden();
     return prisma.$transaction(async (tx) => {
@@ -646,6 +673,8 @@ export const spineService = {
         unitId, caller.ctx.fyId, number, b.customerId ?? null, b.prospectName ?? null, b.contact ?? null, b.product, b.application ?? null, b.qty ?? null, b.requiredDate ?? null, b.source ?? null, b.assignedToId ?? null, b.projectTemplate ?? null, caller.auth.user.id, b.itemId ?? null,
         b.priceDiscussion ?? null, b.nextFollowUp ?? null, b.remarks ?? null,
       );
+      await saveEnquiryLines(tx, S(r[0]!.id), b.lines);
+      if (b.enqDate) await query(tx, `UPDATE sales_enquiries SET enq_date = $2::date WHERE id = $1::uuid RETURNING id`, S(r[0]!.id), b.enqDate);
       await recordAudit({ action: 'enquiry.created', actorId: caller.auth.user.id, targetType: 'sales_enquiry', targetId: S(r[0]!.id), detail: { pageId: 'sales-enquiries', code: number, number, unitId, product: b.product } }, tx);
       if (b.assignedToId) await notificationService.notify(tx, [b.assignedToId], { type: 'sales.enquiry_assigned', title: `Enquiry ${number} assigned to you`, body: b.product, link: '/m/sales-enquiries', entityType: 'sales_enquiry', entityId: S(r[0]!.id), dedupeKey: `enq:${S(r[0]!.id)}:assigned` });
       return r[0]!;
@@ -655,9 +684,10 @@ export const spineService = {
   async updateEnquiry(
     caller: Caller,
     id: string,
-    b: { customerId?: string | null; itemId?: string | null; prospectName?: string | null; contact?: string | null; product?: string; application?: string | null; qty?: number | null; requiredDate?: string | null; source?: string | null; assignedToId?: string | null; projectTemplate?: 'BLDC' | 'SPPM' | 'CUSTOM' | null; priceDiscussion?: string | null; nextFollowUp?: string | null; remarks?: string | null },
+    input: EnquiryInput & { customerId?: string | null; itemId?: string | null; prospectName?: string | null; contact?: string | null; product?: string; application?: string | null; qty?: number | null; requiredDate?: string | null; source?: string | null; assignedToId?: string | null; projectTemplate?: 'BLDC' | 'SPPM' | 'CUSTOM' | null; priceDiscussion?: string | null; nextFollowUp?: string | null; remarks?: string | null },
     version?: number,
   ): Promise<Row> {
+    const b = { ...input, ...headerOfLines(input) };
     const before = await spineService.enquiry(caller, id);
     if (!['New', 'Qualified'].includes(S(before.status))) throw Errors.conflict(`A ${S(before.status)} enquiry cannot be edited.`);
     if (version !== undefined && Number(before.version) !== version) throw Errors.conflict('This enquiry was changed by someone else. Reload it and try again.');
@@ -682,6 +712,8 @@ export const spineService = {
       next.remarks ?? null,
     );
     if (!r[0]) throw Errors.conflict('This enquiry was changed by someone else. Reload it and try again.');
+    if (b.lines) await saveEnquiryLines(prisma, id, b.lines);
+    if (b.enqDate) await query(prisma, `UPDATE sales_enquiries SET enq_date = $2::date WHERE id = $1::uuid RETURNING id`, id, b.enqDate);
     const changed: Record<string, { from: unknown; to: unknown }> = {};
     for (const k of ['customer_id', 'prospect_name', 'contact', 'product', 'application', 'qty', 'required_date', 'source', 'assigned_to_id', 'project_template', 'price_discussion', 'next_follow_up', 'remarks']) {
       if (JSON.stringify(before[k] ?? null) !== JSON.stringify(r[0][k] ?? null)) changed[k] = { from: before[k] ?? null, to: r[0][k] ?? null };
@@ -694,7 +726,8 @@ export const spineService = {
     if (!e || !caller.ctx.unitIds.includes(S(e.unit_id))) throw Errors.notFound('Enquiry not found.');
     // open, edit, qualify, quote, project, won and lost all load the enquiry here: an "own records" role may not reach another user's
     if ((await ownEnquiriesOnly(caller)) && S(e.created_by_id) !== caller.auth.userId) throw Errors.notFound('Enquiry not found.');
-    return e;
+    const lines = await query(prisma, `SELECT l.item_id::text AS "itemId", l.part_no AS "partNo", l.description, l.qty::text AS qty FROM sales_enquiry_lines l WHERE l.enquiry_id = $1::uuid ORDER BY l.line_no`, id);
+    return { ...e, lines };
   },
   async setEnquiryStatus(caller: Caller, id: string, status: 'Qualified' | 'Won', ): Promise<Row> {
     await spineService.enquiry(caller, id);
@@ -744,9 +777,18 @@ export const spineService = {
     const hits = await query(prisma, `SELECT id::text AS id, base_uom FROM items WHERE deleted_at IS NULL AND status = 'ACTIVE' AND (lower(name) = lower($1) OR lower(code) = lower($1)) LIMIT 2`, S(e.product).trim());
     const item = hits.length === 1 ? hits[0]! : null;
     try {
+      // every RFQ part becomes a quotation line; a part that is in the Item master (by item, code or name) keeps its item
+      const rfqLines = (e.lines ?? []) as Row[];
+      const quoteLines = [];
+      for (const l of rfqLines) {
+        const found = await query(prisma, `SELECT id::text AS id, base_uom FROM items WHERE deleted_at IS NULL AND status = 'ACTIVE' AND (id = $1::uuid OR lower(code) = lower($2) OR lower(name) = lower($3)) ORDER BY (id = $1::uuid) DESC NULLS LAST, (lower(code) = lower($2)) DESC NULLS LAST LIMIT 1`, l.itemId ?? null, S(l.partNo).trim(), S(l.description).trim());
+        const it = found[0];
+        const partNo = S(l.partNo).trim();
+        quoteLines.push({ itemId: it ? S(it.id) : null, description: S(l.description), partNo: partNo || null, qty: N(l.qty) || 1, uom: it ? S(it.base_uom) : 'Nos', ...(it ? {} : { rate: 0 }), gstPct: String(b.gstPct) });
+      }
       const q = await quotationCrud.create(caller, {
         header: { customerId: e.customer_id, notes: `From enquiry ${S(e.number)}` },
-        lines: [{ itemId: item ? S(item.id) : null, description: S(e.product), qty: N(e.qty) || 1, uom: item ? S(item.base_uom) : 'Nos', ...(item ? {} : { rate: 0 }), gstPct: String(b.gstPct) }],
+        lines: quoteLines.length ? quoteLines : [{ itemId: item ? S(item.id) : null, description: S(e.product), qty: N(e.qty) || 1, uom: item ? S(item.base_uom) : 'Nos', ...(item ? {} : { rate: 0 }), gstPct: String(b.gstPct) }],
       } as never);
       const qid = S((q as { id?: string }).id);
       await query(prisma, `UPDATE sales_enquiries SET quotation_id = $2::uuid WHERE id = $1::uuid`, id, qid);

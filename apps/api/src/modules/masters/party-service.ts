@@ -50,6 +50,11 @@ export interface CustomerInput extends PartyInput {
   creditLimit?: number | string | null;
   creditDays?: number | null;
   tier?: 'A' | 'B' | 'C' | 'D';
+  division?: string | null;
+  vendorCode?: string | null;
+  contactPerson?: string | null;
+  billingAddress?: AddressInput | undefined;
+  shippingAddress?: AddressInput | undefined;
 }
 
 export interface SupplierInput extends PartyInput {
@@ -152,6 +157,7 @@ export interface CustomerUpdateInput {
   tier?: 'A' | 'B' | 'C' | 'D' | undefined;
   status?: 'ACTIVE' | 'INACTIVE' | undefined;
   vendorCode?: string | null | undefined;
+  division?: string | null | undefined;
   billingAddress?: AddressInput | undefined;
   shippingAddress?: AddressInput | undefined;
 }
@@ -212,6 +218,7 @@ export const partyService = {
       if (input.tier !== undefined) data.tier = input.tier;
       if (input.status !== undefined) data.status = input.status;
       if (input.vendorCode !== undefined) data.vendorCode = input.vendorCode || null;
+      if (input.division !== undefined) data.division = input.division || null;
       if (input.billingAddress) await saveAddress(tx, id, cur.stateCode, 'BILLING', input.billingAddress);
       if (input.shippingAddress) await saveAddress(tx, id, cur.stateCode, 'SHIPPING', input.shippingAddress);
       const updated = await tx.customer.update({ where: { id }, data });
@@ -268,10 +275,20 @@ export const partyService = {
           creditDays: input.creditDays ?? null,
           tier: input.tier ?? 'C',
           approvalStatus: needsApproval ? 'PENDING' : 'APPROVED',
+          division: input.division || null,
+          vendorCode: input.vendorCode || null,
           createdById: caller.auth.userId,
           updatedById: caller.auth.userId,
         },
       });
+      // the mobile and email typed on the Add form become the first contact person (they used to be dropped)
+      if (input.mobile || input.email) {
+        await tx.customerContact.create({
+          data: { customerId: created.id, name: (input.contactPerson || input.name).trim().slice(0, 100), mobile: input.mobile || null, email: input.email || null, isPrimary: true },
+        });
+      }
+      if (input.billingAddress?.line1) await saveAddress(tx, created.id, id.stateCode, 'BILLING', input.billingAddress);
+      if (input.shippingAddress?.line1) await saveAddress(tx, created.id, id.stateCode, 'SHIPPING', input.shippingAddress);
       await recordAudit(
         {
           action: 'CUSTOMER_CREATED',

@@ -142,15 +142,33 @@ export const FU_CFG: DocCfg = {
   add: '＋ New Follow-up',
   noEditStatuses: ['Done', 'Cancelled'],
   columns: [
+    { key: 'number', label: 'Follow-up No' },
     { key: 'title', label: 'Task' },
     { key: 'customerName', label: 'Customer' },
-    { key: 'dueAt', label: 'Due', fmt: 'date' },
-    { key: 'outcome', label: 'Outcome' },
+    { key: 'kind', label: 'Channel' },
+    { key: 'dueAt', label: 'Due Date & Time', fmt: 'date' },
+    { key: 'status', label: 'Status' },
   ],
   header: [
+    { key: 'number', label: 'Follow-up No', type: 'text', readOnly: true, placeholder: 'Given automatically when saved' },
     { key: 'title', label: 'Task', type: 'text', required: true },
     { key: 'customerId', label: 'Customer', type: 'customer' },
-    { key: 'dueAt', label: 'Due on', type: 'date', required: true },
+    { key: 'relatedId', label: 'Lead', type: 'lead', clearable: true },
+    { key: 'assignedToId', label: 'Owner', type: 'user' },
+    { key: 'dueAt', label: 'Due Date & Time', type: 'datetime', required: true },
+    {
+      key: 'kind',
+      label: 'Channel',
+      type: 'select',
+      def: 'Call',
+      options: [
+        ['Call', 'Call'],
+        ['Meeting', 'Meeting'],
+        ['Email', 'Email'],
+        ['WhatsApp', 'WhatsApp'],
+      ],
+    },
+    { key: 'status', label: 'Status', type: 'text', readOnly: true, def: 'Open' },
   ],
   more: [
     [
@@ -280,16 +298,23 @@ export const FB_CFG: DocCfg = {
   add: '＋ New Feedback',
   noEditStatuses: ['Closed'],
   columns: [
+    { key: 'number', label: 'Feedback No' },
     { key: 'customerName', label: 'Customer' },
-    { key: 'rating', label: 'Score' },
+    { key: 'rating', label: 'Score (0-10)' },
     { key: 'category', label: 'About' },
     { key: 'comment', label: 'Comment' },
+    { key: 'status', label: 'Status' },
   ],
   header: [
+    { key: 'number', label: 'Feedback No', type: 'text', readOnly: true, placeholder: 'Given automatically when saved' },
+    { key: 'givenOn', label: 'Date', type: 'text', readOnly: true, placeholder: 'Today, when saved' },
     { key: 'customerId', label: 'Customer', type: 'customer', required: true },
     { key: 'rating', label: 'Score (0-10)', type: 'number', required: true },
     { key: 'category', label: 'About', type: 'text', def: 'General' },
     { key: 'comment', label: 'Comment', type: 'text' },
+    { key: 'npsScore', label: 'NPS Score', type: 'text', readOnly: true, placeholder: 'Worked out from the score' },
+    { key: 'actionNote', label: 'Action Taken', type: 'text', readOnly: true, placeholder: 'Typed when the feedback is closed' },
+    { key: 'status', label: 'Status', type: 'text', readOnly: true, def: 'New' },
   ],
   more: [
     ['status', 'Start review', 'New', false, { body: { status: 'In review' } }],
@@ -371,8 +396,8 @@ export const CRFQ_CFG: DocCfg = {
 
 export const SQ_CFG: DocCfg = {
   pageId: 'sales-quotations',
-  title: 'Sales Quotations',
-  sub: 'Quotes to customers. After approval, record the customer’s decision, then make the sales order.',
+  title: 'Quotation',
+  sub: 'Quotes to customers, with BOM and costing. After approval, record the customer’s decision, then make the customer PO.',
   path: '/sales/quotations',
   add: '＋ New Quotation',
   itemPicker: true,
@@ -431,6 +456,7 @@ export const SQ_CFG: DocCfg = {
   lines: [
     { key: 'itemId', label: 'Item', type: 'item' },
     { key: 'description', label: 'Description', type: 'text' },
+    { key: 'partNo', label: 'Part no.', type: 'text' },
     { key: 'qty', label: 'Quantity', type: 'number', required: true },
     { key: 'uom', label: 'Unit', type: 'text' },
     { key: 'hsnSac', label: 'HSN/SAC (blank = item master)', type: 'text' },
@@ -467,7 +493,7 @@ export const SQ_CFG: DocCfg = {
     ],
     [
       'to-order',
-      'Make sales order',
+      'Make customer PO',
       'Approved',
       false,
       { ask: [{ key: 'customerPoNo', label: 'Client PO number (needed to submit the order)', type: 'text' }] },
@@ -477,10 +503,10 @@ export const SQ_CFG: DocCfg = {
 
 export const SO_CFG: DocCfg = {
   pageId: 'sales-orders',
-  title: 'Sales Orders',
-  sub: 'Orders from customers. The credit limit is checked when you submit.',
+  title: 'Customer PO',
+  sub: 'The customer’s purchase orders (our sales orders). The credit limit is checked when you submit.',
   path: '/sales/orders',
-  add: '＋ New Sales Order',
+  add: '＋ New Customer PO',
   itemPicker: true,
   wrapLines: true,
   columns: [
@@ -491,6 +517,7 @@ export const SO_CFG: DocCfg = {
   ],
   header: [
     { key: 'customerId', label: 'Customer', type: 'customer', required: true },
+    { key: 'quotationId', label: 'Linked quotation', type: 'ref', refPath: '/sales/quotations', refLabel: ['number', 'customerName'], clearable: true },
     { key: 'customerPoNo', label: 'Client PO number', type: 'text', required: true },
     { key: 'customerPoDate', label: 'Customer PO date', type: 'date' },
     { key: 'orderDate', label: 'Order date', type: 'date' },
@@ -500,6 +527,7 @@ export const SO_CFG: DocCfg = {
     { key: 'notes', label: 'Notes', type: 'text' },
   ],
   lines: [
+    { key: 'customerPoNo', label: 'PO no. of this line (if different)', type: 'text' },
     { key: 'itemId', label: 'Item', type: 'item', required: true },
     { key: 'description', label: 'Description', type: 'text' },
     { key: 'partNo', label: 'Part no.', type: 'text' },

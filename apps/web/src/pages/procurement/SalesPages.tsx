@@ -30,6 +30,7 @@ import { DocPage, LookupCombo, RecordBar } from './DocPage';
 import { V40Register } from '../sales/V40Register';
 import { BillingBranch, type Branch } from '../sales/BillingBranch';
 import { CRFQ_CFG, SQ_CFG } from './salesConfigs';
+import { CostingButton } from '../crm/CostingDialog';
 import { SettleBillsModal } from '../finance/SettleBills';
 import { CreditForm, CreditView, DeliveryEdit, InvoiceEdit, ReceiptEdit } from '../sales/SalesEditDialogs';
 
@@ -231,6 +232,13 @@ export function PipelinePage({ actions }: { actions: ActionSet }) {
 }
 
 // ------------------------------------------------------------------------------------------------ quotations page
+const QUOTATION_CFG = {
+  ...SQ_CFG,
+  extra: (doc: Doc, actions: ActionSet, reload: () => void) => (
+    <CostingButton quotationId={doc.id} canEdit={actions.edit} onApplied={reload} />
+  ),
+};
+
 export function SalesQuotationsPage({ actions }: { actions: ActionSet }) {
   const [tab, setTab] = useState<'rfq' | 'quote'>('quote');
   return (
@@ -252,11 +260,11 @@ export function SalesQuotationsPage({ actions }: { actions: ActionSet }) {
           className={tab === 'rfq' ? 'tab active' : 'tab'}
           onClick={() => setTab('rfq')}
         >
-          Customer RFQs (internal review)
+          Internal review (Engineering & Finance)
         </button>
       </div>
       {tab === 'quote' ? (
-        <DocPage cfg={SQ_CFG} actions={actions} />
+        <DocPage cfg={QUOTATION_CFG} actions={actions} />
       ) : (
         <DocPage cfg={CRFQ_CFG} actions={actions} />
       )}

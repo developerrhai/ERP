@@ -1,7 +1,7 @@
 // One screen for the header + lines purchasing documents: Purchase Requisition, RFQ, Vendor Quotation, Purchase Order,
 // Rate Contract and Debit Note. A document goes Draft -> Submit -> Approved (-> Post / Cancel where it posts).
 // The list, the "New" form (header fields + line grid) and the detail dialog are driven by a small config per page.
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { EmailDocDialog } from '../../components/EmailDocDialog';
 import { HistoryDrawer, MoveForwardDialog } from '../../components/MoveForward';
@@ -142,6 +142,8 @@ export interface DocCfg {
   detailLines?: { label: string; value: (line: Record<string, unknown>) => string }[];
   /** quotations: the totals show base amount, discount, freight and the landed cost */
   landedTotals?: boolean;
+  /** a page's own buttons in the record view (BOM & Costing, Project) */
+  extra?: (doc: Doc, actions: ActionSet, reload: () => void) => ReactNode;
 }
 
 /** Whether the record's status still allows Edit; mirrors the server rule of the same page. */
@@ -1334,6 +1336,7 @@ function DocDetail({
       footer={
         <>
           <RecordBar doc={doc} canEdit={actions.edit} />
+          {cfg.extra?.(doc, actions, () => void getDoc(cfg.path, doc.id).then((d) => onChanged(d, `Updated: ${s(d.number)}`)))}
           {canEditStatus(cfg, String(doc.status)) && actions.edit ? (
             <button type="button" className="btn" onClick={onEdit}>
               Edit

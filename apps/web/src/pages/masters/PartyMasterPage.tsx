@@ -34,6 +34,8 @@ import {
   type RegType,
   type Supplier, setSupplierMaterialClass, listStates } from '../../lib/mastersApi';
 import { useLoad } from '../../lib/useLoad';
+import { getJson } from '../../lib/scmApi';
+import { ComplianceDocs, ContactPersons } from '../crm/CustomerTabs';
 import type { ActionSet } from '../../types';
 
 type Kind = 'CUSTOMER' | 'SUPPLIER';
@@ -112,16 +114,19 @@ export function PartyMasterPage({ kind, actions }: { kind: Kind; actions: Action
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<
-    'add' | { credit: Customer } | { bank: Supplier } | { material: MaterialRow } | { view: Customer } | { edit: Customer } | null
+    'add' | { credit: Customer } | { bank: Supplier } | { material: MaterialRow } | { view: Customer; tab: CustomerTab } | { edit: Customer } | null
   >(null);
   const [rowError, setRowError] = useState('');
   /** View / Edit of a register row: the row of this page, else the record by id. */
-  const openCustomer = (id: string, mode: 'view' | 'edit'): void => {
+  const openCustomer = (id: string, mode: 'view' | 'edit', tab: CustomerTab = 'details'): void => {
     setRowError('');
-    const hit = rows.find((x) => x.id === id) as Customer | undefined;
-    const done = (c: Customer): void => setDialog(mode === 'view' ? { view: c } : { edit: c });
-    if (hit && mode === 'view') return done(hit);
-    getCustomer(id).then(done, (e: unknown) => setRowError(toUiMessage(e)));
+    const done = (c: Customer): void => setDialog(mode === 'view' ? { view: c, tab } : { edit: c });
+    // the full record carries the addresses; the list row does not
+    getCustomer(id).then(done, (e: unknown) => {
+      const hit = rows.find((x) => x.id === id) as Customer | undefined;
+      if (hit && mode === 'view') done(hit);
+      else setRowError(toUiMessage(e));
+    });
   };
   const isCustomer = kind === 'CUSTOMER';
   // Supplier Master inside the V40 tab frame: the V40 tabs and columns (procurement/V40Body.tsx)
@@ -223,17 +228,27 @@ export function PartyMasterPage({ kind, actions }: { kind: Kind; actions: Action
         onEdit={isCustomer && actions.edit ? (id) => openCustomer(id, 'edit') : undefined}
         canEditRow={() => true}
         rowExtra={(r) =>
-          isCustomer && actions.edit ? (
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                const c = rows.find((x) => x.id === r.id);
-                if (c) setDialog({ credit: c as Customer });
-              }}
-            >
-              Credit
-            </button>
+          isCustomer ? (
+            <>
+              <button type="button" className="btn sm" onClick={() => openCustomer(String(r.id), 'view', 'contacts')}>
+                Contacts
+              </button>
+              <button type="button" className="btn sm" onClick={() => openCustomer(String(r.id), 'view', 'compliance')}>
+                Compliance Docs
+              </button>
+              {actions.edit ? (
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    const c = rows.find((x) => x.id === r.id);
+                    if (c) setDialog({ credit: c as Customer });
+                  }}
+                >
+                  Credit
+                </button>
+              ) : null}
+            </>
           ) : null
         }
         fallback={
@@ -370,7 +385,15 @@ export function PartyMasterPage({ kind, actions }: { kind: Kind; actions: Action
         />
       ) : null}
       {dialog && typeof dialog === 'object' && 'view' in dialog ? (
-        <CustomerViewDialog customer={dialog.view} onClose={() => setDialog(null)} />
+        <CustomerViewDialog
+          customer={dialog.view}
+          first={dialog.tab}
+          canEdit={actions.edit}
+          onClose={() => {
+            setDialog(null);
+            load.reload();
+          }}
+        />
       ) : null}
       {dialog && typeof dialog === 'object' && 'edit' in dialog ? (
         <CustomerEditDialog
@@ -405,7 +428,44 @@ export function PartyMasterPage({ kind, actions }: { kind: Kind; actions: Action
   );
 }
 
-function CustomerViewDialog({ customer: c, onClose }: { customer: Customer; onClose: () => void }) {
+type CustomerTab = 'details' | 'contacts' | 'compliance';
+const CUSTOMER_TABS: readonly [CustomerTab, string][] = [
+  ['details', 'Details'],
+  ['contacts', 'Contact Persons'],
+  ['compliance', 'Customer Data / Compliance Docs'],
+];
+
+/** Payment terms of the company, for the customer forms. */
+function usePaymentTerms(): { id: string; code: string; name: string }[] {
+  const load = useLoad(() => getJson<{ id: string; code: string; name: string }[]>('/lookups/payment-terms').catch(() => []), []);
+  return Array.isArray(load.data) ? load.data : [];
+}
+
+function TermsField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const terms = usePaymentTerms();
+  return (
+    <div className="field">
+      <label htmlFor={id}>Payment terms</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not set</option>
+        {terms.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.code} · {t.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+const addressText = (c: Customer, type: 'BILLING' | 'SHIPPING'): string => {
+  const a = c.addresses?.find((x) => x.type === type);
+  return a ? [a.line1, a.line2, a.city, a.pincode].filter(Boolean).join(', ') : '';
+};
+
+function CustomerViewDialog({ customer: c, first, canEdit, onClose }: { customer: Customer; first: CustomerTab; canEdit: boolean; onClose: () => void }) {
+  const [tab, setTab] = useState<CustomerTab>(first);
+  const terms = usePaymentTerms();
   const row = (label: string, value: string | number | null | undefined) => (
     <div key={label}>
       <dt>{label}</dt>
@@ -415,6 +475,7 @@ function CustomerViewDialog({ customer: c, onClose }: { customer: Customer; onCl
   return (
     <Modal
       title={`${c.code} · ${c.name}`}
+      size="lg"
       onClose={onClose}
       footer={
         <button type="button" className="btn" onClick={onClose}>
@@ -422,21 +483,37 @@ function CustomerViewDialog({ customer: c, onClose }: { customer: Customer; onCl
         </button>
       }
     >
-      <dl className="kv">
-        {row('Customer code', c.code)}
-        {row('Name', c.name)}
-        {row('Legal name', c.legalName)}
-        {row('GST registration', REG_TYPES.find((t) => t.value === c.gstRegistrationType)?.label)}
-        {row('GSTIN', c.gstin)}
-        {row('PAN', c.pan)}
-        {row('State code', c.stateCode)}
-        {row('Currency', c.currencyCode)}
-        {row('Credit limit', c.creditLimit === null ? 'No limit' : inr(c.creditLimit))}
-        {row('Credit days', c.creditDays)}
-        {row('Tier', c.tier)}
-        {row('Approval', approvalLabel[c.approvalStatus])}
-        {row('Status', c.status)}
-      </dl>
+      <div className="tabs" role="tablist">
+        {CUSTOMER_TABS.map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'tab active' : 'tab'} onClick={() => setTab(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'contacts' ? <ContactPersons customerId={c.id} canEdit={canEdit} /> : null}
+      {tab === 'compliance' ? <ComplianceDocs customerId={c.id} canEdit={canEdit} /> : null}
+      {tab === 'details' ? (
+        <dl className="kv">
+          {row('Customer code', c.code)}
+          {row('Name', c.name)}
+          {row('Division', c.division)}
+          {row('Approved vendor code', c.vendorCode)}
+          {row('Billing address', addressText(c, 'BILLING'))}
+          {row('Shipping address', addressText(c, 'SHIPPING'))}
+          {row('Payment terms', terms.find((t) => t.id === c.paymentTermId)?.name)}
+          {row('Legal name', c.legalName)}
+          {row('GST registration', REG_TYPES.find((t) => t.value === c.gstRegistrationType)?.label)}
+          {row('GSTIN', c.gstin)}
+          {row('PAN', c.pan)}
+          {row('State code', c.stateCode)}
+          {row('Currency', c.currencyCode)}
+          {row('Credit limit', c.creditLimit === null ? 'No limit' : inr(c.creditLimit))}
+          {row('Credit days', c.creditDays)}
+          {row('Tier', c.tier)}
+          {row('Approval', approvalLabel[c.approvalStatus])}
+          {row('Status', c.status)}
+        </dl>
+      ) : null}
     </Modal>
   );
 }
@@ -487,11 +564,15 @@ function CustomerEditDialog({
   const full = useLoad(() => getCustomer(c.id), [c.id]);
   const saved = full.data?.id === c.id ? full.data : null;
   const [vendorCode, setVendorCode] = useState('');
+  const [division, setDivision] = useState('');
+  const [termId, setTermId] = useState('');
   const [billing, setBilling] = useState<AddressForm>(NO_ADDRESS);
   const [shipping, setShipping] = useState<AddressForm>(NO_ADDRESS);
   useEffect(() => {
     if (!saved) return;
     setVendorCode(saved.vendorCode ?? '');
+    setDivision(saved.division ?? '');
+    setTermId(saved.paymentTermId ?? '');
     setBilling(addressOf(saved, 'BILLING'));
     setShipping(addressOf(saved, 'SHIPPING'));
   }, [saved]);
@@ -513,6 +594,8 @@ function CustomerEditDialog({
       status,
       // only what was changed here is sent, so details that did not load are never overwritten
       ...(saved && vendorCode.trim() !== (saved.vendorCode ?? '') ? { vendorCode: vendorCode.trim() || null } : {}),
+      ...(saved && division.trim() !== (saved.division ?? '') ? { division: division.trim() || null } : {}),
+      ...(saved && termId !== (saved.paymentTermId ?? '') ? { paymentTermId: termId || null } : {}),
       ...(saved && changed(billing, addressOf(saved, 'BILLING')) ? { billingAddress: clean(billing) } : {}),
       ...(saved && changed(shipping, addressOf(saved, 'SHIPPING')) ? { shippingAddress: clean(shipping) } : {}),
     })
@@ -563,9 +646,14 @@ function CustomerEditDialog({
           </select>
         </div>
         <div className="field">
-          <label htmlFor="ce-vendor">Vendor code (our code with this customer)</label>
+          <label htmlFor="ce-vendor">Approved vendor code (our code with this customer)</label>
           <input id="ce-vendor" value={vendorCode} maxLength={30} disabled={!saved} onChange={(e) => setVendorCode(e.target.value)} />
         </div>
+        <div className="field">
+          <label htmlFor="ce-division">Division</label>
+          <input id="ce-division" value={division} maxLength={100} disabled={!saved} onChange={(e) => setDivision(e.target.value)} />
+        </div>
+        <TermsField id="ce-terms" value={termId} onChange={setTermId} />
       </div>
       <AddressFields id="ce-bill" title="Billing address (Bill To on invoices)" value={billing} disabled={!saved} onChange={setBilling} />
       <AddressFields id="ce-ship" title="Shipping address (Ship To, when different)" value={shipping} disabled={!saved} onChange={setShipping} />
@@ -591,6 +679,13 @@ function PartyForm({
   const [decoded, setDecoded] = useState<GstinDecode | null>(null);
   const [city, setCity] = useState('');
   const [mobile, setMobile] = useState('');
+  const [division, setDivision] = useState('');
+  const [vendorCode, setVendorCode] = useState('');
+  const [contactPerson, setContactPerson] = useState('');
+  const [email, setEmail] = useState('');
+  const [termId, setTermId] = useState('');
+  const [billing, setBilling] = useState<AddressForm>(NO_ADDRESS);
+  const [shipping, setShipping] = useState<AddressForm>(NO_ADDRESS);
   const [udyam, setUdyam] = useState('');
   const [msmeCategory, setMsmeCategory] = useState('');
   const [supplierType, setSupplierType] = useState<'MATERIAL' | 'CONTRACTOR'>('MATERIAL');
@@ -627,7 +722,7 @@ function PartyForm({
           kind,
           gstin: g || null,
           name: name || null,
-          city: city || null,
+          city: (isCustomer ? billing.city : city) || null,
           mobile: mobile || null,
         }),
       );
@@ -643,12 +738,30 @@ function PartyForm({
     e.preventDefault();
     setError('');
     setFields({});
+    if (isCustomer) {
+      for (const [label, a] of [['billing', billing], ['shipping', shipping]] as const) {
+        if (a.line1.trim() && !a.city.trim()) return setError(`Enter the city of the ${label} address.`);
+        if (!a.line1.trim() && (a.line2.trim() || a.city.trim() || a.pincode.trim())) return setError(`Enter the first line of the ${label} address, or empty all its boxes.`);
+      }
+    }
     setPending(true);
+    const cleanAddress = (a: AddressForm) => ({ line1: a.line1.trim(), line2: a.line2.trim() || null, city: a.city.trim(), pincode: a.pincode.trim() || null });
     const base = {
       name,
       gstRegistrationType: regType,
       gstin: needsGstin && gstin ? gstin : null,
-      city: city || null,
+      ...(isCustomer
+        ? {
+            ...(division.trim() ? { division: division.trim() } : {}),
+            ...(vendorCode.trim() ? { vendorCode: vendorCode.trim() } : {}),
+            ...(contactPerson.trim() ? { contactPerson: contactPerson.trim() } : {}),
+            ...(email.trim() ? { email: email.trim() } : {}),
+            ...(termId ? { paymentTermId: termId } : {}),
+            ...(billing.line1.trim() ? { billingAddress: cleanAddress(billing) } : {}),
+            ...(shipping.line1.trim() ? { shippingAddress: cleanAddress(shipping) } : {}),
+          }
+        : {}),
+      city: (isCustomer ? billing.city.trim() : city) || null,
       mobile: mobile || null,
       stateCode: needsGstin ? (decoded && decoded.ok ? decoded.stateCode : null) : stateCode || null,
       differentParty: different,
@@ -678,9 +791,10 @@ function PartyForm({
       title={isCustomer ? 'Add Customer' : 'Add Supplier'}
       sub={
         isCustomer
-          ? undefined
+          ? 'Contact persons and compliance documents can be added to the customer after saving.'
           : 'A new supplier needs approval before it can be used on purchase documents.'
       }
+      size="lg"
       onClose={onClose}
       footer={
         <>
@@ -772,15 +886,37 @@ function PartyForm({
               {fields.gstin ? <span className="field-error">{fields.gstin}</span> : null}
             </div>
           ) : null}
-          <div className="field">
-            <label htmlFor="pf-city">City</label>
-            <input
-              id="pf-city"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              onBlur={() => void refreshDups()}
-            />
-          </div>
+          {isCustomer ? (
+            <>
+              <div className="field">
+                <label htmlFor="pf-division">Division</label>
+                <input id="pf-division" value={division} maxLength={100} onChange={(e) => setDivision(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="pf-vendor">Approved vendor code</label>
+                <input id="pf-vendor" value={vendorCode} maxLength={30} onChange={(e) => setVendorCode(e.target.value)} />
+              </div>
+              <TermsField id="pf-terms" value={termId} onChange={setTermId} />
+              <div className="field">
+                <label htmlFor="pf-contact">Contact person</label>
+                <input id="pf-contact" value={contactPerson} maxLength={100} onChange={(e) => setContactPerson(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="pf-email">Email</label>
+                <input id="pf-email" type="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+            </>
+          ) : (
+            <div className="field">
+              <label htmlFor="pf-city">City</label>
+              <input
+                id="pf-city"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                onBlur={() => void refreshDups()}
+              />
+            </div>
+          )}
           <div className="field">
             <label htmlFor="pf-mobile">Mobile</label>
             <input
@@ -840,6 +976,12 @@ function PartyForm({
             </>
           ) : null}
         </div>
+        {isCustomer ? (
+          <>
+            <AddressFields id="pf-bill" title="Billing address" value={billing} disabled={false} onChange={setBilling} />
+            <AddressFields id="pf-ship" title="Shipping address (when different)" value={shipping} disabled={false} onChange={setShipping} />
+          </>
+        ) : null}
         {!isCustomer && (msmeCategory === 'MICRO' || msmeCategory === 'SMALL') ? (
           <div className="notice" role="note">
             MSME Micro/Small — must be paid within the agreed days (maximum 45).

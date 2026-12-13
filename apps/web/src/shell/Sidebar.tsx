@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { refreshMenu, resetMenu, useMenu } from '../lib/menu';
-import { filterMenu, menuOrder, registry, withRegistryLabels, type RegistryFamily } from '../lib/registry';
+import { CRM_SALES_HIDDEN, filterMenu, menuOrder, mergeCrmSales, registry, withRegistryLabels, type RegistryFamily } from '../lib/registry';
 import type { User } from '../types';
 
 interface SidebarProps {
@@ -31,7 +31,10 @@ export function Sidebar({ user, open, onNavigate }: SidebarProps) {
     return () => resetMenu();
   }, [user.id, user.role, user.department]);
   const families = useMemo(() => {
-    const raw = menu.status === 'ready' ? menu.families : registry.families;
+    const raw =
+      menu.status === 'ready'
+        ? menu.families
+        : registry.families.map((f) => ({ ...f, items: f.items.filter((i) => !CRM_SALES_HIDDEN.has(i.id)) }));
     const labeled = withRegistryLabels(raw);
     const execIdx = labeled.findIndex((f: RegistryFamily) => f.name === 'Executive');
     if (execIdx >= 0) {
@@ -81,7 +84,11 @@ export function Sidebar({ user, open, onNavigate }: SidebarProps) {
       }),
     [families],
   );
-  const visible = useMemo(() => filterMenu(withCenter, filter), [withCenter, filter]);
+  const merged = useMemo(
+    () => mergeCrmSales(withCenter, (f) => f.items, (f, name, items) => ({ ...f, name, items })),
+    [withCenter],
+  );
+  const visible = useMemo(() => filterMenu(merged, filter), [merged, filter]);
 
   const toggle = (name: string): void => {
     setCollapsed((prev) => {

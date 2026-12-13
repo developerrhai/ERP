@@ -31,6 +31,9 @@ export const DOC_TYPES = [
   'CERTIFICATE',
   'DRAWING',
   'POD', // proof of delivery: an order cannot be closed out without one per dispatch
+  'SPEC', // specification sheet / design file of an RFQ
+  'NDA', // customer compliance records (Customer Master)
+  'VENDOR_REG',
   'OTHER',
 ] as const;
 

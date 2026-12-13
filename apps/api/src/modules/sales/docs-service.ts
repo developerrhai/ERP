@@ -645,6 +645,7 @@ export const orderCrud = makeCrud({
     'projectId',
   ],
   lineKeys: [
+    'customerPoNo',
     'itemId',
     'description',
     'partNo',
@@ -662,6 +663,12 @@ export const orderCrud = makeCrud({
     const customerId = S(c.header.customerId ?? c.existing?.customer_id);
     if (!customerId) throw Errors.validation({ customerId: 'Choose a customer.' });
     const date = S(c.header.orderDate ?? c.existing?.order_date ?? todayIst());
+    // a quotation picked on the form must be this customer's approved one
+    if (c.header.quotationId && S(c.header.quotationId) !== S(c.existing?.quotation_id)) {
+      const q = (await query(c.tx, `SELECT customer_id::text AS customer_id, status FROM sales_quotations WHERE id=$1::uuid AND deleted_at IS NULL`, S(c.header.quotationId)))[0];
+      if (!q || S(q.customer_id) !== customerId || q.status !== 'Approved')
+        throw Errors.validation({ quotationId: 'Choose an approved quotation of this customer.' });
+    }
     const p = await priceLines(c.tx, customerId, c.unitId, date, c.lines, true);
     p.lines.forEach((l, i) => {
       if (D(S(l.rate ?? 0)).lte(0))

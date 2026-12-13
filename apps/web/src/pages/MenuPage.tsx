@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { homeApi, type MenuFamilyDto, type SearchDto } from '../lib/homeApi';
+import { lookupPage, mergeCrmSales } from '../lib/registry';
 import { useLoad } from '../lib/useLoad';
 
 export function MenuPage() {
@@ -36,7 +37,12 @@ export function MenuPage() {
     return () => clearTimeout(t);
   }, [q]);
 
-  const families: MenuFamilyDto[] = menu.data?.families ?? [];
+  const families: MenuFamilyDto[] = mergeCrmSales(
+    menu.data?.families ?? [],
+    (f) => f.pages,
+    // the same page names as the sidebar (RFQ, Quotation, Customer PO)
+    (f, name, pages) => ({ ...f, name, pages: pages.map((p) => ({ ...p, title: lookupPage(p.id)?.item.title ?? p.title })) }),
+  );
   const favourites = favs ?? menu.data?.prefs.favourites ?? [];
   const titleOf = useMemo(() => {
     const m = new Map<string, string>();

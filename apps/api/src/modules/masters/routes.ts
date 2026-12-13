@@ -49,6 +49,11 @@ const customerBody = z
     creditLimit: z.union([z.number().min(0), z.string().regex(/^\d+(\.\d{1,2})?$/)]).nullish(),
     creditDays: z.number().int().min(0).max(365).nullish(),
     tier: z.enum(['A', 'B', 'C', 'D']).optional(),
+    division: z.string().trim().max(100).nullish(),
+    vendorCode: z.string().trim().max(30).nullish(),
+    contactPerson: z.string().trim().max(100).nullish(),
+    billingAddress: z.object({ line1: z.string().trim().max(200), line2: z.string().trim().max(200).nullish(), city: z.string().trim().max(100), pincode: z.string().trim().regex(/^(\d{6})?$/, 'A PIN code has 6 digits.').nullish() }).strict().optional(),
+    shippingAddress: z.object({ line1: z.string().trim().max(200), line2: z.string().trim().max(200).nullish(), city: z.string().trim().max(100), pincode: z.string().trim().regex(/^(\d{6})?$/, 'A PIN code has 6 digits.').nullish() }).strict().optional(),
   })
   .strict();
 
@@ -276,6 +281,7 @@ export function createMastersRouter(): Router {
   const customerUpdate = z
     .object({
       vendorCode: z.string().trim().max(30).nullish(),
+      division: z.string().trim().max(100).nullish(),
       billingAddress: addressBody.optional(),
       shippingAddress: addressBody.optional(),
       name: z.string().trim().min(2).max(150).optional(),
@@ -316,6 +322,71 @@ export function createMastersRouter(): Router {
       await runIdempotent(req, res, caller.auth.userId, 'customers:create', [body], async () =>
         partyService.createCustomer(caller, clean(body) as never),
       );
+    }),
+  );
+
+  // contact persons of a customer (Customer Master, "Contact Persons" tab)
+  const contactBody = z
+    .object({
+      department: z.string().trim().max(80).nullish(),
+      name: z.string().trim().min(2, 'Enter the contact person’s name.').max(100),
+      designation: z.string().trim().max(80).nullish(),
+      mobile: z.string().trim().regex(/^(\+?[0-9 -]{7,15})?$/, 'Enter a valid mobile number.').nullish(),
+      email: z.union([z.literal(''), z.string().trim().email('Enter a valid email address.').max(254)]).nullish(),
+      isPrimary: z.boolean().optional(),
+    })
+    .strict();
+  const contactParams = z.object({ id: uuid, contactId: uuid }).strict();
+  const liveCustomer = async (id: string): Promise<void> => {
+    if (!(await prisma.customer.findFirst({ where: { id, deletedAt: null }, select: { id: true } })))
+      throw Errors.notFound('Customer not found.');
+  };
+  const saveContact = async (customerId: string, contactId: string | null, b: z.infer<typeof contactBody>) => {
+    await liveCustomer(customerId);
+    const data = {
+      department: b.department || null,
+      name: b.name,
+      designation: b.designation || null,
+      mobile: b.mobile || null,
+      email: b.email || null,
+      ...(b.isPrimary === undefined ? {} : { isPrimary: b.isPrimary }),
+    };
+    return prisma.$transaction(async (tx) => {
+      if (b.isPrimary) await tx.customerContact.updateMany({ where: { customerId }, data: { isPrimary: false } });
+      if (!contactId) return tx.customerContact.create({ data: { ...data, customerId } });
+      const done = await tx.customerContact.updateMany({ where: { id: contactId, customerId }, data });
+      if (done.count === 0) throw Errors.notFound('Contact person not found.');
+      return tx.customerContact.findUnique({ where: { id: contactId } });
+    });
+  };
+  router.post(
+    '/customers/:id/contacts',
+    requirePageAction(CREDIT_DOC_TYPE, 'edit'),
+    validate({ params: idParams, body: contactBody }),
+    asyncHandler(async (_req: Request, res: Response) => {
+      const { id } = validated(res, 'params', idParams);
+      res.status(201).json({ data: await saveContact(id, null, validated(res, 'body', contactBody)) });
+    }),
+  );
+  router.put(
+    '/customers/:id/contacts/:contactId',
+    requirePageAction(CREDIT_DOC_TYPE, 'edit'),
+    validate({ params: contactParams, body: contactBody }),
+    asyncHandler(async (_req: Request, res: Response) => {
+      const { id, contactId } = validated(res, 'params', contactParams);
+      res.json({ data: await saveContact(id, contactId, validated(res, 'body', contactBody)) });
+    }),
+  );
+  router.delete(
+    '/customers/:id/contacts/:contactId',
+    requirePageAction(CREDIT_DOC_TYPE, 'edit'),
+    validate({ params: contactParams }),
+    asyncHandler(async (_req: Request, res: Response) => {
+      const { id, contactId } = validated(res, 'params', contactParams);
+      await liveCustomer(id);
+      const done = await prisma.customerContact.deleteMany({ where: { id: contactId, customerId: id } });
+      if (done.count === 0) throw Errors.notFound('Contact person not found.');
+      res.json({ data: { id: contactId } });
     }),
   );
 

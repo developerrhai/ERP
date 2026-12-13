@@ -47,6 +47,7 @@ export interface Enquiry {
   project_template: 'BLDC' | 'SPPM' | 'CUSTOM' | null; assigned_to: string | null; source: string | null;
   contact?: string | null; application?: string | null; required_date?: string | null; version?: number;
   assigned_to_id?: string | null; price_discussion?: string | null; next_follow_up?: string | null; remarks?: string | null;
+  lines?: { itemId: string | null; partNo: string | null; description: string; qty: string }[];
 }
 
 export const ENQUIRY_SOURCES = ['Phone', 'Email', 'Website', 'Visit', 'Exhibition', 'Referral', 'Tender', 'Other'];

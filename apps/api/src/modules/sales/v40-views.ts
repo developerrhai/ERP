@@ -969,6 +969,7 @@ const OPP_COMPACT = [
   'Expected Value',
   'Expected Close',
   'Status',
+  'Project Number',
   'Actions',
 ];
 const OPPS: PageDef = {
@@ -1017,6 +1018,7 @@ const OPPS: PageDef = {
     'Salesperson',
     'Competitor',
     'Next Action',
+    'Project Number',
     'Status',
     'Docs',
     'Actions',
@@ -1049,13 +1051,14 @@ const OPPS: PageDef = {
   ],
 };
 
+// the list shows exactly what the Add form asks for (owner rule), plus the number and status the system gives
 const FU_COMPACT = [
   'Follow-up No',
-  'Lead Customer',
-  'Related Record',
+  'Task',
+  'Customer',
+  'Lead',
   'Owner',
-  'Due Date',
-  'Due Time',
+  'Due Date & Time',
   'Channel',
   'Status',
   'Actions',
@@ -1069,6 +1072,9 @@ const FOLLOWUPS: PageDef = {
   cols: {
     ...approvalCols('t.number'),
     'Follow-up No': t('t.number'),
+    Customer: t('cu.name'),
+    Lead: t(`(SELECT l.name FROM leads l WHERE t.related_type='LEAD' AND l.id=t.related_id)`),
+    'Due Date & Time': t(`to_char(t.due_at AT TIME ZONE 'Asia/Kolkata','DD-MM-YYYY HH24:MI')`),
     'Lead Customer': t(
       `COALESCE(cu.name, (SELECT l.name FROM leads l WHERE t.related_type='LEAD' AND l.id=t.related_id))`,
     ),
@@ -1142,12 +1148,18 @@ const FOLLOWUPS: PageDef = {
 const MTG_COMPACT = [
   'Meeting No',
   'Subject',
-  'Customer Lead',
-  'Start Date',
-  'Start Time',
-  'Duration',
+  'Customer',
+  'Lead',
+  'Channel',
+  'Start Date & Time',
+  'Duration (minutes)',
   'Location Mode',
+  'Organizer',
+  'Participants',
+  'Agenda',
+  'Outcome',
   'Status',
+  'Project Number',
   'Actions',
 ];
 const MEETINGS: PageDef = {
@@ -1159,6 +1171,12 @@ const MEETINGS: PageDef = {
   cols: {
     ...approvalCols('t.number'),
     'Meeting No': t('t.number'),
+    Customer: t('cu.name'),
+    Lead: t(`(SELECT l.name FROM leads l WHERE t.related_type='LEAD' AND l.id=t.related_id)`),
+    Channel: t('t.kind'),
+    'Start Date & Time': t(`to_char(t.starts_at AT TIME ZONE 'Asia/Kolkata','DD-MM-YYYY HH24:MI')`),
+    'Duration (minutes)': t('t.duration_min::text'),
+    Organizer: t('ow.name'),
     Subject: t('t.subject'),
     'Customer Lead': t(
       `COALESCE(cu.name, (SELECT l.name FROM leads l WHERE t.related_type='LEAD' AND l.id=t.related_id))`,
@@ -1180,30 +1198,21 @@ const MEETINGS: PageDef = {
   compact: MTG_COMPACT,
   views: [
     { match: /^call log$/i, where: [`t.kind = 'Call'`], labels: MTG_COMPACT },
-    {
-      match: /^agenda & notes$/i,
-      labels: [...MTG_COMPACT.slice(0, 7), 'Outcome', 'Status', 'Actions'],
-    },
-    {
-      match: /^participants$/i,
-      labels: [...MTG_COMPACT.slice(0, 7), 'Participants', 'Owner', 'Status', 'Actions'],
-    },
-    {
-      match: /^action items$/i,
-      where: [`t.outcome IS NOT NULL`],
-      labels: [...MTG_COMPACT.slice(0, 7), 'Outcome', 'Status', 'Actions'],
-    },
+    { match: /^agenda & notes$/i, labels: MTG_COMPACT },
+    { match: /^participants$/i, labels: MTG_COMPACT },
+    { match: /^action items$/i, where: [`t.outcome IS NOT NULL`], labels: MTG_COMPACT },
   ],
 };
 
 const FB_COMPACT = [
   'Feedback No',
-  'Customer',
   'Date',
-  'Channel',
-  'Rating',
+  'Customer',
+  'Score (0-10)',
+  'About',
+  'Comment',
   'NPS Score',
-  'Category',
+  'Action Taken',
   'Status',
   'Actions',
 ];
@@ -1216,6 +1225,8 @@ const FEEDBACK: PageDef = {
   cols: {
     ...approvalCols('t.number'),
     'Feedback No': t('t.number'),
+    'Score (0-10)': n('t.rating'),
+    About: t('t.category'),
     Customer: t('cu.name'),
     Date: d('t.given_on'),
     Channel: none(),
@@ -1261,7 +1272,7 @@ const FEEDBACK: PageDef = {
     { match: /^response workflow$/i, labels: FB_COMPACT },
     {
       match: /^improvement actions$/i,
-      labels: [...FB_COMPACT.slice(0, 7), 'Action Taken', 'Status', 'Actions'],
+      labels: FB_COMPACT,
     },
   ],
 };
@@ -1348,6 +1359,8 @@ const SOURCES: PageDef = {
 const CUST_COMPACT = [
   'Customer ID',
   'Company Name',
+  'Division',
+  'Vendor Code',
   'Contact Person',
   'Mobile Number',
   'Email',
@@ -1363,6 +1376,8 @@ const contact = (col: string): string =>
 const CUSTOMER_COLS: Record<string, Col> = {
   'Customer ID': t('t.code'),
   'Company Name': t('t.name'),
+  Division: t('t.division'),
+  'Vendor Code': t('t.vendor_code'),
   'Contact Person': t(contact('name')),
   'Mobile Number': t(contact('mobile')),
   Email: t(contact('email')),
@@ -1408,6 +1423,8 @@ const CUSTOMERS: PageDef = {
   register: [
     'Customer ID',
     'Company Name',
+    'Division',
+    'Vendor Code',
     'Contact Person',
     'Mobile Number',
     'Email',
@@ -1425,12 +1442,12 @@ const CUSTOMERS: PageDef = {
   views: [
     {
       match: /^addresses$/i,
-      labels: [...CUST_COMPACT.slice(0, 7), 'Shipping Address', 'Status', 'Actions'],
+      labels: [...CUST_COMPACT.slice(0, 9), 'Shipping Address', 'Status', 'Actions'],
     },
     {
       match: /^credit & payment$/i,
       labels: [
-        ...CUST_COMPACT.slice(0, 6),
+        ...CUST_COMPACT.slice(0, 8),
         'Credit Limit',
         'Used Limit',
         'Payment Terms',
@@ -1441,16 +1458,16 @@ const CUSTOMERS: PageDef = {
     },
     {
       match: /^gst details$/i,
-      labels: [...CUST_COMPACT.slice(0, 7), 'GST Type', 'State Code', 'PAN', 'Status', 'Actions'],
+      labels: [...CUST_COMPACT.slice(0, 9), 'GST Type', 'State Code', 'PAN', 'Status', 'Actions'],
     },
     {
       match: /^order history$/i,
-      labels: [...CUST_COMPACT.slice(0, 7), 'Orders', 'Order Value', 'Status', 'Actions'],
+      labels: [...CUST_COMPACT.slice(0, 9), 'Orders', 'Order Value', 'Status', 'Actions'],
     },
     {
       match: /^controls$/i,
       labels: [
-        ...CUST_COMPACT.slice(0, 7),
+        ...CUST_COMPACT.slice(0, 9),
         'Approval',
         'Credit Limit',
         'Tier',
@@ -1558,9 +1575,11 @@ const C360: PageDef = {
 
 const ENQ_COMPACT = [
   'Enquiry Number',
+  'RFQ Date',
   'Customer ID',
   'Customer',
-  'Product ID',
+  'Contact Person',
+  'Part No',
   'Product',
   'Quantity',
   'Expected Delivery Date',
@@ -1576,8 +1595,15 @@ const ENQUIRIES: PageDef = {
   cols: {
     ...approvalCols('t.number'),
     'Enquiry Number': t('t.number'),
+    'RFQ Date': d('t.enq_date'),
     'Customer ID': t('cu.code'),
     Customer: t('COALESCE(cu.name, t.prospect_name)'),
+    'Contact Person': t('t.contact'),
+    'Part No': t(`(SELECT string_agg(l.part_no, ', ' ORDER BY l.line_no) FROM sales_enquiry_lines l WHERE l.enquiry_id=t.id)`),
+    Application: t('t.application'),
+    Source: t('t.source'),
+    'Project Template': t('t.project_template'),
+    Remarks: t('t.remarks'),
     'Product ID': t(`(SELECT i.code FROM items i WHERE i.id=t.item_id)`),
     Product: t('t.product'),
     Quantity: n('t.qty'),
@@ -1602,15 +1628,22 @@ const ENQUIRIES: PageDef = {
   },
   register: [
     'Enquiry Number',
+    'RFQ Date',
     'Customer ID',
     'Customer',
+    'Contact Person',
+    'Part No',
     'Product ID',
     'Product',
     'Quantity',
     'Expected Delivery Date',
-    'Price Discussion',
+    'Remarks',
+    'Application',
+    'Source',
     'Sales Person',
+    'Price Discussion',
     'Next Follow-up',
+    'Project Template',
     'Status',
     'Company Code',
     'Docs',
@@ -1634,7 +1667,7 @@ const ENQUIRIES: PageDef = {
     },
     {
       match: /^win loss$/i,
-      labels: [...ENQ_COMPACT.slice(0, 7), 'Lost Reason', 'Status', 'Actions'],
+      labels: [...ENQ_COMPACT.slice(0, 9), 'Lost Reason', 'Status', 'Actions'],
     },
   ],
 };
