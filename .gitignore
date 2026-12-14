@@ -45,8 +45,10 @@ apps/api/storage/
 # Phase 36 feed state (generated passwords)
 tests/feed/ui/state.json
 
-# Docs folder — not pushed to git (internal/confidential phase notes & UI audit)
-docs/
+# Docs folder — not pushed to git (internal/confidential phase notes & UI audit), except ERP_RULES.md and ERP_FLOW_SIMPLE.md
+docs/*
+!docs/ERP_RULES.md
+!docs/ERP_FLOW_SIMPLE.md
 docs2/
 researcher/
 *.html
