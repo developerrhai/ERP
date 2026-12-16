@@ -22,6 +22,7 @@ import { PickDocumentDialog } from './PickDocument';
 import { ImportDrawer } from './ImportDrawer';
 import { duplicateMessage, scanDuplicates } from './dupScan';
 import { findAddButton } from '../lib/ownAddButton';
+import { registerPdfFile } from '../lib/registerRows';
 
 const PICK_FIRST = 'Select a record first.';
 
@@ -47,7 +48,7 @@ export const BAR: readonly Btn[] = [
   { label: '← Return', need: 'view' },
   { label: 'Send Email', need: 'view', needsRecord: true },
   { label: 'Excel', need: 'export', where: 'full', ifAbsent: true },
-  { label: 'Industry PDF', need: 'print', needsRecord: true },
+  { label: 'Industry PDF', need: 'print' },
   { label: 'Word', need: 'print', needsRecord: true },
   { label: 'Print', need: 'print', where: 'full', ifAbsent: true },
   { label: '＋ Add New', need: 'add', primary: true },
@@ -316,6 +317,13 @@ function Bar({
     return detail.record;
   }
 
+  /** One ticked row (or the record a page was opened on) prints alone; otherwise the PDF holds the whole register. */
+  function wholeRegister(): boolean {
+    if (recordId || !pageId) return false;
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('.main tbody input[type="checkbox"]')];
+    return boxes.length ? boxes.filter((b) => b.checked).length !== 1 : !effRecordId;
+  }
+
   async function runDefault(label: string): Promise<void> {
     try {
       const target = GO[label];
@@ -379,6 +387,12 @@ function Bar({
           },
           `${pageId ?? 'register'}.csv`,
         );
+      } else if (label === 'Industry PDF' && wholeRegister()) {
+        // QA 16-12: with no single record ticked, the PDF is the whole register, not a print of the screen
+        toast('Preparing the PDF of all records…');
+        const file = await registerPdfFile(pageId ?? '');
+        if (!file) return void toast('There is no list on this page to put in a PDF.');
+        saveFile(file, `${pageId}-register.pdf`);
       } else if (label === 'Industry PDF' || label === 'Word') {
         const shownRow = effRecordId ? null : shownRecord();
         const rowId = effRecordId || shownRow?.id || document.querySelector<HTMLTableRowElement>('table tbody tr')?.getAttribute('data-id');

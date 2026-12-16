@@ -43,6 +43,7 @@ function whereSql(query: ListAuditLogsQuery): Prisma.Sql {
       'PASSWORD_RESET_COMPLETED',
       'PASSWORD_CHANGED',
       'USER_PASSWORD_RESET',
+      'USER_DELETED',
     ];
     conditions.push(Prisma.sql`a.action IN (${Prisma.join(loginActions)})`);
   } else if (query.action) {

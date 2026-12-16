@@ -80,6 +80,10 @@ export function updateUser(id: string, version: number, patch: UserPatch): Promi
   });
 }
 
+export function deleteUser(id: string): Promise<void> {
+  return api<undefined>(`/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export function resetUserPassword(id: string, temporaryPassword: string): Promise<void> {
   return api<undefined>(`/users/${encodeURIComponent(id)}/reset-password`, {
     method: 'POST',

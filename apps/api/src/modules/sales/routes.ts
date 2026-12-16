@@ -73,6 +73,7 @@ const dec = z
   .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/, 'Enter a number.')])
   .transform((v) => String(v));
 const pos = dec.refine((v) => Number(v) > 0, 'Enter a number greater than 0.');
+const gstPct = dec.refine((v) => Number(v) >= 0 && Number(v) <= 100, 'GST % must be between 0 and 100.');
 /** A line's quantity: left empty it would otherwise answer only "Invalid input". */
 const lineQty = z
   .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/, 'Enter the quantity on every line.')], { errorMap: () => ({ message: 'Enter the quantity on every line.' }) })
@@ -458,6 +459,11 @@ export function createSalesRouter(): Router {
         kind: z.string().max(12).optional(),
         dueAt: ts,
         assignedToId: uuid.nullish(),
+        priority: z.enum(['Low', 'Medium', 'High', 'Critical']).optional(),
+        nextFollowUp: ymd.nullish(),
+        relatedRef: z.string().trim().max(60).nullish(),
+        outcome: z.string().trim().max(300).nullish(),
+        projectNumber: z.string().trim().max(50).nullish(),
       })
       .strict(),
     { submit: false },
@@ -513,6 +519,11 @@ export function createSalesRouter(): Router {
         category: z.string().max(20).optional(),
         comment: z.string().max(1000).nullish(),
         givenOn: ymd.optional(),
+        channel: z.string().trim().max(20).nullish(),
+        ownerId: uuid.nullish(),
+        actionNote: z.string().trim().max(500).nullish(),
+        closureDate: ymd.nullish(),
+        projectNumber: z.string().trim().max(50).nullish(),
       })
       .strict(),
     { submit: false },
@@ -671,7 +682,7 @@ export function createSalesRouter(): Router {
     'sales-quotations',
     'add',
     'crfq-quote',
-    z.object({ gstPct: dec.optional() }).strict().default({}),
+    z.object({ gstPct: gstPct.optional() }).strict().default({}),
     (req, id, b) => rfqActions.toQuotation(callerOf(req), id, b),
   );
 
@@ -686,7 +697,7 @@ export function createSalesRouter(): Router {
       uom: z.string().max(20).optional(),
       rate: dec.optional(),
       discountPct: dec.optional(),
-      gstPct: dec.optional(),
+      gstPct: gstPct.optional(),
       unitCost: dec.nullish(),
       costBreakup: z.record(z.unknown()).nullish(),
       leadDays: z.number().int().min(0).max(1000).nullish(),
@@ -777,7 +788,7 @@ export function createSalesRouter(): Router {
       uom: z.string().max(20).optional(),
       rate: dec.optional(),
       discountPct: dec.optional(),
-      gstPct: dec.optional(),
+      gstPct: gstPct.optional(),
       deliveryDate: ymd.nullish(),
       warehouseId: uuid.nullish(),
     })

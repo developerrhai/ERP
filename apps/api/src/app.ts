@@ -171,7 +171,7 @@ export function createApp(options: AppOptions = {}): Express {
   // the email dialog sends its supporting documents (Excel / Word / PDF / Text, base64) with the request: that one route gets a larger limit
   app.use(/^\/api\/v1\/documents\/[^/]+\/[^/]+\/email$/, express.json({ limit: '24mb' }));
   // a Quality register sent for its Excel copy is larger than an ordinary form
-  app.use('/api/v1/print/register', express.json({ limit: '5mb' }));
+  app.use(['/api/v1/print/register', '/api/v1/print/register-pdf'], express.json({ limit: '5mb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

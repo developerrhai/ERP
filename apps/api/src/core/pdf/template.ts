@@ -9,6 +9,7 @@ import {
   finishPdf,
   lineHeight,
   newPdf,
+  textWidth,
   wrapText,
 } from './index';
 import { groupIndian } from './amount-words';
@@ -343,8 +344,15 @@ export async function renderDocumentPdf(
 export interface TablePdfInput {
   title: string;
   subtitle?: string;
-  columns: { key: string; label: string; align?: 'left' | 'right' }[];
+  /** weight: this column's share of the width (default 1, all equal) */
+  columns: { key: string; label: string; align?: 'left' | 'right'; weight?: number }[];
   rows: Record<string, string>[];
+  /** Short tables are printed upright; the default is landscape. */
+  portrait?: boolean;
+  /** Document-control facts under the title, two to a line. */
+  facts?: { label: string; value: string }[];
+  /** Totals block after the last row. */
+  summary?: { label: string; value: string }[];
 }
 
 /** A register / list as a landscape table, repeating the header on each page. */
@@ -353,7 +361,7 @@ export async function renderTablePdf(
   lh: PdfLetterhead,
   assets: PdfAssets = {},
 ): Promise<Buffer> {
-  const doc = newPdf({ title: input.title, landscape: true });
+  const doc = newPdf({ title: input.title, landscape: !input.portrait });
   const left = doc.page.margins.left;
   const width = pageWidth(doc);
   const top = (): number => {
@@ -366,28 +374,65 @@ export async function renderTablePdf(
     }
     return y + 4;
   };
-  const colW = width / Math.max(input.columns.length, 1);
+  const grid = (facts: { label: string; value: string }[], y: number): number => {
+    const half = width / 2;
+    for (let i = 0; i < facts.length; i += 2) {
+      facts.slice(i, i + 2).forEach((f, col) => {
+        const x = left + col * half;
+        doc.save().rect(x, y, half, 17).lineWidth(0.5).strokeColor('#c9ced8').stroke().restore();
+        drawLine(doc, f.label, x + 5, y + 5, { size: 8, color: GREY });
+        drawLine(doc, f.value, x + half * 0.4, y + 5, { size: 8, bold: true, color: INK });
+      });
+      y += 17;
+    }
+    return y;
+  };
+  const total = input.columns.reduce((sum, c) => sum + (c.weight ?? 1), 0) || 1;
+  const widths = input.columns.map((c) => (width * (c.weight ?? 1)) / total);
+  const at = (i: number): number => left + widths.slice(0, i).reduce((a, b) => a + b, 0);
+  const colW = (i: number): number => widths[i] ?? width;
+  // one word wider than its column (an e-mail address, a GSTIN) is cut into pieces that fit
+  const fit = (text: string, max: number, style: { size: number; bold?: boolean }): string =>
+    text
+      .split(' ')
+      .map((word) => {
+        const pieces = [''];
+        for (const ch of word) {
+          const last = pieces[pieces.length - 1] ?? '';
+          if (last && textWidth(doc, last + ch, style) > max) pieces.push(ch);
+          else pieces[pieces.length - 1] = last + ch;
+        }
+        return pieces.join(' ');
+      })
+      .join(' ');
   const head = (y: number): number => {
+    // a long heading takes a second line instead of running into the next column
+    const labels = input.columns.map((c, i) => wrapText(doc, fit(c.label, colW(i) - 6, { size: 8, bold: true }), colW(i) - 6, { size: 8, bold: true }).slice(0, 2));
+    const h = Math.max(...labels.map((l) => l.length), 1) * lineHeight(8) + 8;
     doc
       .save()
-      .rect(left, y - 3, width, 18)
+      .rect(left, y - 3, width, h)
       .fill(lh.primaryColor)
       .restore();
     input.columns.forEach((c, i) => {
-      drawLine(doc, c.label, left + i * colW + 3, y + 1, {
-        size: 8,
-        bold: true,
-        color: '#ffffff',
-        align: c.align ?? 'left',
-        width: colW - 6,
+      (labels[i] ?? []).forEach((line, li) => {
+        drawLine(doc, line, at(i) + 3, y + 1 + li * lineHeight(8), {
+          size: 8,
+          bold: true,
+          color: '#ffffff',
+          align: c.align ?? 'left',
+          width: colW(i) - 6,
+        });
       });
     });
-    return y + 20;
+    return y + h + 2;
   };
-  let y = head(top());
+  let start = top();
+  if (input.facts?.length) start = grid(input.facts, start) + 10;
+  let y = head(start);
   input.rows.forEach((row, ri) => {
-    const cells = input.columns.map((c) =>
-      wrapText(doc, row[c.key] ?? '', colW - 6, { size: 8 }).slice(0, 3),
+    const cells = input.columns.map((c, i) =>
+      wrapText(doc, fit(row[c.key] ?? '', colW(i) - 6, { size: 8 }), colW(i) - 6, { size: 8 }).slice(0, 6),
     );
     const h = Math.max(...cells.map((l) => l.length), 1) * lineHeight(8) + 3;
     if (y + h > bottomLimit(doc)) {
@@ -402,11 +447,11 @@ export async function renderTablePdf(
         .restore();
     input.columns.forEach((c, i) => {
       (cells[i] ?? []).forEach((line, li) => {
-        drawLine(doc, line, left + i * colW + 3, y + li * lineHeight(8), {
+        drawLine(doc, line, at(i) + 3, y + li * lineHeight(8), {
           size: 8,
           color: INK,
           align: c.align ?? 'left',
-          width: colW - 6,
+          width: colW(i) - 6,
         });
       });
     });
@@ -414,6 +459,11 @@ export async function renderTablePdf(
   });
   if (input.rows.length === 0) {
     drawLine(doc, 'No records match the filters.', left, y, { size: 9, color: GREY });
+    y += lineHeight(9);
+  }
+  if (input.summary?.length) {
+    y = ensureRoom(doc, y + 8, Math.ceil(input.summary.length / 2) * 17, top);
+    grid(input.summary, y);
   }
   addPageNumbers(doc);
   return finishPdf(doc);

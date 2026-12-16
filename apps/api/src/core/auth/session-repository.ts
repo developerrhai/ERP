@@ -12,6 +12,7 @@ export type RevokeReason =
   | 'password_changed'
   | 'password_reset'
   | 'deactivated'
+  | 'user_deleted'
   | 'admin_revoked'
   | 'user_revoked'
   | 'idle'

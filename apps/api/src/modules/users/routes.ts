@@ -67,6 +67,12 @@ export function createUsersRouter(): Router {
     validate({ params: userIdParamsSchema, body: updateUserSchema }),
     asyncHandler(usersController.update),
   );
+  router.delete(
+    '/:id',
+    requirePageAction(PAGE, 'delete'),
+    validate({ params: userIdParamsSchema }),
+    asyncHandler(usersController.remove),
+  );
   // Phase 23: plant checkboxes + default plant (audited, notifies the user)
   router.put(
     '/:id/plants',

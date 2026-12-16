@@ -166,7 +166,7 @@ export function RfqForm({ enquiry, onClose, onSaved }: { enquiry?: Enquiry; onCl
             ))}
           </datalist>
         </div>
-        {input('requiredDate', 'Expected delivery date', 'date')}
+        {input('requiredDate', 'Delivery date', 'date')}
       </div>
 
       <h3>Parts</h3>

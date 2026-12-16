@@ -294,3 +294,8 @@
 .bg-indigo-50\/70 { background-color: rgba(239, 246, 255, 0.7); }
 .ml-12 { margin-left: 3rem; }
 .mr-12 { margin-right: 3rem; }
+
+/* QA 16-12: no up / down stepper on number boxes (it stepped amounts and GST below zero). */
+input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

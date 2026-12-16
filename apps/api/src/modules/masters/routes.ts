@@ -325,6 +325,18 @@ export function createMastersRouter(): Router {
     }),
   );
 
+  // a customer with no sales order and no invoice can be deleted (soft: its history stays readable)
+  router.delete(
+    '/customers/:id',
+    requirePageAction(CREDIT_DOC_TYPE, 'delete'),
+    validate({ params: idParams }),
+    asyncHandler(async (req: Request, res: Response) => {
+      const { id } = validated(res, 'params', idParams);
+      await partyService.deleteCustomer(callerOf(req), id);
+      res.json({ data: { id } });
+    }),
+  );
+
   // contact persons of a customer (Customer Master, "Contact Persons" tab)
   const contactBody = z
     .object({

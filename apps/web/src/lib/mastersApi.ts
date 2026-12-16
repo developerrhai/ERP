@@ -151,6 +151,7 @@ export const listCustomers = (
   );
 
 export const getCustomer = (id: string) => api<Customer>(`/customers/${id}`);
+export const deleteCustomer = (id: string) => api<{ id: string }>(`/customers/${id}`, { method: 'DELETE' });
 
 export interface CustomerEdit {
   name?: string;

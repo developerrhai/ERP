@@ -7,6 +7,7 @@ import { inr } from '../../lib/approvalsApi';
 import { useAppContext } from '../../lib/context';
 import { formatDateTime } from '../../lib/format';
 import type { ActionSet, RoleCode, RoleMeta, User, UserStatus } from '../../types';
+import { DeleteUserModal } from './DeleteUserModal';
 import { EffectiveAccessDrawer } from './EffectiveAccessDrawer';
 import { ResetPasswordModal } from './ResetPasswordModal';
 import { StatusConfirmModal } from './StatusConfirmModal';
@@ -28,6 +29,7 @@ type Dialog =
   | { kind: 'edit'; user: User }
   | { kind: 'reset'; user: User }
   | { kind: 'status'; user: User }
+  | { kind: 'delete'; user: User }
   | null;
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -49,7 +51,7 @@ function pageWindow(page: number, pages: number): number[] {
 interface Props {
   currentUser: User;
   /** From GET /me/permissions: add → Add User; edit → Edit / Reset Password / Activate. */
-  actions?: Pick<ActionSet, 'add' | 'edit'>;
+  actions?: Pick<ActionSet, 'add' | 'edit'> & Partial<Pick<ActionSet, 'delete'>>;
 }
 
 export function UserMasterPage({ currentUser, actions = { add: true, edit: true } }: Props) {
@@ -273,6 +275,16 @@ export function UserMasterPage({ currentUser, actions = { add: true, edit: true 
                           >
                             {u.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                           </button>
+                          {actions.delete ? (
+                            <button
+                              type="button"
+                              className="btn sm danger"
+                              aria-label={`Delete ${u.name}`}
+                              onClick={() => setDialog({ kind: 'delete', user: u })}
+                            >
+                              Delete
+                            </button>
+                          ) : null}
                         </div>
                       ) : null}
                     </td>
@@ -358,6 +370,17 @@ export function UserMasterPage({ currentUser, actions = { add: true, edit: true 
             close();
             reload();
             toast(`${u.loginId} is now ${u.status === 'ACTIVE' ? 'active' : 'inactive'}.`);
+          }}
+        />
+      ) : null}
+      {dialog?.kind === 'delete' ? (
+        <DeleteUserModal
+          user={dialog.user}
+          onClose={close}
+          onDone={() => {
+            close();
+            reload();
+            toast(`${dialog.user.loginId} deleted.`);
           }}
         />
       ) : null}

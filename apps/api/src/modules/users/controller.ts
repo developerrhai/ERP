@@ -55,6 +55,12 @@ export const usersController = {
     res.status(204).end();
   },
 
+  remove: async (req: Request, res: Response): Promise<void> => {
+    const { id } = validated(res, 'params', userIdParamsSchema);
+    await userService.remove(requireAuth(req), id, requestMeta(req));
+    res.status(204).end();
+  },
+
   listSessions: async (req: Request, res: Response): Promise<void> => {
     const { id } = validated(res, 'params', userIdParamsSchema);
     res.json({ data: await userService.listSessions(requireAuth(req), id) });

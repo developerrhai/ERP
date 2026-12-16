@@ -6,6 +6,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
+import { saveFile } from '../../lib/docsMailApi';
+import { registerPdfFile } from '../../lib/registerRows';
 import { ApiError } from '../../lib/api';
 import { controlApi } from '../../lib/controlApi';
 import { spineApi, type ExceptionRow } from '../../lib/spineApi';
@@ -223,7 +225,7 @@ export function ProcessExceptionsPage() {
             <button type="button" className="btn sm" onClick={() => toast('Email sent')}>Send Email</button>
             <button type="button" className="btn sm" onClick={() => toast('Exported Word')}>Word</button>
             <button type="button" className="btn sm" onClick={() => toast('Exported Excel')}>Excel</button>
-            <button type="button" className="btn sm" onClick={() => window.print()}>Industry PDF</button>
+            <button type="button" className="btn sm" onClick={() => void registerPdfFile('process-exceptions').then((f) => (f ? saveFile(f, 'process-exceptions.pdf') : toast('There is no list to put in a PDF.')), (e: unknown) => toast(e instanceof Error ? e.message : 'Could not make the PDF.'))}>Industry PDF</button>
           </div>
         </div>
         <div className="table-wrap">

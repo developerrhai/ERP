@@ -4,11 +4,13 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { requestMeta, requireAuth } from '../../core/auth/auth-context';
 import { authenticate, requirePasswordChanged } from '../../core/auth/authenticate';
+import { resolveContext } from '../../core/context/resolve-context';
 import { asyncHandler } from '../../core/http/async-handler';
 import { parseIfMatch, parseOptionalIfMatch } from '../../core/http/if-match';
 import { validate, validated } from '../../core/http/validate';
 import { requirePageAction } from '../../core/rbac/access';
 import { delegationService } from './delegations';
+import { approvalDocument, approvalDocumentPdf } from './document';
 import { runIdempotent } from './idempotent';
 import { matrixService } from './matrix';
 import { approvalQueries } from './queries';
@@ -154,6 +156,30 @@ export function createApprovalsRouter(): Router {
       const { id } = validated(res, 'params', idParamsSchema);
       const dto = await approvalQueries.get(requireAuth(req), id);
       res.set('Cache-Control', 'no-store').set('ETag', `"${dto.version}"`).json({ data: dto });
+    }),
+  );
+
+  // the document behind a request, to read before deciding
+  router.get(
+    '/requests/:id/document',
+    resolveContext,
+    validate({ params: idParamsSchema }),
+    asyncHandler(async (req: Request, res: Response) => {
+      const { id } = validated(res, 'params', idParamsSchema);
+      const { dto } = await approvalDocument(requireAuth(req), req.ctx!, requestMeta(req), id);
+      res.set('Cache-Control', 'no-store').json({ data: dto });
+    }),
+  );
+  router.get(
+    '/requests/:id/document.pdf',
+    resolveContext,
+    validate({ params: idParamsSchema }),
+    asyncHandler(async (req: Request, res: Response) => {
+      const { id } = validated(res, 'params', idParamsSchema);
+      const file = await approvalDocumentPdf(requireAuth(req), req.ctx!, requestMeta(req), id);
+      res
+        .set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${file.name}"`, 'Cache-Control': 'no-store' })
+        .send(file.buffer);
     }),
   );
 

@@ -222,6 +222,7 @@ export function PartyMasterPage({ kind, actions }: { kind: Kind; actions: Action
       <V40Register
         pageId={isCustomer ? routePage : ''}
         actions={actions}
+        sortable={isCustomer}
         reloadKey={load.data}
         onChanged={load.reload}
         onOpen={isCustomer ? (id) => openCustomer(id, 'view') : undefined}

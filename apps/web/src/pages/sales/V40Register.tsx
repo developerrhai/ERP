@@ -17,6 +17,7 @@ import { docsMailApi, saveFile } from '../../lib/docsMailApi';
 import { toUiMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import { deleteDoc, getDoc, verb } from '../../lib/scmApi';
+import { deleteCustomer } from '../../lib/mastersApi';
 import { useColumnChoice } from '../../lib/pageSettings';
 import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
@@ -82,6 +83,10 @@ interface PageCfg {
   move?: boolean;
   /** status in which the server still lets the record be deleted (default Draft) */
   draftStatus?: string;
+  /** a master record with no document path: how the row is deleted (the server says why when it cannot) */
+  remove?: (id: string) => Promise<unknown>;
+  /** statuses the filter always offers, even when no listed row has them */
+  statuses?: string[];
   /** "360° Track" opens the order tracking page for the row */
   track?: boolean;
 }
@@ -145,7 +150,7 @@ const PAGE_CFG: Record<string, PageCfg> = {
   'crm-meetings': { noun: 'Meetings', path: '/crm/meetings', print: true, draftStatus: 'Planned' },
   'crm-feedback': { noun: 'Feedback', path: '/crm/feedback', print: true, draftStatus: 'New' },
   'crm-sources': { noun: 'Sources', print: true, move: true },
-  'master-customers': { noun: 'Customers', print: true, move: true },
+  'master-customers': { noun: 'Customers', print: true, move: true, remove: deleteCustomer, statuses: ['ACTIVE', 'INACTIVE'] },
   'crm-customer360': { noun: 'Customers', print: true, move: true },
   'sales-reservations': { noun: 'Reservations', print: true, move: true, locked: { edit: 'A fulfilled, released or expired reservation can no longer be edited, and changing reserved stock needs the Inventory reservation right.' } },
   'sales-delivery': { noun: 'Delivery Plans', print: true, move: true, locked: { edit: 'Everything on this order is delivered.' } },
@@ -594,13 +599,13 @@ function V40Body({
     }
   }
   async function remove(ids: string[]): Promise<void> {
-    if (!cfg.path) return;
+    if (!cfg.path && !cfg.remove) return;
     setMsg('');
     let done = 0;
     for (const id of ids) {
       try {
-        const d = await getDoc(cfg.path, id);
-        await deleteDoc(cfg.path, id, d.version);
+        if (cfg.remove) await cfg.remove(id);
+        else if (cfg.path) await deleteDoc(cfg.path, id, (await getDoc(cfg.path, id)).version);
         done += 1;
       } catch (e) {
         setMsg(toUiMessage(e));
@@ -720,7 +725,7 @@ function V40Body({
         </button>
       ) : null}
       {rowExtra?.(r, reload)}
-      {cfg.path && actions.delete && r.status === (cfg.draftStatus ?? 'Draft') ? (
+      {actions.delete && (cfg.remove || (cfg.path && r.status === (cfg.draftStatus ?? 'Draft'))) ? (
         <button type="button" className="btn sm danger" onClick={() => setAskDelete([r.id])}>
           Delete
         </button>
@@ -799,7 +804,7 @@ function V40Body({
               actions={actions}
               canSubmitDoc={Boolean(cfg.submit)}
               canEdit={(st) => (canEditRow ? canEditRow(st) : EDITABLE.has(st))}
-              canDelete={(st) => Boolean(cfg.path) && st === (cfg.draftStatus ?? 'Draft')}
+              canDelete={(st) => Boolean(cfg.remove) || (Boolean(cfg.path) && st === (cfg.draftStatus ?? 'Draft'))}
               deleteWhy={cfg.locked?.delete}
               onLoad={onOpen}
               onEdit={onEdit}
@@ -847,7 +852,7 @@ function V40Body({
             />
             <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">All statuses</option>
-              {[...seen.current].sort().map((s) => (
+              {[...new Set([...(cfg.statuses ?? []), ...seen.current])].sort().map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
@@ -919,12 +924,12 @@ function V40Body({
                   Submit Selected
                 </button>
               ) : null}
-              {cfg.path && actions.delete ? (
+              {(cfg.path || cfg.remove) && actions.delete ? (
                 <button
                   type="button"
                   className="btn sm danger"
                   disabled={picked.size === 0}
-                  title={picked.size === 0 ? 'Tick the draft records to delete first.' : undefined}
+                  title={picked.size === 0 ? (cfg.remove ? 'Tick the records to delete first.' : 'Tick the draft records to delete first.') : undefined}
                   onClick={() => setAskDelete([...picked])}
                 >
                   Delete Selected
@@ -1130,8 +1135,9 @@ function V40Body({
           }
         >
           <p>
-            Only drafts can be deleted. A record that is already approved or posted is refused with
-            the reason.
+            {cfg.remove
+              ? 'The record leaves the list. One that has sales orders or invoices is refused: set it to Inactive instead.'
+              : 'Only drafts can be deleted. A record that is already approved or posted is refused with the reason.'}
           </p>
         </Modal>
       ) : null}

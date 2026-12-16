@@ -18,6 +18,7 @@ import { certificatesService, lettersService } from './letters';
 import { mailService27 } from './mail';
 import { CATALOG, PRINT_KINDS, catalogCounts, catalogRecords, renderPrint } from './print';
 import { QUOTATION_TEMPLATES } from './quotation-excel';
+import { registerPdf } from './register-pdf';
 import type { PrintKind } from './print';
 
 const ok = (res: Response, data: unknown, status = 200) => res.status(status).json({ data });
@@ -54,6 +55,19 @@ export function createDocsMailRouter(): Router {
     const buffer = await registerWorkbook(b.title, b.columns, b.rows, caller.ctx.unitId ?? null);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${b.pageId}.xlsx"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  }));
+
+  // the whole register as one document: every record the person has listed, under the company letterhead
+  r.post('/print/register-pdf', validate({ body: reg }), h(async (req, res) => {
+    const b = validated(res, 'body', reg);
+    const caller = callerOf(req);
+    const user = accessUserOf(caller.auth.user);
+    if (!(await can(user, b.pageId, 'view')) || !(await can(user, b.pageId, 'print'))) throw Errors.forbidden();
+    const buffer = await registerPdf(caller, b);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${b.pageId.replace(/[^a-z0-9-]/gi, '')}-register.pdf"`);
     res.setHeader('Cache-Control', 'no-store');
     res.send(buffer);
   }));

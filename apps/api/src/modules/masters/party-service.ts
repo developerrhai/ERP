@@ -189,6 +189,21 @@ export const partyService = {
    * GSTIN / PAN / state go through the duplicate-checked create path and the credit limit through a credit request,
    * so they are deliberately not editable here.
    */
+  async deleteCustomer(caller: ApprovalCaller, id: string): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const cur = await tx.customer.findFirst({ where: { id, deletedAt: null }, select: { code: true, name: true } });
+      if (!cur) throw Errors.notFound('Customer not found.');
+      const [used] = await tx.$queryRaw<{ orders: number; invoices: number }[]>`
+        SELECT (SELECT count(*)::int FROM sales_orders WHERE customer_id = ${id}::uuid AND deleted_at IS NULL) AS orders,
+               (SELECT count(*)::int FROM sales_invoices WHERE customer_id = ${id}::uuid AND deleted_at IS NULL) AS invoices`;
+      const { orders = 0, invoices = 0 } = used ?? {};
+      if (orders + invoices > 0)
+        throw Errors.conflict(`${cur.code} has ${orders} sales order(s) and ${invoices} invoice(s), so it cannot be deleted. Set it to Inactive instead.`);
+      await tx.customer.update({ where: { id }, data: { deletedAt: new Date(), status: 'INACTIVE', updatedById: caller.auth.userId, version: { increment: 1 } } });
+      await recordAudit({ action: 'CUSTOMER_DELETED', actorId: caller.auth.userId, targetType: 'Customer', targetId: id, meta: caller.meta, detail: { code: cur.code, name: cur.name } }, tx);
+    });
+  },
+
   async updateCustomer(
     caller: ApprovalCaller,
     id: string,

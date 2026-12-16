@@ -55,6 +55,9 @@ const dec = z
   .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/, 'Enter a number.')])
   .transform((v) => S(v));
 const pos = dec.refine((v) => Number(v) > 0, 'Enter a number greater than 0.');
+/** GST % and tax amounts are never negative. */
+const tax = dec.refine((v) => Number(v) >= 0, 'GST cannot be below 0.');
+const gstPct = tax.refine((v) => Number(v) <= 100, 'GST % cannot be above 100.');
 const ymd = isoDate;
 const idp = z.object({ id: uuid }).strict();
 const listQ = z
@@ -333,7 +336,7 @@ export function createProcurementRouter(): Router {
       uom: z.string().min(1).max(20),
       rate: dec,
       discountPct: dec.optional(),
-      gstPct: dec.optional(),
+      gstPct: gstPct.optional(),
       leadDays: z.number().int().min(0).max(1000).nullish(),
       landedCost: dec.optional(),
       costBreakup: z.record(z.unknown()).nullish(),
@@ -502,7 +505,7 @@ export function createProcurementRouter(): Router {
       uom: z.string().min(1).max(20).optional(),
       rate: dec.optional(),
       discountPct: dec.optional(),
-      gstPct: dec.optional(),
+      gstPct: gstPct.optional(),
       deliveryDate: ymd.nullish(),
       leadDays: z.number().int().min(0).max(1000).nullish(),
       model: z.string().max(60).nullish(),
@@ -859,10 +862,10 @@ export function createProcurementRouter(): Router {
       qty: pos,
       uom: z.string().max(20).nullish(),
       rate: dec,
-      gstPct: dec.nullish(),
-      cgst: dec.nullish(),
-      sgst: dec.nullish(),
-      igst: dec.nullish(),
+      gstPct: gstPct.nullish(),
+      cgst: tax.nullish(),
+      sgst: tax.nullish(),
+      igst: tax.nullish(),
       itcFlag: z
         .enum(['ELIGIBLE', 'CAPITAL_GOODS', 'INPUT_SERVICE', 'INELIGIBLE_17_5', 'NOT_APPLICABLE'])
         .optional(),

@@ -15,8 +15,12 @@ const LEGACY_ROLE_MAP: Record<string, string> = {
   MEMBER: 'EMPLOYEE',
 };
 
+/** Login IDs typed by a person never start with this (see the login ID rule), so it marks a deleted account. */
+export const DELETED_LOGIN_PREFIX = '~deleted~';
+
 function whereFor(query: ListUsersQuery): Prisma.UserWhereInput {
-  const where: Prisma.UserWhereInput = {};
+  // a deleted user keeps its row (records name it) but leaves every user list
+  const where: Prisma.UserWhereInput = { NOT: { loginId: { startsWith: DELETED_LOGIN_PREFIX } } };
   if (query.roleId) where.roleId = query.roleId;
   else if (query.role) {
     const code = LEGACY_ROLE_MAP[query.role] ?? query.role;

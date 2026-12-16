@@ -19,6 +19,7 @@ import {
 import { formatDateTime } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import type { User } from '../../types';
+import { ApprovalDocument } from './ApprovalDocument';
 import { ApprovalJourney, statusClass } from './ApprovalJourney';
 import { DecisionButtons } from './DecisionButtons';
 import { DelegationsTab } from './DelegationsTab';
@@ -262,6 +263,9 @@ function RequestTable({
                 </td>
                 <td>
                   <div className="actions">
+                    <button type="button" className="btn sm" aria-label={`View ${r.docCode}`} onClick={() => onOpen(r)}>
+                      View
+                    </button>
                     <DecisionButtons
                       request={r}
                       small
@@ -333,6 +337,7 @@ function JourneyDrawer({
       {!req && load.loading ? <p className="v8-sub">Loading…</p> : null}
       {req ? (
         <>
+          <ApprovalDocument request={req} />
           <ApprovalJourney request={req} />
           <div className="drawer-actions">
             <DecisionButtons

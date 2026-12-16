@@ -21,6 +21,9 @@ import './styles/sweep.css';
 import './styles/popups.css';
 import './styles/utilities.css';
 import './pages/generic/kit/modules';
+import { installGstGuard } from './lib/gstGuard';
+
+installGstGuard();
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('Missing #root element');

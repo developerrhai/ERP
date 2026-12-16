@@ -1,6 +1,7 @@
 // User management business rules (Phase 02 §5, §6, §8):
 // Role from DB (roleId), level hierarchy, self-escalation bans, approval limits,
 // extra departments (user_departments), last active Super User protection, and effective access.
+import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type { Role } from '@prisma/client';
 import type { AuthContext, RequestMeta } from '../../core/auth/auth-context';
@@ -18,7 +19,7 @@ import { roleRepository } from '../roles/repository';
 import { unitRepository } from '../units/repository';
 import { toUserDto } from './dto';
 import type { UserDto, UserWithRelations } from './dto';
-import { userRepository } from './repository';
+import { DELETED_LOGIN_PREFIX, userRepository } from './repository';
 import type {
   CreateUserInput,
   ListUsersQuery,
@@ -148,7 +149,7 @@ async function resolveRole(input: { roleId?: string; role?: string }): Promise<R
 
 async function loadTarget(id: string): Promise<UserWithRelations> {
   const user = await userRepository.findWithRelations(id);
-  if (!user) throw Errors.notFound('User not found.');
+  if (!user || user.loginId.startsWith(DELETED_LOGIN_PREFIX)) throw Errors.notFound('User not found.');
   return user;
 }
 
@@ -685,6 +686,50 @@ export const userService = {
       user: toUserDto(target),
       pages,
     };
+  },
+
+  /**
+   * Delete a user: the account can never sign in again and leaves the user lists. The row stays, so records, approvals
+   * and the audit trail still show who did them; the login ID and email are freed for a new account.
+   */
+  async remove(actor: AuthContext, id: string, meta: RequestMeta): Promise<void> {
+    if (actor.userId === id) throw Errors.forbidden('You cannot delete your own account.');
+    const target = await loadTarget(id);
+    assertCanManage(actor.level, target.role.level);
+    if (target.role.code === 'SUPER_USER') {
+      const others = await prisma.user.count({ where: { role: { code: 'SUPER_USER' }, status: 'ACTIVE', NOT: { id } } });
+      if (others < 1) throw Errors.protectedResource('At least one active Super User is required.');
+    }
+    const passwordHash = await hashPassword(randomUUID());
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: {
+          loginId: `${DELETED_LOGIN_PREFIX}${id}`,
+          email: null,
+          status: 'INACTIVE',
+          passwordHash,
+          mfaEnabled: false,
+          mfaSecretEnc: null,
+          mfaPendingSecretEnc: null,
+          version: { increment: 1 },
+        },
+      });
+      await sessionRepository.revokeAllForUser(id, 'user_deleted', actor.userId, tx);
+      await recordAudit(
+        {
+          action: 'USER_DELETED',
+          actorId: actor.userId,
+          targetType: 'User',
+          targetId: id,
+          ip: meta.ip,
+          userAgent: meta.userAgent,
+          detail: { loginId: target.loginId, name: target.name, email: target.email },
+        },
+        tx,
+      );
+    });
+    invalidateAccessCache();
   },
 
   async resetPassword(

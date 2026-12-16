@@ -205,9 +205,14 @@ export const oppCrud = makeCrud({
 export const followupCrud = makeCrud({
   hasCustomer: true,
   def: FU_DEF,
-  headerKeys: ['relatedType', 'relatedId', 'customerId', 'title', 'kind', 'dueAt', 'assignedToId'],
+  headerKeys: ['relatedType', 'relatedId', 'customerId', 'title', 'kind', 'dueAt', 'assignedToId', 'priority', 'nextFollowUp', 'relatedRef', 'outcome', 'projectNumber'],
   lineKeys: [],
   canEdit: notTerminal(['Done', 'Cancelled']),
+  extraSelect: 'pj.code AS project_number',
+  extraJoin: 'LEFT JOIN projects pj ON pj.id = t.project_id',
+  async prepare(c) {
+    return { header: await resolveProject(c.tx, { ...c.header }), lines: [] };
+  },
 });
 export const meetingCrud = makeCrud({
   hasCustomer: true,
@@ -267,9 +272,14 @@ export const meetingCrud = makeCrud({
 export const feedbackCrud = makeCrud({
   hasCustomer: true,
   def: FB_DEF,
-  headerKeys: ['customerId', 'rating', 'category', 'comment', 'givenOn'],
+  headerKeys: ['customerId', 'rating', 'category', 'comment', 'givenOn', 'channel', 'ownerId', 'actionNote', 'closureDate', 'projectNumber'],
   lineKeys: [],
   canEdit: notTerminal(['Closed']),
+  extraSelect: 'pj.code AS project_number, ow.name AS owner_name',
+  extraJoin: 'LEFT JOIN projects pj ON pj.id = t.project_id LEFT JOIN users ow ON ow.id = t.owner_id',
+  async prepare(c) {
+    return { header: await resolveProject(c.tx, { ...c.header }), lines: [] };
+  },
 });
 
 // ---------------------------------------------------------------------------------------------- lead sources
@@ -765,7 +775,7 @@ export const crmActions = {
         });
       await exec(
         tx,
-        `UPDATE crm_feedback SET status=$2, action_note=COALESCE($3, action_note), version=version+1, updated_by_id=$4::uuid, updated_at=now() WHERE id=$1::uuid`,
+        `UPDATE crm_feedback SET status=$2, action_note=COALESCE($3, action_note), closure_date=CASE WHEN $2='Closed' THEN COALESCE(closure_date, CURRENT_DATE) ELSE closure_date END, version=version+1, updated_by_id=$4::uuid, updated_at=now() WHERE id=$1::uuid`,
         id,
         body.status,
         body.actionNote ?? null,
