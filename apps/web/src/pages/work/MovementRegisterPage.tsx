@@ -3,6 +3,7 @@
 // quantities come from its movement lines. Receive / Accept / Return / Move Forward are the Phase 25 actions, a
 // plant-to-plant Receive sends the received quantity and short reason per line. Nothing moves by itself.
 // The V40 button row (Return, Import, Export, Duplicates, Project History) comes from the shell ActionBar.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HistoryDrawer, MoveForwardDialog, ReturnDialog } from '../../components/MoveForward';
@@ -612,6 +613,7 @@ export function MovementRegisterPage({ pageId }: { pageId: MovementPageId }) {
                   <td>{a.department ?? '—'}</td>
                   <td>{a.actor ?? '—'}</td>
                   <td>{a.note ?? ''}</td>
+                <ExtraHead />
                 </tr>
               ))}
               {!busy && audit.length === 0 ? <tr><td colSpan={7}>No audit events for these movements.</td></tr> : null}
@@ -649,6 +651,7 @@ export function MovementRegisterPage({ pageId }: { pageId: MovementPageId }) {
                       </>
                     ) : null}
                   </td>
+                  <ExtraCells id={m.id} />
                 </tr>
               ))}
               {!busy && rows.length === 0 ? <tr><td colSpan={colSpan}>No movements in this view.</td></tr> : null}

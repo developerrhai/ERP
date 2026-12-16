@@ -1,5 +1,6 @@
 // Phase 20 Hardening Console: Opening-Balance Cut-over & Sign-Off (20-G), DPDP Register &
 // Retention Policies (20-J), and Audit Partition Health (20-D).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatInr } from '../../i18n';
@@ -145,6 +146,7 @@ export function HardeningPage({ initialTab = 'cutover' }: { initialTab?: 'cutove
                 <th style={{ padding: 8 }}>ERP Total</th>
                 <th style={{ padding: 8 }}>Difference</th>
                 <th style={{ padding: 8 }}>Status</th>
+                <ExtraHead />
                 <th style={{ padding: 8 }}>Actions</th>
               </tr>
             </thead>
@@ -157,6 +159,7 @@ export function HardeningPage({ initialTab = 'cutover' }: { initialTab?: 'cutove
                   <td style={{ padding: 8 }}>{formatInr(b.erpTotal)}</td>
                   <td style={{ padding: 8 }}>{formatInr(b.difference)}</td>
                   <td style={{ padding: 8 }}>{b.status}</td>
+                  <ExtraCells id={b.id} />
                   <td style={{ padding: 8, display: 'flex', gap: 6 }}>
                     {b.status === 'VALIDATED' ? (
                       <button

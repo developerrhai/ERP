@@ -1,5 +1,6 @@
 // Incoming Quality: the sheet selector (Incoming RM inspection / Supplier ISIR report) and the two inner tabs, Pending
 // Acceptance (usage decision, Hold or Return with a comment) and Record Doc. Format.
+import { ExtraCells, ExtraHead } from '../../../components/ExtraColumns';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useToast } from '../../../components/Toast';
@@ -55,6 +56,7 @@ function Queue({ actions }: { actions: ActionSet }) {
               <th>Received Qty</th>
               <th>Result</th>
               <th>Inspector</th>
+              <ExtraHead />
               <th>Actions</th>
             </tr>
           </thead>
@@ -77,6 +79,7 @@ function Queue({ actions }: { actions: ActionSet }) {
                   {r.resultNote ? <small className="qv-sub">{r.resultNote}</small> : null}
                 </td>
                 <td>{r.inspectorName ?? '—'}</td>
+                <ExtraCells id={r.id} />
                 <td className="row-actions">
                   <div className="qv-buttons">
                     <button type="button" className="btn sm" onClick={() => setSheet(r.id)}>

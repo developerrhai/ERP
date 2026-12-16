@@ -245,7 +245,7 @@ export function DailyBoard({ actions }: { actions: ActionSet }) {
       </div>
       {edit ? (
         <FormModal
-          title={cur ? 'Edit the board row' : 'Add to the board'}
+          title={cur ? 'Edit the board row' : 'Add to the board'} recordId={cur ? String(cur.id) : undefined}
           fields={[
             { key: 'planDate', label: 'Date', type: 'date', required: true },
             { key: 'customerPoNo', label: 'Customer PO' },

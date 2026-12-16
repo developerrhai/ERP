@@ -174,7 +174,7 @@ export function TechnicianBoardPage() {
       ) : null}
       {form ? (
         <FormModal
-          title={form === 'new' ? 'Add technician' : `Edit ${form.name ?? 'technician'}`}
+          title={form === 'new' ? 'Add technician' : `Edit ${form.name ?? 'technician'}`} recordId={form === 'new' ? undefined : String(form.id)}
           sub="A technician is an employee of this plant. Skills are written as CODE:level (1 to 5), separated by commas."
           fields={[
             ...(form === 'new'

@@ -1,5 +1,6 @@
 // Taking back money entries from the screen: cancel a Cash / Bank Book entry, and undo an "Allocate" settlement.
 // The buttons show only to people who hold the cancel right of that page; the server checks it again.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
@@ -126,6 +127,7 @@ function AllocationsModal({ side, onClose, onChanged }: { side: 'RECEIVABLE' | '
               <th>On bill</th>
               <th className="num">Amount</th>
               <th />
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -153,6 +155,7 @@ function AllocationsModal({ side, onClose, onChanged }: { side: 'RECEIVABLE' | '
                     Undo
                   </button>
                 </td>
+                <ExtraCells id={a.id} />
               </tr>
             ))}
             {rows.length === 0 ? (
@@ -254,6 +257,7 @@ function EntriesModal({ books, bookId, onClose, onChanged }: { books: BankAccoun
               <th className="num">Amount</th>
               <th>Status</th>
               <th />
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -312,6 +316,7 @@ function EntriesModal({ books, bookId, onClose, onChanged }: { books: BankAccoun
                     </button>
                   )}
                 </td>
+                <ExtraCells id={p.id} />
               </tr>
             ))}
             {rows.length === 0 ? (

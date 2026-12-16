@@ -1,6 +1,7 @@
 // CRM -> Lead Sources, V40 layout: record strip, KPI cards, Department Filter, the Source Master panel with its
 // Validation Controls and the Detailed Table (V40Register). Leads, Qualified, Won and Revenue are counted from the real
 // leads of each source and their won opportunities, so they are shown but never typed in.
+import { EditExtras } from '../../components/ExtraFields';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSession } from '../../auth/session';
 import { ContextChips } from '../../components/ContextChips';
@@ -506,6 +507,7 @@ function SourceForm({ source, onClose, onSaved }: { source: Row | null; onClose:
         )}
       </div>
       <p className="ws-form-hint">Leads, Qualified, Won and Revenue are counted from this source&apos;s leads and won opportunities.</p>
+      <EditExtras recordId={source?.id} />
     </Modal>
   );
 }

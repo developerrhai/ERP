@@ -1,6 +1,7 @@
 // Phase 9 screens that are more than a header + lines form: Goods Receipt (receive against a PO, QC decision),
 // Purchase Invoice (matching traffic lights, payment readiness), Vendor Comparison, Accounts Payable,
 // Put-away (phone) and Supplier Evaluation.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { FinV40 } from '../finance/FinV40';
 import { useEffect, useState } from 'react';
 import { CMP_CFG } from './configs';
@@ -86,6 +87,7 @@ export function GrnPage({ actions }: { actions: ActionSet }) {
                 <th>Value</th>
                 <th>Inspection</th>
                 <th>Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -115,6 +117,7 @@ export function GrnPage({ actions }: { actions: ActionSet }) {
                   <td>
                     <Pill>{g.status}</Pill>
                   </td>
+                  <ExtraCells id={g.id} />
                 </tr>
               ))}
             </tbody>
@@ -575,6 +578,7 @@ export function InvoicePage({ actions }: { actions: ActionSet }) {
                 <th>Net payable</th>
                 <th>Matching</th>
                 <th>Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -616,6 +620,7 @@ export function InvoicePage({ actions }: { actions: ActionSet }) {
                   <td>
                     <Pill>{i.status}</Pill>
                   </td>
+                  <ExtraCells id={i.id} />
                 </tr>
               ))}
             </tbody>
@@ -1134,6 +1139,7 @@ export function ComparisonPage({ actions }: { actions: ActionSet }) {
                 <th>Created</th>
                 <th>Awarded</th>
                 <th>Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -1156,6 +1162,7 @@ export function ComparisonPage({ actions }: { actions: ActionSet }) {
                   <td>
                     <Pill>{c.status}</Pill>
                   </td>
+                  <ExtraCells id={c.id} />
                 </tr>
               ))}
             </tbody>
@@ -1568,6 +1575,7 @@ export function ApPage({ actions }: { actions: ActionSet }) {
                       <th>UTR</th>
                       <th>Status</th>
                       <th />
+                    <ExtraHead />
                     </tr>
                   </thead>
                   <tbody>
@@ -1595,6 +1603,7 @@ export function ApPage({ actions }: { actions: ActionSet }) {
                             />
                           ) : null}
                         </td>
+                        <ExtraCells id={p.id} />
                       </tr>
                     ))}
                   </tbody>
@@ -1723,6 +1732,7 @@ function ProposalsModal({ actions, onClose, onChanged }: { actions: ActionSet; o
               <th>Supplier</th>
               <th>Amount</th>
               <th />
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -1743,6 +1753,7 @@ function ProposalsModal({ actions, onClose, onChanged }: { actions: ActionSet; o
                     />
                   ) : null}
                 </td>
+                <ExtraCells id={p.id} />
               </tr>
             ))}
           </tbody>
@@ -1757,6 +1768,7 @@ function ProposalsModal({ actions, onClose, onChanged }: { actions: ActionSet; o
               <th>Supplier</th>
               <th>Amount</th>
               <th />
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -1782,6 +1794,7 @@ function ProposalsModal({ actions, onClose, onChanged }: { actions: ActionSet; o
                     </button>
                   ) : null}
                 </td>
+                <ExtraCells id={p.id} />
               </tr>
             ))}
           </tbody>

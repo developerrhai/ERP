@@ -1,6 +1,7 @@
 // V40 plant-unit-routing ("Plant / Unit Routing"): the route builder. Templates and steps are real rows
 // (plant_routes / plant_route_steps); a step is plant, process, department, work centre, standard hours and QC.
 // The V40 button row (Return, Import, Export, Duplicates, Project History) comes from the shell ActionBar.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -193,6 +194,7 @@ export function PlantUnitRoutingPage() {
         <div className="table-wrap">
           <table className="register-table">
             <thead>
+              <ExtraHead />
               <tr><th>#</th><th>Plant</th><th>Process</th><th>Department</th><th>Work Centre</th><th>Std Hours</th><th>Movement Type</th><th>QC</th><th>Approval</th><th>Action</th></tr>
             </thead>
             <tbody>
@@ -279,6 +281,7 @@ export function PlantUnitRoutingPage() {
                   <td className="rt-num-cell">{r.stepCount}</td>
                   <td className="rt-num-cell">{r.jobCount}</td>
                   <td>{r.active ? 'Active' : 'Switched off'}</td>
+                  <ExtraCells id={r.id} />
                   <td className="row-actions">
                     <RecordActions docType="plant-unit-routing" id={r.id} number={r.code} status={r.active ? 'Active' : 'Switched off'}>
                       <button type="button" className="btn sm" onClick={() => { void open(r.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>View / Edit</button>

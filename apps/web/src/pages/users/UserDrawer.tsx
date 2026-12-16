@@ -1,4 +1,5 @@
 // User Drawer with Authentication and Session History tabs per Phase 01 §2, §7, §8.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { Drawer } from '../../components/Drawer';
 import { useToast } from '../../components/Toast';
@@ -278,6 +279,7 @@ export function UserDrawer({ user, currentUser, onClose, onReload }: Props) {
                     <th scope="col">IP Address</th>
                     <th scope="col">Last Active</th>
                     <th scope="col">Status</th>
+                  <ExtraHead />
                   </tr>
                 </thead>
                 <tbody>
@@ -304,6 +306,7 @@ export function UserDrawer({ user, currentUser, onClose, onReload }: Props) {
                               : 'Expired'}
                         </span>
                       </td>
+                      <ExtraCells id={s.id} />
                     </tr>
                   ))}
                   {!loading && sessions.length === 0 ? (

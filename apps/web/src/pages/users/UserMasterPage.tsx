@@ -1,5 +1,6 @@
 // User Master (/m/admin-users): the prototype user table backed by GET /users with search,
 // filters and pagination; Add/Edit/Reset/Activate follow /me/permissions and the role rules.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
@@ -215,6 +216,7 @@ export function UserMasterPage({ currentUser, actions = { add: true, edit: true 
                 <th scope="col">Units</th>
                 <th scope="col">Status</th>
                 <th scope="col">Last Login</th>
+                <ExtraHead />
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -240,6 +242,7 @@ export function UserMasterPage({ currentUser, actions = { add: true, edit: true 
                       </span>
                     </td>
                     <td>{formatDateTime(u.lastLoginAt)}</td>
+                    <ExtraCells id={u.id} />
                     <td>
                       {manageable ? (
                         <div className="actions">

@@ -1,5 +1,7 @@
 // Role Master (admin-roles, Phase 02 §2, §5.5): lists roles with level, user count,
 // system badge, and Add/Edit/Delete modals + Permissions shortcut.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Field, SelectField } from '../../components/Field';
@@ -102,6 +104,7 @@ export function RoleMasterPage({
               <th scope="col">Users</th>
               <th scope="col">Can be created by</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -124,6 +127,7 @@ export function RoleMasterPage({
                       {r.status === 'INACTIVE' ? 'Inactive' : 'Active'}
                     </span>
                   </td>
+                  <ExtraCells id={r.id} />
                   <td>
                     <div className="actions" style={{ display: 'flex', gap: 6 }}>
                       {canEdit && !isSuper ? (
@@ -478,6 +482,7 @@ function EditRoleModal({
         </div>
         {uiError?.message ? <div className="msg error show static">{uiError.message}</div> : null}
       </form>
+      <EditExtras recordId={role.id} />
     </Modal>
   );
 }

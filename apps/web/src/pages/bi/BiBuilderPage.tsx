@@ -1,4 +1,5 @@
 // apps/web/src/pages/bi/BiBuilderPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { biApi } from '../../lib/biApi';
 
@@ -220,6 +221,7 @@ export function BiBuilderPage({
                 <th className="px-4 py-3 text-left">Code</th>
                 <th className="px-4 py-3 text-left">Name</th>
                 <th className="px-4 py-3 text-left">Dataset</th>
+                <ExtraHead />
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
@@ -229,6 +231,7 @@ export function BiBuilderPage({
                   <td className="px-4 py-3 font-mono font-semibold">{r.code}</td>
                   <td className="px-4 py-3">{r.name}</td>
                   <td className="px-4 py-3 text-xs">{r.datasetLabel}</td>
+                  <ExtraCells id={r.id} />
                   <td className="px-4 py-3 text-right">
                     <button
                       onClick={async () => {
@@ -257,6 +260,7 @@ export function BiBuilderPage({
                 <th className="px-4 py-3 text-left">Cron (IST)</th>
                 <th className="px-4 py-3 text-left">Format</th>
                 <th className="px-4 py-3 text-left">Active</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -266,6 +270,7 @@ export function BiBuilderPage({
                   <td className="px-4 py-3 font-mono text-xs">{s.cronExpr}</td>
                   <td className="px-4 py-3 text-xs">{s.format}</td>
                   <td className="px-4 py-3 text-xs">{s.active ? 'Active' : 'Paused'}</td>
+                  <ExtraCells id={s.id} />
                 </tr>
               ))}
             </tbody>

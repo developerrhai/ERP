@@ -1,5 +1,7 @@
 // UOM Master (admin-uom): typed master for Units of Measurement,
 // measurement classes (Weight, Count, Volume, Length), and decimal precision.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -135,6 +137,7 @@ export function UomMasterPage({ actions }: { actions: ActionSet }) {
                 <th>Category</th>
                 <th>Decimals</th>
                 <th>Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -145,6 +148,7 @@ export function UomMasterPage({ actions }: { actions: ActionSet }) {
                   <td>{u.uomClass}</td>
                   <td>{u.decimals}</td>
                   <td><span className={`status ${u.status.toLowerCase()}`}>{u.status}</span></td>
+                  <ExtraCells id={u.id} />
                 </tr>
               ))}
             </tbody>
@@ -219,6 +223,7 @@ export function UomMasterPage({ actions }: { actions: ActionSet }) {
               <th scope="col">Category</th>
               <th scope="col">Decimal Places</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -240,6 +245,7 @@ export function UomMasterPage({ actions }: { actions: ActionSet }) {
                       {active ? 'Active' : 'Inactive'}
                     </span>
                   </td>
+                  <ExtraCells id={u.id} />
                   <td>
                     {canChange || canDelete ? (
                       <div className="actions">
@@ -456,6 +462,7 @@ function UomFormModal({ item, onReload, onClose, onSaved }: FormProps) {
           ) : null}
         </div>
       </form>
+      <EditExtras recordId={item?.id} />
     </Modal>
   );
 }

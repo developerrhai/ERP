@@ -1,4 +1,5 @@
 // Security Center (/m/admin-security): Phase 01 §2, §7, §8, §13.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { ApiError, getSecurityPolicy, getWhoAmI, putSecurityPolicy } from '../../lib/api';
@@ -463,6 +464,7 @@ export function SecurityCenterPage({ actions = { view: true, edit: true } }: Pro
                       <th scope="col">Action</th>
                       <th scope="col">User</th>
                       <th scope="col">IP Address</th>
+                    <ExtraHead />
                     </tr>
                   </thead>
                   <tbody>
@@ -474,6 +476,7 @@ export function SecurityCenterPage({ actions = { view: true, edit: true } }: Pro
                         </td>
                         <td>{evt.actorLoginId ?? evt.actorName ?? '—'}</td>
                         <td style={{ fontFamily: 'monospace' }}>{evt.ip ?? '—'}</td>
+                        <ExtraCells id={evt.id} />
                       </tr>
                     ))}
                     {recentEvents.length === 0 && (
@@ -580,6 +583,7 @@ export function SecurityCenterPage({ actions = { view: true, edit: true } }: Pro
               <th>Principal</th>
               <th>IP Origin</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Action</th>
             </tr>
           </thead>
@@ -596,6 +600,7 @@ export function SecurityCenterPage({ actions = { view: true, edit: true } }: Pro
                 <td>{evt.actorLoginId ?? evt.actorName ?? 'System'}</td>
                 <td><code>{evt.ip ?? '—'}</code></td>
                 <td><span className="status active">Verified</span></td>
+                <ExtraCells id={evt.id} />
                 <td>
                   <button
                     type="button"

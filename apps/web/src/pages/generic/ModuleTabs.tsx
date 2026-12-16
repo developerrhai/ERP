@@ -1,6 +1,7 @@
 // The non-register tabs of a module page: Module Dashboard (4 KPIs + 20 recent), Data Quality
 // (field completeness), Activity Timeline / Audit Trail (real audit rows) and Reports (Excel + Print),
 // plus the honest "built in Phase N" notice for tabs whose data does not exist yet. No invented numbers.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Pager } from '../../components/Pager';
@@ -166,6 +167,7 @@ export function DashboardTab({
               ))}
               <th scope="col">Status</th>
               <th scope="col">Created</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -179,6 +181,7 @@ export function DashboardTab({
                   <span className={`status ${statusClass(r.status)}`}>{r.status}</span>
                 </td>
                 <td>{formatDateTime(r.createdAt)}</td>
+                <ExtraCells id={r.id} />
                 <td>
                   <button
                     type="button"
@@ -331,6 +334,7 @@ export function AuditTab({
                 <th scope="col">Action</th>
                 <th scope="col">Record</th>
                 <th scope="col">IP</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -343,6 +347,7 @@ export function AuditTab({
                   </td>
                   <td>{detailText(r.detail) || auditRecord(r.detail, r.targetId)}</td>
                   <td>{r.ip ?? '—'}</td>
+                  <ExtraCells id={r.id} />
                 </tr>
               ))}
             </tbody>

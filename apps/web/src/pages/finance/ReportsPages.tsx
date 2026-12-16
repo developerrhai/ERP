@@ -1,5 +1,6 @@
 // Financial reports: Trial Balance (fin-trial), Profit & Loss (fin-pnl), Balance Sheet (fin-bs), General Ledger
 // (fin-gl) and AR / AP ageing (fin-ar, fin-ap, fin-ageing). They only read; every figure comes from the ledger.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { FinV40 } from './FinV40';
 import { Fragment, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -276,6 +277,7 @@ export function GeneralLedgerPage() {
                       <th scope="col" style={{ textAlign: 'right' }}>
                         Balance
                       </th>
+                    <ExtraHead />
                     </tr>
                   </thead>
                   <tbody>
@@ -291,6 +293,7 @@ export function GeneralLedgerPage() {
                         <td style={{ textAlign: 'right' }}>{amt(l.debit)}</td>
                         <td style={{ textAlign: 'right' }}>{amt(l.credit)}</td>
                         <td style={{ textAlign: 'right' }}>{inr(l.balance)}</td>
+                        <ExtraCells id={l.id} />
                       </tr>
                     ))}
                     <tr>

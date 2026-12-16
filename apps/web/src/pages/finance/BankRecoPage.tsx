@@ -1,5 +1,6 @@
 // Bank Reconciliation (fin-bankreco): import a statement, match its lines to ledger rows, post the entries the
 // books are missing, and reconcile when the difference is exactly zero.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { FinV40 } from './FinV40';
 import { useState, type FormEvent } from 'react';
 import { Field, SelectField } from '../../components/Field';
@@ -57,6 +58,7 @@ export function BankRecoPage({ actions }: { actions: ActionSet }) {
                       Closing
                     </th>
                     <th scope="col">Status</th>
+                    <ExtraHead />
                     <th scope="col">Action</th>
                   </tr>
                 </thead>
@@ -71,6 +73,7 @@ export function BankRecoPage({ actions }: { actions: ActionSet }) {
                       <td>
                         <Pill>{s.status}</Pill>
                       </td>
+                      <ExtraCells id={s.id} />
                       <td>
                         <button type="button" className="btn sm" onClick={() => setOpen(s.id)}>
                           Open
@@ -457,6 +460,7 @@ function Workbench({
                     In
                   </th>
                   <th scope="col">Status</th>
+                  <ExtraHead />
                   <th scope="col">Action</th>
                 </tr>
               </thead>
@@ -472,6 +476,7 @@ function Workbench({
                       <td>
                         <Pill>{l.matchStatus}</Pill>
                       </td>
+                      <ExtraCells id={l.id} />
                       <td>
                         {open ? (
                           <div className="actions">

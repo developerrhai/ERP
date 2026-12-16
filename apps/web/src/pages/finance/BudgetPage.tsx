@@ -1,4 +1,5 @@
 // Budgeting (fin-budget): twelve monthly amounts per expense account. Only an Active budget is enforced.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { FinV40 } from './FinV40';
 import { useState, type FormEvent } from 'react';
 import { Field, SelectField } from '../../components/Field';
@@ -56,6 +57,7 @@ export function BudgetPage({ actions }: { actions: ActionSet }) {
                       Year total
                     </th>
                     <th scope="col">Status</th>
+                    <ExtraHead />
                     <th scope="col">Action</th>
                   </tr>
                 </thead>
@@ -72,6 +74,7 @@ export function BudgetPage({ actions }: { actions: ActionSet }) {
                       <td>
                         <Pill>{b.status}</Pill>
                       </td>
+                      <ExtraCells id={b.id} />
                       <td>
                         <div className="actions">
                           {b.status === 'Draft' && actions.approve ? (

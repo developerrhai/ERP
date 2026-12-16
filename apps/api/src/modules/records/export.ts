@@ -68,9 +68,16 @@ function cellOf(column: ExportColumn, row: RecordRow): Cell {
   return typeof raw === 'string' ? raw : JSON.stringify(raw);
 }
 
+/** A column the schema does not have (the page's custom fields): its heading and the text of each record. */
+export interface ExtraColumn {
+  header: string;
+  cell: (recordId: string) => string;
+}
+
 export async function buildWorkbook(
   schema: PageSchema,
   rows: readonly RecordRow[],
+  extra: readonly ExtraColumn[] = [],
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Sawant Group ERP';
@@ -84,6 +91,11 @@ export async function buildWorkbook(
       ...(c.field?.type === 'money' ? { style: { numFmt: MONEY_FORMAT } } : {}),
     }),
   );
+  extra.forEach((x, i) => {
+    const col = sheet.getColumn(columns.length + i + 1);
+    col.width = 20;
+    sheet.getRow(1).getCell(columns.length + i + 1).value = safeCell(x.header);
+  });
   sheet.getRow(1).font = { bold: true };
   sheet.views = [{ state: 'frozen', ySplit: 1 }];
 
@@ -97,6 +109,10 @@ export async function buildWorkbook(
       else values[c.key] = v;
     }
     const added = sheet.addRow(values);
+    extra.forEach((x, i) => {
+      const text = x.cell(row.id);
+      if (text) added.getCell(columns.length + i + 1).value = safeCell(text);
+    });
     for (const c of columns) {
       if (c.field?.type === 'date') added.getCell(c.key).numFmt = DATE_FORMAT;
     }
@@ -109,12 +125,12 @@ function csvEscape(text: string): string {
 }
 
 /** RFC 4180 CSV, UTF-8 with a BOM so Excel shows ₹ and Devanagari correctly; dates ISO, money plain. */
-export function buildCsv(schema: PageSchema, rows: readonly RecordRow[]): Buffer {
+export function buildCsv(schema: PageSchema, rows: readonly RecordRow[], extra: readonly ExtraColumn[] = []): Buffer {
   const columns = exportColumns(schema);
-  const lines = [columns.map((c) => csvEscape(safeCell(c.header))).join(',')];
+  const lines = [[...columns.map((c) => c.header), ...extra.map((x) => x.header)].map((h) => csvEscape(safeCell(h))).join(',')];
   for (const row of rows) {
     lines.push(
-      columns
+      [...columns
         .map((c) => {
           const v = cellOf(c, row);
           if (v === null) return '';
@@ -122,7 +138,8 @@ export function buildCsv(schema: PageSchema, rows: readonly RecordRow[]): Buffer
           if (typeof v === 'number') return String(v);
           if (v instanceof Date) return v.toISOString().slice(0, 10);
           return csvEscape(safeCell(v));
-        })
+        }),
+        ...extra.map((x) => csvEscape(safeCell(x.cell(row.id))))]
         .join(','),
     );
   }

@@ -1,5 +1,7 @@
 // Shared pieces of the Phase 13 v2 screens: a plain table, an action button that calls the API and refreshes, and a details
 // dialog shell. Business rules stay on the server; these only show what it returns and send what the person types.
+import { useParams } from 'react-router-dom';
+import { useExtraColumns } from '../../components/ExtraFields';
 import { useState } from 'react';
 import { Modal } from '../../components/Modal';
 import type { ReactNode } from 'react';
@@ -26,6 +28,8 @@ export function Grid<T>({
   empty?: string;
   rowKey: (row: T) => string;
 }) {
+  const { pageId = '' } = useParams();
+  const extra = useExtraColumns(pageId, rows.map(rowKey), cols.map((c) => ({ key: c.h, label: c.h })));
   return (
     <div className="card table-wrap">
       <table>
@@ -34,14 +38,20 @@ export function Grid<T>({
             {cols.map((c) => (
               <th key={c.h}>{c.h}</th>
             ))}
+            {extra.columns.map((c) => (
+              <th key={c.key}>{c.label}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {!loading && rows.length === 0 ? <Empty cols={cols.length}>{empty}</Empty> : null}
+          {!loading && rows.length === 0 ? <Empty cols={cols.length + extra.columns.length}>{empty}</Empty> : null}
           {rows.map((row) => (
             <tr key={rowKey(row)}>
               {cols.map((c) => (
                 <td key={c.h}>{c.r(row)}</td>
+              ))}
+              {extra.columns.map((c) => (
+                <td key={c.key}>{extra.cell(rowKey(row), c.key)}</td>
               ))}
             </tr>
           ))}

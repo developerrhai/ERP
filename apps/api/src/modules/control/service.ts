@@ -75,6 +75,12 @@ export const controlService = {
     const rows = await query(prisma, `SELECT key, value FROM custom_field_values WHERE page_id = $1 AND record_id = $2::uuid`, pageId, recordId);
     return Object.fromEntries(rows.map((r) => [S(r.key), r.value]));
   },
+  async valuesMany(pageId: string, ids: string[]): Promise<Record<string, Record<string, unknown>>> {
+    const rows = await query(prisma, `SELECT record_id::text AS id, key, value FROM custom_field_values WHERE page_id = $1 AND record_id = ANY($2::uuid[])`, pageId, ids);
+    const out: Record<string, Record<string, unknown>> = {};
+    for (const r of rows) (out[S(r.id)] ??= {})[S(r.key)] = r.value;
+    return out;
+  },
   /** Save custom values: each is checked against its definition and the plant / role it is visible for; form rules apply too. */
   async setValues(caller: Caller, pageId: string, recordId: string, input: Record<string, unknown>, status: string | null): Promise<Record<string, unknown>> {
     const user = accessUserOf(caller.auth.user);

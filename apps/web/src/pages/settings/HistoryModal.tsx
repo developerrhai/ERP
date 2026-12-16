@@ -1,4 +1,5 @@
 // Version history of one format / rule set, with "Restore as new version" (history is never rewritten).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Modal } from '../../components/Modal';
@@ -68,6 +69,7 @@ export function HistoryModal({ pageId, part, row, canEdit, onClose, onRestored }
               <th scope="col">Changed by</th>
               <th scope="col">When</th>
               <th scope="col">Reason</th>
+              <ExtraHead />
               <th scope="col">Actions</th>
             </tr>
           </thead>
@@ -81,6 +83,7 @@ export function HistoryModal({ pageId, part, row, canEdit, onClose, onRestored }
                 <td>{(v.publishedBy ?? v.createdBy)?.name ?? '—'}</td>
                 <td>{formatDateTime(v.publishedAt ?? v.createdAt)}</td>
                 <td>{v.reason ?? '—'}</td>
+                <ExtraCells id={v.id} />
                 <td>
                   <button
                     type="button"

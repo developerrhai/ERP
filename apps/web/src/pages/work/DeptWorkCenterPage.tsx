@@ -1,6 +1,7 @@
 // V40 pages dept-work-<department> ("{Dept} • Flexible Work Center"): one workspace for incoming work, routed documents,
 // approvals and onward movement. Rows are the department's accepted work (GET /work/inbox?tab=work); the cards are
 // real counters; "Workflow Rules Affecting {Dept}" lists the Workflow Matrix rows that name the department.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmailDocDialog } from '../../components/EmailDocDialog';
@@ -278,6 +279,7 @@ export function DeptWorkCenterPage({ pageId }: { pageId: string }) {
               <th>Route</th>
               <th>Status</th>
               <th>Approval</th>
+              <ExtraHead />
               <th>Actions</th>
             </tr>
           </thead>
@@ -298,6 +300,7 @@ export function DeptWorkCenterPage({ pageId }: { pageId: string }) {
                   <div className="muted">{m.work_status}</div>
                 </td>
                 <td>{m.state === 'WAITING_APPROVAL' ? 'Waiting for approval' : m.is_late ? `Late · ${when(m.sla_due_at)}` : m.sla_due_at ? `Due ${when(m.sla_due_at)}` : '—'}</td>
+                <ExtraCells id={m.id} />
                 <td className="row-actions">
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                     <MovementOpen movement={m} className="btn sm" label={`View ${m.doc_no ?? m.number}`}>

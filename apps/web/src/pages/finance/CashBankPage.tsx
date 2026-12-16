@@ -1,5 +1,6 @@
 // Cash Book (fin-cashbook) and Bank Book (fin-bankbook): the ledger of one cash / bank account with a running
 // balance, plus "New payment / receipt / transfer". A payment is posted at once; undo = Cancel (a mirror journal).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { FinV40 } from './FinV40';
 import { SettleBillsModal } from './SettleBills';
 import { CancelEntriesButton } from './UndoWindows';
@@ -152,6 +153,7 @@ export function CashBankPage({ cash, actions }: { cash: boolean; actions: Action
                         <th scope="col" style={{ textAlign: 'right' }}>
                           Balance
                         </th>
+                      <ExtraHead />
                       </tr>
                     </thead>
                     <tbody>
@@ -163,6 +165,7 @@ export function CashBankPage({ cash, actions }: { cash: boolean; actions: Action
                           <td style={{ textAlign: 'right' }}>{amt(r.receipt)}</td>
                           <td style={{ textAlign: 'right' }}>{amt(r.payment)}</td>
                           <td style={{ textAlign: 'right' }}>{inr(r.balance)}</td>
+                          <ExtraCells id={r.id} />
                         </tr>
                       ))}
                       {book.data.rows.length === 0 ? (

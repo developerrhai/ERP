@@ -1,5 +1,8 @@
 // Phase 13 masters: work centres (with calendars and the downtime / scrap reasons), bills of materials (draft -> pending
 // approval -> released, revisions, tree, cost roll-up, import) and routings. Every rule is checked on the server.
+import { EditExtras } from '../../components/ExtraFields';
+import { useParams } from 'react-router-dom';
+import { useExtraFields } from '../../components/ExtraFields';
 import { Modal } from '../../components/Modal';
 import { RecordActions } from '../../components/workspace/RecordActions';
 import { useState } from 'react';
@@ -146,7 +149,7 @@ function WcList({ actions }: { actions: ActionSet }) {
       ) : null}
       {edit ? (
         <FormModal
-          title={cur ? `Edit ${s(cur.code)}` : 'New work center'}
+          title={cur ? `Edit ${s(cur.code)}` : 'New work center'} recordId={cur ? String(cur.id) : undefined}
           fields={[
             ...(cur ? [] : [{ key: 'code', label: 'Code', required: true }]),
             { key: 'name', label: 'Name', required: true },
@@ -320,6 +323,7 @@ function Calendars({ actions }: { actions: ActionSet }) {
               ))}
             </div>
           </div>
+          <EditExtras recordId={edit === 'new' ? undefined : edit.id} />
         </Dialog>
       ) : null}
     </>
@@ -725,6 +729,8 @@ function BomForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { pageId = '' } = useParams();
+  const custom = useExtraFields(pageId, bom ? String(bom.id) : undefined, ['Finished or semi-finished item', 'Base quantity']);
   const toast = useToast();
   const [itemId, setItemId] = useState(bom ? s(bom.itemId) : '');
   const [itemLabel, setItemLabel] = useState(bom ? `${s(bom.itemCode)} · ${s(bom.itemName)}` : '');
@@ -799,7 +805,8 @@ function BomForm({
         })),
     };
     (bom ? mpatch(`/boms/${s(bom.id)}`, Number(bom.version), body) : mpost('/boms', body))
-      .then(() => {
+      .then(async () => {
+        if (bom) await custom.save(String(bom.id));
         toast('Saved');
         onSaved();
       })
@@ -949,6 +956,7 @@ function BomForm({
       <button type="button" className="btn" onClick={() => setLines((o) => [...o, blankLine()])}>
         + Add component
       </button>
+      {custom.node}
     </Dialog>
   );
 }
@@ -1215,6 +1223,8 @@ function RoutingForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { pageId = '' } = useParams();
+  const custom = useExtraFields(pageId, routing ? String(routing.id) : undefined, ['Item', 'Operation']);
   const toast = useToast();
   const wcs = useWorkCentres();
   const [itemId, setItemId] = useState(routing ? s(routing.itemId) : '');
@@ -1256,7 +1266,8 @@ function RoutingForm({
       ? mpatch(`/routings/${s(routing.id)}`, Number(routing.version), body)
       : mpost('/routings', body)
     )
-      .then(() => {
+      .then(async () => {
+        if (routing) await custom.save(String(routing.id));
         toast('Saved');
         onSaved();
       })
@@ -1361,6 +1372,7 @@ function RoutingForm({
       <button type="button" className="btn" onClick={() => setOps((o) => [...o, blankOp()])}>
         + Add operation
       </button>
+      {custom.node}
     </Dialog>
   );
 }

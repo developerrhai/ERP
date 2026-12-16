@@ -1,5 +1,6 @@
 // The "Approvals" tab of every module page (requests for THIS page) and the "Approval journey"
 // panel inside the record drawer (chip "Pending L2/4 · Department Head", the timeline, Withdraw).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Drawer } from '../../components/Drawer';
 import { Pager } from '../../components/Pager';
@@ -43,6 +44,7 @@ export function ApprovalsTab({ pageId, reloadToken }: { pageId: string; reloadTo
               <th scope="col">Amount</th>
               <th scope="col">Waiting on</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -72,6 +74,7 @@ export function ApprovalsTab({ pageId, reloadToken }: { pageId: string; reloadTo
                     {STATUS_LABEL[r.status]}
                   </span>
                 </td>
+                <ExtraCells id={r.id} />
                 <td>
                   <div className="actions">
                     <DecisionButtons request={r} small onDone={() => setLocal((n) => n + 1)} />

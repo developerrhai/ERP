@@ -1,5 +1,7 @@
 // Stock vouchers with lines: Opening Stock, Receipt / Issue, Stock Adjustment, Stock Transfer. One screen, four kinds.
 // Draft -> Submit -> (Approve) -> Post (or Dispatch / Receive for transfers) -> Cancel. A cancel needs a reason and a date.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useEffect, useState, type ReactNode } from 'react';
 import { INV_HEADS } from './v40/heads';
 import { useInvTab } from './v40/useInvTab';
@@ -223,6 +225,7 @@ function VouchersList({
                   <th scope="col">Status</th>
                 </>
               )}
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -274,6 +277,7 @@ function VouchersList({
                     </td>
                   </>
                 )}
+                <ExtraCells id={v.id} />
                 <td>
                   <div className="actions">
                     {(v.status === 'Draft' || v.status === 'Rejected') && actions.edit ? (
@@ -430,6 +434,7 @@ export function LinesTable({ v, kind }: { v: Voucher; kind: VoucherKind }) {
               Value
             </th>
             <th scope="col">Stock</th>
+          <ExtraHead />
           </tr>
         </thead>
         <tbody>
@@ -448,6 +453,7 @@ export function LinesTable({ v, kind }: { v: Voucher; kind: VoucherKind }) {
               </td>
               <td style={{ textAlign: 'right' }}>{l.value === null ? '—' : inr(l.value)}</td>
               <td>{STATUS_LABEL[l.stockStatus] ?? l.stockStatus}</td>
+              <ExtraCells id={l.id} />
             </tr>
           ))}
         </tbody>
@@ -844,6 +850,7 @@ export function VoucherForm({
       >
         ＋ Add line
       </button>
+      <EditExtras recordId={voucher?.id} />
     </Modal>
   );
 }

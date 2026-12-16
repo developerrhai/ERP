@@ -1,4 +1,5 @@
 // apps/web/src/pages/projects/ProjectsListPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, inr, dmy } from '../finance/shared';
 import type { ActionSet } from '../../types';
@@ -114,6 +115,7 @@ export function ProjectsListPage({ actions }: { actions?: ActionSet } = {}) {
               <th style={{ textAlign: 'right' }}>Approved Budget</th>
               <th style={{ textAlign: 'right' }}>Actual Cost</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Actions</th>
             </tr>
           </thead>
@@ -140,6 +142,7 @@ export function ProjectsListPage({ actions }: { actions?: ActionSet } = {}) {
                     {p.status}
                   </Pill>
                 </td>
+                <ExtraCells id={p.id} />
                 <td>
                   {p.status === 'DRAFT' && (actions?.edit ?? true) && (
                     <button className="btn small" onClick={() => handleActivate(p.id)}>

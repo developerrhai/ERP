@@ -1,5 +1,6 @@
 // admin-formats (Administration): every format and rule set of every page, with versions and the
 // history of who changed what (docs/phases/PHASE-06B.md §2).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Modal } from '../../components/Modal';
@@ -134,6 +135,7 @@ export function AdminFormatsPage() {
                     <th scope="col">Version</th>
                     <th scope="col">Status</th>
                     <th scope="col">Last change</th>
+                    <ExtraHead />
                     <th scope="col">Actions</th>
                   </tr>
                 </thead>
@@ -157,6 +159,7 @@ export function AdminFormatsPage() {
                         <br />
                         <small>{formatDateTime(v.publishedAt ?? v.updatedAt)}</small>
                       </td>
+                      <ExtraCells id={v.id} />
                       <td>
                         <button
                           type="button"
@@ -210,6 +213,7 @@ export function AdminFormatsPage() {
                     <th scope="col">Page</th>
                     <th scope="col">What</th>
                     <th scope="col">Reason</th>
+                  <ExtraHead />
                   </tr>
                 </thead>
                 <tbody>
@@ -223,6 +227,7 @@ export function AdminFormatsPage() {
                         {c.action.toLowerCase()}
                       </td>
                       <td>{c.reason ?? '—'}</td>
+                      <ExtraCells id={c.id} />
                     </tr>
                   ))}
                 </tbody>
@@ -279,6 +284,7 @@ function VersionsModal({ row, onClose }: { row: SettingsVersion; onClose: () => 
               <th scope="col">Published by</th>
               <th scope="col">When</th>
               <th scope="col">Reason</th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -291,6 +297,7 @@ function VersionsModal({ row, onClose }: { row: SettingsVersion; onClose: () => 
                 <td>{v.publishedBy?.name ?? '—'}</td>
                 <td>{formatDateTime(v.publishedAt ?? v.createdAt)}</td>
                 <td>{v.reason ?? '—'}</td>
+                <ExtraCells id={v.id} />
               </tr>
             ))}
           </tbody>

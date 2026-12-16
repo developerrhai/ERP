@@ -1,4 +1,5 @@
 // Employee Self-Service: my profile, my leave balances and applications, my attendance and the privacy notice.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { toUiMessage } from '../../lib/errors';
@@ -116,6 +117,7 @@ export function HrEssPage() {
                   <th scope="col">From</th>
                   <th scope="col">To</th>
                   <th scope="col">Status</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -131,6 +133,7 @@ export function HrEssPage() {
                         <Pill tone={STATUS_TONE[a.status]}>{statusText(a.status)}</Pill>
                         {a.decisionNote ? <div className="v8-sub">Reason: {a.decisionNote}</div> : null}
                       </td>
+                      <ExtraCells id={a.id} />
                     </tr>
                   ))
                 )}
@@ -145,6 +148,7 @@ export function HrEssPage() {
                   <th scope="col">Date</th>
                   <th scope="col">Hours</th>
                   <th scope="col">Status</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -156,6 +160,7 @@ export function HrEssPage() {
                       <td>{dmy(d.attendanceDate)}</td>
                       <td>{d.workedMinutes ? (d.workedMinutes / 60).toFixed(1) : '0'}</td>
                       <td>{d.status}</td>
+                      <ExtraCells id={d.id} />
                     </tr>
                   ))
                 )}

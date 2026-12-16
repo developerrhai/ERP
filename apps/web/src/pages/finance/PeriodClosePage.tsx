@@ -1,5 +1,6 @@
 // Period close and year-end (admin-fy › close). A period closes only when nothing is half-done in it; the
 // year-end moves the year's profit to Retained Earnings and seals the year. Both are explained before you click.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Field, SelectField } from '../../components/Field';
@@ -69,6 +70,7 @@ export function PeriodClosePage({ actions }: { actions: ActionSet }) {
                   <th scope="col">To</th>
                   <th scope="col">Open items</th>
                   <th scope="col">Status</th>
+                  <ExtraHead />
                   <th scope="col">Action</th>
                 </tr>
               </thead>
@@ -89,6 +91,7 @@ export function PeriodClosePage({ actions }: { actions: ActionSet }) {
                       <td>
                         <Pill>{p.status}</Pill>
                       </td>
+                      <ExtraCells id={p.id} />
                       <td>
                         {canChange && v.fy.status === 'OPEN' ? (
                           p.status === 'OPEN' ? (

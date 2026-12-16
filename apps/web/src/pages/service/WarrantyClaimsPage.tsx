@@ -1,4 +1,5 @@
 // apps/web/src/pages/service/WarrantyClaimsPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, inr, dmy } from '../finance/shared';
 import { serviceApi, type WarrantyCheck } from '../../lib/serviceApi';
@@ -146,6 +147,7 @@ export function WarrantyClaimsPage({ actions }: { actions?: ActionSet } = {}) {
                 <th>Supplier</th>
                 <th style={{ textAlign: 'right' }}>Claim Amount</th>
                 <th>Status</th>
+                <ExtraHead />
                 <th>Action</th>
               </tr>
             </thead>
@@ -161,6 +163,7 @@ export function WarrantyClaimsPage({ actions }: { actions?: ActionSet } = {}) {
                   <td>{c.supplier_name || '—'}</td>
                   <td style={{ textAlign: 'right' }}>{inr(c.supplier_claim_amount)}</td>
                   <td><Pill tone={c.status === 'SETTLED' ? 'success' : 'warning'}>{c.status}</Pill></td>
+                  <ExtraCells id={c.id} />
                   <td>
                     {c.status === 'CLAIMED_SUPPLIER' && (actions?.approve ?? true) && (
                       <button

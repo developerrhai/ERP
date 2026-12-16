@@ -1,4 +1,5 @@
 // Phase 25 pages: Department Inbox, Work Center, All Department Movements and the Workflow Matrix.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { HistoryDrawer, MoveForwardDialog, ReturnDialog } from '../../components/MoveForward';
 import { useToast } from '../../components/Toast';
@@ -134,6 +135,7 @@ export function DeptInboxPage({ all = false }: { all?: boolean }) {
               <th>SLA</th>
               <th>Priority</th>
               <th>State</th>
+              <ExtraHead />
               <th>Actions</th>
             </tr>
           </thead>
@@ -153,6 +155,7 @@ export function DeptInboxPage({ all = false }: { all?: boolean }) {
                 </td>
                 <td>{m.priority}</td>
                 <td>{m.state.replace('_', ' ')}</td>
+                <ExtraCells id={m.id} />
                 <td className="row-actions">
                   {m.state === 'SENT' ? (
                     <>
@@ -261,6 +264,7 @@ export function DeptWorkPage() {
                   <th>Document</th>
                   <th>From</th>
                   <th>Accepted</th>
+                  <ExtraHead />
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -271,6 +275,7 @@ export function DeptWorkPage() {
                     <td>{m.doc_no ?? m.doc_type}</td>
                     <td>{m.from_department}</td>
                     <td>{m.accepted_at ? new Date(m.accepted_at).toLocaleString('en-IN') : '—'}</td>
+                    <ExtraCells id={m.id} />
                     <td className="row-actions">
                       <MovementOpen movement={m} className="btn">
                         Open Work
@@ -530,6 +535,7 @@ export function WorkflowMatrixPage({ actions }: { actions: ActionSet }) {
                 <th>Quality / QMS</th>
                 <th>Warehouse</th>
                 <th>Finance</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -542,6 +548,7 @@ export function WorkflowMatrixPage({ actions }: { actions: ActionSet }) {
                   <td><span className="chip" style={{ background: '#fef3c7', color: '#b45309' }}>View Only</span></td>
                   <td><span className="chip" style={{ background: '#dbeafe', color: '#1e40af' }}>Routed</span></td>
                   <td><span className="chip" style={{ background: '#f1f5f9', color: '#475569' }}>Controlled</span></td>
+                  <ExtraCells id={d.id} />
                 </tr>
               ))}
             </tbody>

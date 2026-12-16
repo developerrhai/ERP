@@ -1,6 +1,7 @@
 // Approval Center (/approvals): Waiting for me · Submitted by me · All (in my scope) · Delegations.
 // KPIs come from GET /approvals/counts; Approve / Reject / Return show only for the assignees; a click
 // on a row opens the approval journey. Prototype look (head, kpis, tabs, card table, drawer).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Drawer } from '../../components/Drawer';
@@ -222,6 +223,7 @@ function RequestTable({
               <th scope="col">Waiting on</th>
               <th scope="col">Due</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -261,6 +263,7 @@ function RequestTable({
                     {STATUS_LABEL[r.status]}
                   </span>
                 </td>
+                <ExtraCells id={r.id} />
                 <td>
                   <div className="actions">
                     <button type="button" className="btn sm" aria-label={`View ${r.docCode}`} onClick={() => onOpen(r)}>

@@ -1,4 +1,5 @@
 // Leave: apply, see balances, and (HR) approve or reject with a reason. Nobody can approve their own application.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { getSession } from '../../auth/session';
@@ -193,6 +194,7 @@ export function HrLeavePage({ actions }: { actions?: ActionSet } = {}) {
               <th scope="col">Days</th>
               <th scope="col">Reason</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Actions</th>
             </tr>
           </thead>
@@ -215,6 +217,7 @@ export function HrLeavePage({ actions }: { actions?: ActionSet } = {}) {
                     {r.decidedBy ? <div className="v8-sub">by {r.decidedBy}</div> : null}
                     {r.decisionNote ? <div className="v8-sub">Reason: {r.decisionNote}</div> : null}
                   </td>
+                  <ExtraCells id={r.id} />
                   <td className="row-actions">
                     {r.status !== 'PENDING_APPROVAL' ? null : !meta.canApprove ? (
                       <span className="v8-sub">Waiting for HR</span>

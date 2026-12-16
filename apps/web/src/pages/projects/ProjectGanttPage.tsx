@@ -1,4 +1,5 @@
 // apps/web/src/pages/projects/ProjectGanttPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, dmy } from '../finance/shared';
 import { projectsApi, type Project, type ProjectTask } from '../../lib/projectsApi';
@@ -243,6 +244,7 @@ export function ProjectGanttPage({ actions }: { actions?: ActionSet }) {
             <th>Due</th>
             <th style={{ textAlign: 'right' }}>Progress</th>
             <th>Status</th>
+          <ExtraHead />
           </tr>
         </thead>
         <tbody>
@@ -262,6 +264,7 @@ export function ProjectGanttPage({ actions }: { actions?: ActionSet }) {
                   {t.status}
                 </Pill>
               </td>
+              <ExtraCells id={t.id} />
             </tr>
           ))}
           {register.length === 0 && (

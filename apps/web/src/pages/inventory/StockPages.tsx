@@ -1,4 +1,5 @@
 // Reservations + holds, counts (cycle / physical / weekly Powder Stock Monitoring Sheet) and Smart Reorder.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { INV_HEADS } from './v40/heads';
 import { InvTabView } from './v40/InvTabView';
@@ -160,6 +161,7 @@ function ReservationsPageBody({ actions }: { actions: ActionSet }) {
                 </th>
                 <th scope="col">Reason</th>
                 <th scope="col">Status</th>
+                <ExtraHead />
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -177,6 +179,7 @@ function ReservationsPageBody({ actions }: { actions: ActionSet }) {
                   <td>
                     <Pill>{h.status}</Pill>
                   </td>
+                  <ExtraCells id={h.id} />
                   <td>
                     {h.status === 'Active' && actions.edit ? (
                       <button
@@ -384,6 +387,7 @@ function CountsPageBody({ type, actions }: CountsProps) {
                 {type === 'POWDER_WEEKLY' ? <th scope="col">Month</th> : null}
                 <th scope="col">Accuracy</th>
                 <th scope="col">Status</th>
+                <ExtraHead />
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -404,6 +408,7 @@ function CountsPageBody({ type, actions }: CountsProps) {
                   <td>
                     <Pill>{c.status}</Pill>
                   </td>
+                  <ExtraCells id={c.id} />
                   <td>
                     <button type="button" className="btn sm" onClick={() => setOpen(c.id)}>
                       Open
@@ -772,6 +777,7 @@ function ReorderPageBody({ actions }: { actions: ActionSet }) {
                 <th scope="col" style={{ textAlign: 'right' }}>
                   Suggested order
                 </th>
+                <ExtraHead />
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -790,6 +796,7 @@ function ReorderPageBody({ actions }: { actions: ActionSet }) {
                   <td style={{ textAlign: 'right' }}>
                     <strong>{qty(s.suggestedQty)}</strong>
                   </td>
+                  <ExtraCells id={s.id} />
                   <td>
                     {actions.edit ? (
                       <div className="actions">

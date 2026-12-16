@@ -1,4 +1,5 @@
 // apps/web/src/pages/service/AmcPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, inr, dmy } from '../finance/shared';
 import type { ActionSet } from '../../types';
@@ -190,6 +191,7 @@ export function AmcPage({ actions }: { actions?: ActionSet } = {}) {
                       <th>Due Date</th>
                       <th>Serial</th>
                       <th>Status</th>
+                    <ExtraHead />
                     </tr>
                   </thead>
                   <tbody>
@@ -198,6 +200,7 @@ export function AmcPage({ actions }: { actions?: ActionSet } = {}) {
                         <td>{dmy(vs.due_date)}</td>
                         <td>{vs.serial_number || 'General Site'}</td>
                         <td><Pill tone={vs.status === 'COMPLETED' ? 'success' : 'neutral'}>{vs.status}</Pill></td>
+                        <ExtraCells id={vs.id} />
                       </tr>
                     ))}
                   </tbody>
@@ -215,6 +218,7 @@ export function AmcPage({ actions }: { actions?: ActionSet } = {}) {
                       <th>Period</th>
                       <th style={{ textAlign: 'right' }}>Amount</th>
                       <th>Status</th>
+                      <ExtraHead />
                       <th>Action</th>
                     </tr>
                   </thead>
@@ -224,6 +228,7 @@ export function AmcPage({ actions }: { actions?: ActionSet } = {}) {
                         <td><strong>{rs.period}</strong></td>
                         <td style={{ textAlign: 'right' }}>{inr(rs.amount)}</td>
                         <td><Pill tone={rs.status === 'RECOGNISED' ? 'success' : 'warning'}>{rs.status}</Pill></td>
+                        <ExtraCells id={rs.id} />
                         <td>
                           {rs.status === 'PENDING' && (actions?.post ?? true) && (
                             <button

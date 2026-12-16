@@ -1,6 +1,7 @@
 // One screen for the header + lines purchasing documents: Purchase Requisition, RFQ, Vendor Quotation, Purchase Order,
 // Rate Contract and Debit Note. A document goes Draft -> Submit -> Approved (-> Post / Cancel where it posts).
 // The list, the "New" form (header fields + line grid) and the detail dialog are driven by a small config per page.
+import { useExtraColumns, useExtraFields } from '../../components/ExtraFields';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { EmailDocDialog } from '../../components/EmailDocDialog';
@@ -229,6 +230,7 @@ export function DocPage({ cfg, actions }: { cfg: DocCfg; actions: ActionSet }) {
     }
   }
   const rows = list.data?.rows ?? [];
+  const extra = useExtraColumns(cfg.pageId ?? routePage, rows.map((r) => r.id), cfg.columns);
   return (
     <>
       <PageHead title={cfg.title} sub={cfg.sub}>
@@ -314,12 +316,15 @@ export function DocPage({ cfg, actions }: { cfg: DocCfg; actions: ActionSet }) {
                       {cfg.columns.map((c) => (
                         <th key={c.label}>{c.label}</th>
                       ))}
+                      {extra.columns.map((c) => (
+                        <th key={c.key}>{c.label}</th>
+                      ))}
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.length === 0 && !list.loading ? (
-                      <Empty cols={cfg.columns.length + 2}>
+                      <Empty cols={cfg.columns.length + extra.columns.length + 2}>
                         Nothing here yet. {actions.add ? `Click ${cfg.add}.` : ''}
                       </Empty>
                     ) : null}
@@ -331,7 +336,10 @@ export function DocPage({ cfg, actions }: { cfg: DocCfg; actions: ActionSet }) {
                           </button>
                         </td>
                         {cfg.columns.map((c) => (
-                          <td key={c.label}>{show(r[c.key], c.fmt)}</td>
+                          <td key={c.label}>{show(extra.fill(r, r.id)[c.key], c.fmt)}</td>
+                        ))}
+                        {extra.columns.map((c) => (
+                          <td key={c.key}>{extra.cell(r.id, c.key)}</td>
                         ))}
                         <td>
                           <Pill>{r.status}</Pill>
@@ -914,6 +922,8 @@ export function DocForm({
   const [fields, setFields] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const { pageId: routePage = '' } = useParams();
+  const extra = useExtraFields(cfg.pageId ?? routePage, doc?.id, [...cfg.header, ...(cfg.lines ?? [])].map((f) => f.label));
 
   const [sourceNote, setSourceNote] = useState('');
   /** The line values that link a line to its source; they leave with the item when another item is chosen. */
@@ -992,6 +1002,7 @@ export function DocForm({
       const saved = doc
         ? await updateDoc(cfg.path, doc.id, doc.version, body)
         : await createDoc(cfg.path, body);
+      if (doc) await extra.save(doc.id);
       onSaved(saved);
     } catch (e) {
       const u = toUiError(e);
@@ -1052,6 +1063,7 @@ export function DocForm({
           </Fragment>
         ))}
       </div>
+      {extra.node}
       {sourceNote ? <p className="muted" role="status">{sourceNote}</p> : null}
       {cfg.lines ? (
         <>

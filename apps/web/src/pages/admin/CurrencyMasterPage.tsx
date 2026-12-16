@@ -1,5 +1,7 @@
 // Currency Master (admin-currency): typed master for system currencies,
 // ISO codes, symbols, base currency flag, exchange rates, and decimal precision.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -150,6 +152,7 @@ export function CurrencyMasterPage({ actions }: { actions: ActionSet }) {
                 <th scope="col">Rate</th>
                 <th scope="col">Base</th>
                 <th scope="col">Status</th>
+                <ExtraHead />
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -162,6 +165,7 @@ export function CurrencyMasterPage({ actions }: { actions: ActionSet }) {
                   <td>{c.isBase ? '1.0000' : Number(c.exchangeRate ?? 1).toFixed(4)}</td>
                   <td>{c.isBase ? <span className="chip" style={{ background: '#dbeafe', color: '#1e40af', fontSize: 11 }}>Base</span> : '—'}</td>
                   <td><span className={`status ${(c.status ?? 'ACTIVE').toLowerCase()}`}>{c.status ?? 'Active'}</span></td>
+                  <ExtraCells id={c.id} />
                   <td>
                     <div style={{ display: 'flex', gap: 4 }}>
                       <button type="button" className="btn sm" onClick={() => setDialog({ kind: 'edit', item: c })}>Edit</button>
@@ -231,6 +235,7 @@ export function CurrencyMasterPage({ actions }: { actions: ActionSet }) {
               <th scope="col">Base</th>
               <th scope="col">Exchange Rate</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col" style={{ width: 220, textAlign: 'center' }}>Actions</th>
             </tr>
           </thead>
@@ -244,6 +249,7 @@ export function CurrencyMasterPage({ actions }: { actions: ActionSet }) {
                 <td>{c.isBase ? <span className="chip" style={{ background: '#dbeafe', color: '#1e40af' }}>Base</span> : 'No'}</td>
                 <td>{c.isBase ? '1.000000' : Number(c.exchangeRate ?? 1).toFixed(4)}</td>
                 <td><span className={`status ${(c.status ?? 'ACTIVE').toLowerCase()}`}>{c.status ?? 'Active'}</span></td>
+                <ExtraCells id={c.id} />
                 <td style={{ textAlign: 'center' }}>
                   <div style={{ display: 'inline-flex', gap: 4 }}>
                     <button type="button" className="btn sm" onClick={() => alert(`View: ${c.code} - ${c.name}`)}>View</button>
@@ -457,6 +463,7 @@ function CurrencyFormModal({ item, onReload, onClose, onSaved }: FormProps) {
           </div>
         </div>
       </form>
+      <EditExtras recordId={item?.id} />
     </Modal>
   );
 }

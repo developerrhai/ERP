@@ -4,7 +4,8 @@
 // settlement or exception panel and the audit entries. Outside the tab frame (or for a page without V40 views) it shows
 // `fallback`, the page's own table, unchanged.
 import { HolderNote, useHolders } from '../../components/HolderNote';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useExtraColumns, addExtraToExport } from '../../components/ExtraFields';
 import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { InvoicePreview } from './InvoicePreview';
@@ -480,6 +481,10 @@ function V40Body({
   useEffect(() => setOtherPage(data?.recordPage ?? ''), [data]);
   const rows: V40Row[] = useMemo(() => data?.rows ?? [], [data]);
   const columns = useColumnChoice(pageId, data?.columns ?? [], (c) => c.type === 'actions');
+  // the record's custom fields (demo ERP's Add fields), ahead of the row buttons
+  const extra = useExtraColumns(pageId, rows.map(recordOf), data?.columns ?? columns);
+  const extraAt = columns.findIndex((c) => c.type === 'actions');
+  const extraBefore = (i: number): boolean => i === (extraAt < 0 ? columns.length - 1 : extraAt);
   for (const r of rows) if (r.status) seen.current.add(r.status);
   const total = data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / size));
@@ -615,19 +620,22 @@ function V40Body({
     setPicked(new Set());
     reload();
   }
-  function exportSelected(): void {
+  async function exportSelected(): Promise<void> {
     const list = selectedRows.length > 0 ? selectedRows : rows;
     const cols = columns.filter((c) => c.type !== 'actions' && c.type !== 'docs');
+    const header = cols.map((c) => c.label);
+    const body = list.map((r) => cols.map((c) => String(r[c.key] ?? '')));
+    await addExtraToExport(pageId, list.map(recordOf), header, body);
     // the Quality department works in Excel: its registers download as the company's form
     if (pageId.startsWith('qms-')) {
-      const body = { pageId, title: document.querySelector('.main h1')?.textContent?.trim() || 'Quality register', columns: cols.map((c) => c.label), rows: list.map((r) => cols.map((c) => String(r[c.key] ?? ''))) };
-      void download('/print/register', { method: 'POST', body })
+      const title = document.querySelector('.main h1')?.textContent?.trim() || 'Quality register';
+      void download('/print/register', { method: 'POST', body: { pageId, title, columns: header, rows: body } })
         .then((file) => saveFile(file, `${pageId}.xlsx`))
         .catch((e: unknown) => toast(toUiMessage(e)));
       return;
     }
-    const lines = [cols.map((c) => csvCell(c.label)).join(',')];
-    for (const r of list) lines.push(cols.map((c) => csvCell(r[c.key] ?? '')).join(','));
+    const lines = [header.map((h) => csvCell(h)).join(',')];
+    for (const r of body) lines.push(r.map((v) => csvCell(v)).join(','));
     saveFile(
       { blob: new Blob([lines.join('\n')], { type: 'text/csv' }), filename: `${pageId}.csv` },
       `${pageId}.csv`,
@@ -953,13 +961,17 @@ function V40Body({
                       onChange={() => setPicked(allOn ? new Set() : new Set(rows.map((r) => r.id)))}
                     />
                   </th>
-                  {columns.map((c) => (
-                    <th
-                      key={c.key} className={c.type === 'actions' ? 'row-actions-head' : undefined}
-                      title={c.source ? undefined : 'No source for this column in the database yet'}
-                    >
-                      {c.label}
-                    </th>
+                  {columns.map((c, i) => (
+                    <Fragment key={c.key}>
+                      {extraAt >= 0 && extraBefore(i) ? extra.columns.map((x) => <th key={x.key}>{x.label}</th>) : null}
+                      <th
+                        className={c.type === 'actions' ? 'row-actions-head' : undefined}
+                        title={c.source ? undefined : 'No source for this column in the database yet'}
+                      >
+                        {c.label}
+                      </th>
+                      {extraAt < 0 && extraBefore(i) ? extra.columns.map((x) => <th key={x.key}>{x.label}</th>) : null}
+                    </Fragment>
                   ))}
                 </tr>
               </thead>
@@ -974,29 +986,34 @@ function V40Body({
                         onChange={() => toggle(r.id)}
                       />
                     </td>
-                    {columns.map((c) => {
-                      if (c.type === 'actions')
-                        return (
-                          <td key={c.key} className="row-actions">
+                    {columns.map((c, i) => {
+                      const more = extraBefore(i) ? extra.columns.map((x) => <td key={x.key}>{extra.cell(recordOf(r), x.key)}</td>) : null;
+                      const cell =
+                        c.type === 'actions' ? (
+                          <td className="row-actions">
                             <div className="sv40-wrap">
                               <HolderNote holder={holders.get(recordOf(r))} />
                               {rowButtons(r)}
                             </div>
                           </td>
+                        ) : c.type === 'docs' ? (
+                          <td className="num">{r[c.key] ?? '—'}</td>
+                        ) : (
+                          <Cell col={c} row={extra.fill(r, recordOf(r))} />
                         );
-                      if (c.type === 'docs')
-                        return (
-                          <td key={c.key} className="num">
-                            {r[c.key] ?? '—'}
-                          </td>
-                        );
-                      return <Cell key={c.key} col={c} row={r} />;
+                      return (
+                        <Fragment key={c.key}>
+                          {extraAt >= 0 ? more : null}
+                          {cell}
+                          {extraAt < 0 ? more : null}
+                        </Fragment>
+                      );
                     })}
                   </tr>
                 ))}
                 {rows.length === 0 && !load.loading ? (
                   <tr className="empty-row">
-                    <td colSpan={columns.length + 1}>Nothing here yet for this view.</td>
+                    <td colSpan={columns.length + extra.columns.length + 1}>Nothing here yet for this view.</td>
                   </tr>
                 ) : null}
               </tbody>
@@ -1061,6 +1078,9 @@ function V40Body({
                       {detailColumns.map((c) => (
                         <th key={c.key}>{c.label}</th>
                       ))}
+                      {extra.columns.map((x) => (
+                        <th key={x.key}>{x.label}</th>
+                      ))}
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -1068,7 +1088,10 @@ function V40Body({
                     {rows.map((r) => (
                       <tr key={r.id}>
                         {detailColumns.map((c) => (
-                          <Cell key={c.key} col={c} row={r} />
+                          <Cell key={c.key} col={c} row={extra.fill(r, recordOf(r))} />
+                        ))}
+                        {extra.columns.map((x) => (
+                          <td key={x.key}>{extra.cell(recordOf(r), x.key)}</td>
                         ))}
                         <td className="row-actions">{rowButtons(r)}</td>
                       </tr>

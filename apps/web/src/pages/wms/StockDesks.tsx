@@ -1,5 +1,6 @@
 // Bins, Put-away, Cycle Count and Physical Verification inside the Warehouse register. They use the pop-ups of the
 // pages themselves (add a bin, scan a bin, count sheet).
+import { EditExtras } from '../../components/ExtraFields';
 import { useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
@@ -112,6 +113,7 @@ function BinEdit({ id, code, onClose, onSaved }: { id: string; code: string; onC
           <input inputMode="decimal" value={value('capacity')} onChange={(e) => set('capacity', e.target.value)} />
         </label>
       </div>
+      <EditExtras recordId={id} />
     </Modal>
   );
 }
@@ -388,6 +390,7 @@ function EditTask({ task, onClose, onSaved }: { task: Task; onClose: () => void;
           <input inputMode="numeric" value={priority} onChange={(e) => setPriority(e.target.value)} />
         </label>
       </div>
+      <EditExtras recordId={task.id} />
     </Modal>
   );
 }
@@ -596,6 +599,7 @@ function Reschedule({ id, onClose, onSaved }: { id: string; onClose: () => void;
           <input type="date" value={value} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
+      <EditExtras recordId={id} />
     </Modal>
   );
 }

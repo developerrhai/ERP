@@ -2,6 +2,7 @@
 // approvals, sent movements and decision history. Every row is a real department movement (GET /work/inbox);
 // Received / Accepted / Return / Move Forward / Complete are the Phase 25 actions. Nothing forwards by itself.
 // The V40 button row (Return, Import, Export, Duplicates, Project History) comes from the shell ActionBar.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { HistoryDrawer, MoveForwardDialog, ReturnDialog } from '../../components/MoveForward';
@@ -222,6 +223,7 @@ export function MyApprovalsPage() {
                 <th>Manager / Due</th>
                 <th>Type / Remarks</th>
                 <th>Status</th>
+                <ExtraHead />
                 <th>Actions</th>
               </tr>
             </thead>
@@ -248,6 +250,7 @@ export function MyApprovalsPage() {
                     {m.return_reason ? <div className="muted">Returned: {m.return_reason}</div> : null}
                   </td>
                   <td>{m.state.replace('_', ' ')}</td>
+                  <ExtraCells id={m.id} />
                   <td className="row-actions">
                     <MovementOpen movement={m} className="btn">
                       Open

@@ -1,5 +1,6 @@
 // Employees tab of Permission Master: who holds which role, and in which department. The same list the Users page
 // reads (/users), so the role and department shown here are exactly what the permission engine uses for that person.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { Pager } from '../../components/Pager';
 import { ApiError } from '../../lib/api';
@@ -90,6 +91,7 @@ export function EmployeeAccessTab({ onInspect }: { onInspect: (userId: string) =
               <th scope="col">Also works in</th>
               <th scope="col">Status</th>
               <th scope="col">Access</th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -121,6 +123,7 @@ export function EmployeeAccessTab({ onInspect }: { onInspect: (userId: string) =
                     Effective Access
                   </button>
                 </td>
+                <ExtraCells id={u.id} />
               </tr>
             ))}
           </tbody>

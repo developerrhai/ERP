@@ -1,6 +1,7 @@
 // One V40 tab of an Inventory page: the columns V40 shows on that tab, filled with the real rows of the unit
 // (GET /inventory/v40/:pageId?tab=...). Search, status filter, paging, selection with Export Selected, Move Forward and Open
 // on rows that are real documents, Allocate / Reallocate on rows that name an item. A column without a source prints a dash.
+import { ExtraCells, ExtraHead } from '../../../components/ExtraColumns';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -239,6 +240,7 @@ export function InvTabView({
                   {c.label}
                 </th>
               ))}
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -252,6 +254,7 @@ export function InvTabView({
                     {cell(c, r)}
                   </td>
                 ))}
+                <ExtraCells id={r.id} />
               </tr>
             ))}
             {loading && !data ? (

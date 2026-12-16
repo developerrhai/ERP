@@ -1,5 +1,6 @@
 // RFQ (request for quotation) Add / Edit form: customer, contact person, the parts asked for, and their drawings and
 // specification sheets (CRM / Sales SRS 2.2). Files chosen here are uploaded to the RFQ right after it is saved.
+import { EditExtras } from '../../components/ExtraFields';
 import { useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Modal } from '../../components/Modal';
@@ -266,6 +267,7 @@ export function RfqForm({ enquiry, onClose, onSaved }: { enquiry?: Enquiry; onCl
           </div>
         </div>
       </details>
+      <EditExtras recordId={e?.id} />
     </Modal>
   );
 }

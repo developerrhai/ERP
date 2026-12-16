@@ -189,7 +189,7 @@ export function AssetForm({
   const parents = useAssetOptions();
   return (
     <FormModal
-      title={asset ? `Edit ${s(asset.assetNo)}` : 'New asset'}
+      title={asset ? `Edit ${s(asset.assetNo)}` : 'New asset'} recordId={asset ? String(asset.id) : undefined}
       fields={[
         { key: 'name', label: 'Name', required: true },
         ...(asset
@@ -499,7 +499,7 @@ export function CategoriesTab({ actions }: { actions: ActionSet }) {
       />
       {edit ? (
         <FormModal
-          title={cur ? `Edit ${s(cur.code)}` : 'New category'}
+          title={cur ? `Edit ${s(cur.code)}` : 'New category'} recordId={cur ? String(cur.id) : undefined}
           fields={[
             ...(cur ? [] : [{ key: 'code', label: 'Code', required: true }]),
             { key: 'name', label: 'Name', required: true },

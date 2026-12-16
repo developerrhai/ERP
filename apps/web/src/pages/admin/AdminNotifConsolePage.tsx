@@ -1,4 +1,5 @@
 // Phase 21 §7 Admin Notification Control, Broadcast Composer/Reports, Email Rules, Suppressions & Health Console
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { phase21Api } from '../../lib/phase21Api';
@@ -325,6 +326,7 @@ export function AdminNotifConsolePage({ initialTab = 'TYPES' }: { initialTab?: T
                   <th>Severity</th>
                   <th>Recipients</th>
                   <th>Read / Acked</th>
+                  <ExtraHead />
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -337,6 +339,7 @@ export function AdminNotifConsolePage({ initialTab = 'TYPES' }: { initialTab?: T
                     <td>{b.severity}</td>
                     <td>{b.recipient_count}</td>
                     <td>{b.read_count} / {b.acked_count}</td>
+                    <ExtraCells id={b.id} />
                     <td style={{ display: 'flex', gap: 6 }}>
                       {b.status === 'PENDING_APPROVAL' ? (
                         <button
@@ -409,6 +412,7 @@ export function AdminNotifConsolePage({ initialTab = 'TYPES' }: { initialTab?: T
                 <th>Attachment</th>
                 <th>Mode</th>
                 <th>Enabled</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -428,6 +432,7 @@ export function AdminNotifConsolePage({ initialTab = 'TYPES' }: { initialTab?: T
                       }
                     />
                   </td>
+                  <ExtraCells id={r.id} />
                 </tr>
               ))}
             </tbody>

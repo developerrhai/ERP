@@ -1,5 +1,7 @@
 // Small shared pieces of the Phase 13 manufacturing screens: a field-driven form dialog, option selects for warehouses and
 // work centres, and the status colours. Business rules live on the server; the screens only collect and show.
+import { useParams } from 'react-router-dom';
+import { useExtraFields } from '../../components/ExtraFields';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Modal } from '../../components/Modal';
@@ -126,9 +128,12 @@ export function FormModal({
   submitLabel = 'Save',
   size,
   extra,
+  recordId,
   onSubmit,
   onClose,
 }: {
+  /** the record being edited: its custom fields are shown under the form's own */
+  recordId?: string | undefined;
   title: string;
   sub?: string;
   fields: FormField[];
@@ -144,6 +149,8 @@ export function FormModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const { pageId = '' } = useParams();
+  const custom = useExtraFields(pageId, recordId, fields.map((f) => f.label));
   const set = (k: string, x: string | boolean) => setV((o) => ({ ...o, [k]: x }));
   const str = (k: string): string => {
     const x = v[k];
@@ -171,6 +178,7 @@ export function FormModal({
               else if (typeof x === 'string' && x.trim() !== '') out[f.key] = x.trim();
             }
             onSubmit(out)
+              .then(() => (recordId ? custom.save(recordId) : undefined))
               .catch((e: unknown) => {
                 const u = toUiError(e);
                 // "fix the highlighted fields" is useless when the field at fault has no box here
@@ -277,6 +285,7 @@ export function FormModal({
           );
         })}
       </div>
+      {custom.node}
     </Modal>
   );
 }

@@ -1,5 +1,6 @@
 // V40 Executive Dashboard: welcome hero, four work metrics, quick actions, department filter,
 // department work queue, active projects and recent department activity. Every number is read from the API.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { homeApi } from '../../lib/homeApi';
@@ -179,6 +180,7 @@ export function ExecutiveDashboard({ user }: { user: User }) {
           <div className="ex-scroll">
             <table className="ex-table">
               <thead>
+                <ExtraHead />
                 <tr><th>Work</th><th>Count</th><th>Priority</th><th>Action</th></tr>
               </thead>
               <tbody>
@@ -219,6 +221,7 @@ export function ExecutiveDashboard({ user }: { user: User }) {
                           <small>{pct}%</small>
                         </td>
                         <td>{p.status}</td>
+                        <ExtraCells id={p.id} />
                         <td><Link className="btn" to="/m/project-global-history">History</Link></td>
                       </tr>
                     );

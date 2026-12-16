@@ -1,5 +1,7 @@
 // Unit Master (admin-branches, Phase 3 A1): the manufacturing units in the Department Master
 // look — Add/Edit modal, Activate/Deactivate, and Delete that shows the server's 409 IN_USE text.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -122,6 +124,7 @@ export function UnitMasterPage({ actions }: { actions: ActionSet }) {
                 <th scope="col">Plant Name</th>
                 <th scope="col">GSTIN</th>
                 <th scope="col">Status</th>
+                <ExtraHead />
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -138,6 +141,7 @@ export function UnitMasterPage({ actions }: { actions: ActionSet }) {
                         {active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
+                    <ExtraCells id={u.id} />
                     <td>
                       {canChange ? (
                         <div className="actions" style={{ display: 'flex', gap: 4 }}>
@@ -200,6 +204,7 @@ export function UnitMasterPage({ actions }: { actions: ActionSet }) {
               <th scope="col">GSTIN</th>
               <th scope="col">Status</th>
               {showUsers ? <th scope="col">Users</th> : null}
+              <ExtraHead />
               <th scope="col" style={{ width: 220, textAlign: 'center' }}>Actions</th>
             </tr>
           </thead>
@@ -223,6 +228,7 @@ export function UnitMasterPage({ actions }: { actions: ActionSet }) {
                     </span>
                   </td>
                   {showUsers ? <td>{u.userCount ?? '—'}</td> : null}
+                  <ExtraCells id={u.id} />
                   <td>
                     {canChange ? (
                       <div className="actions" style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
@@ -516,6 +522,7 @@ function UnitFormModal({ unit, onReload, onClose, onSaved }: FormProps) {
           ) : null}
         </div>
       </form>
+      <EditExtras recordId={unit?.id} />
     </Modal>
   );
 }

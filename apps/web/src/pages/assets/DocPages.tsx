@@ -1,5 +1,7 @@
 // Phase 14 fixed-asset documents: the capitalisation form, the document pop-ups (draft -> approval -> post; the server checks
 // every rule) and the income-tax / extra-shift tools of depreciation. The lists are AssetDesk's.
+import { useParams } from 'react-router-dom';
+import { useExtraFields } from '../../components/ExtraFields';
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { getSession } from '../../auth/session';
@@ -128,6 +130,8 @@ export function CapForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { pageId = '' } = useParams();
+  const custom = useExtraFields(pageId, existing ? String(existing.id) : undefined, ['Asset']);
   const toast = useToast();
   const accounts = useAccountOptions();
   const [assetId, setAssetId] = useState(s(existing?.assetId));
@@ -185,7 +189,8 @@ export function CapForm({
               ? apatch(`/assets/capitalisations/${s(existing.id)}`, Number(existing.version), body)
               : apost('/assets/capitalisations', body)
             )
-              .then(() => {
+              .then(async () => {
+        if (existing) await custom.save(String(existing.id));
                 toast('Saved as a draft');
                 onSaved();
               })
@@ -344,6 +349,7 @@ export function CapForm({
       <p>
         Cost before GST: <b>{inr(total)}</b>
       </p>
+      {custom.node}
     </Dialog>
   );
 }

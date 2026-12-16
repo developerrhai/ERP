@@ -1,6 +1,8 @@
 // Sales Price Lists (sales-pricelist): the register of the price list master (apps/api masters/simple-masters.ts "price-lists")
 // with its item rates, so Item Category, Base Price, Min Qty and Margin % are real figures. Create (header + item lines),
 // View (cards + item grid), Edit (the header fields the master allows) and Delete are all on this page.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { RecordActions } from '../../components/workspace/RecordActions';
@@ -168,6 +170,7 @@ function PriceListView({ list: l, onClose }: { list: PriceList; onClose: () => v
               <th style={{ textAlign: 'right' }}>Rate</th>
               <th style={{ textAlign: 'right' }}>Disc %</th>
               <th style={{ textAlign: 'right' }}>Margin %</th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -187,6 +190,7 @@ function PriceListView({ list: l, onClose }: { list: PriceList; onClose: () => v
                   <td style={{ textAlign: 'right' }}>
                     {rate > 0 && cost > 0 ? (((rate - cost) / rate) * 100).toFixed(1) : '—'}
                   </td>
+                  <ExtraCells id={i.id} />
                 </tr>
               );
             })}
@@ -408,6 +412,7 @@ function PriceListForm({
       ) : (
         <p className="muted">The items of an existing price list are kept as they are; create a new list for a new rate card.</p>
       )}
+      <EditExtras recordId={edit ? list?.id : undefined} />
     </Modal>
   );
 }

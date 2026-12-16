@@ -1,4 +1,6 @@
 // apps/web/src/pages/projects/TimesheetsPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { PageHead, Pill, dmy } from '../finance/shared';
 import { projectsApi, type Project, type ProjectTimesheet } from '../../lib/projectsApi';
@@ -146,6 +148,7 @@ function TimesheetForm({
       <button type="button" className="btn sm" onClick={() => setLines((ls) => [...ls, blankLine(week)])}>
         ＋ Add line
       </button>
+      <EditExtras recordId={editing?.id} />
     </Modal>
   );
 }
@@ -318,6 +321,7 @@ export function TimesheetsPage({ actions }: { actions?: ActionSet } = {}) {
               <th style={{ textAlign: 'right' }}>Total Hours</th>
               <th style={{ textAlign: 'right' }}>Billable Hours</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Action</th>
             </tr>
           </thead>
@@ -333,6 +337,7 @@ export function TimesheetsPage({ actions }: { actions?: ActionSet } = {}) {
                 <td>
                   <Pill tone="warning">{ts.status}</Pill>
                 </td>
+                <ExtraCells id={ts.id} />
                 <td>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <button className="btn small primary" onClick={() => handleApprove(ts.id)}>
@@ -363,6 +368,7 @@ export function TimesheetsPage({ actions }: { actions?: ActionSet } = {}) {
               <th style={{ textAlign: 'right' }}>Total Hours</th>
               <th style={{ textAlign: 'right' }}>Billable Hours</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Action</th>
             </tr>
           </thead>
@@ -381,6 +387,7 @@ export function TimesheetsPage({ actions }: { actions?: ActionSet } = {}) {
                   </Pill>
                   {ts.status === 'REJECTED' && ts.rejection_reason ? <div className="muted">{ts.rejection_reason}</div> : null}
                 </td>
+                <ExtraCells id={ts.id} />
                 <td>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     {(ts.status === 'DRAFT' || ts.status === 'REJECTED') && canEdit ? (

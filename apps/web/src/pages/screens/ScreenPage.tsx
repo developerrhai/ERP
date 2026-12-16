@@ -5,6 +5,7 @@ import { ActionBar } from '../../components/ActionBar';
 import { Drawer } from '../../components/Drawer';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
+import { useExtraColumns } from '../../components/ExtraFields';
 import { ScreenFormModal } from './ScreenFormModal';
 import { MoveForwardDialog } from '../../components/MoveForward';
 import { RecordActions as DocButtons } from '../../components/workspace/RecordActions';
@@ -130,6 +131,7 @@ export function ScreenPage({ pageId, title, sub, actions }: Props) {
   const meta = data?.meta;
   const cols = meta?.columns ?? [];
   const rows = data?.data ?? [];
+  const extra = useExtraColumns(pageId, rows.map((r) => r.id), cols);
   const size = meta?.limit ?? 25;
   const from = rows.length === 0 ? 0 : (stack.length - 1) * size + 1;
   const to = (stack.length - 1) * size + rows.length;
@@ -305,17 +307,20 @@ export function ScreenPage({ pageId, title, sub, actions }: Props) {
               {cols.map((c) => (
                 <th key={c.key}>{c.label}</th>
               ))}
+              {extra.columns.map((c) => (
+                <th key={c.key}>{c.label}</th>
+              ))}
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading && !data ? (
               <tr className="empty-row">
-                <td colSpan={cols.length + 1}>Loading…</td>
+                <td colSpan={cols.length + extra.columns.length + 1}>Loading…</td>
               </tr>
             ) : rows.length === 0 ? (
               <tr className="empty-row">
-                <td colSpan={cols.length + 1}>
+                <td colSpan={cols.length + extra.columns.length + 1}>
                   {query
                     ? `No ${meta?.things ?? 'records'} match your search.`
                     : `No ${meta?.things ?? 'records'} yet. Press ＋ Add to create the first one.`}
@@ -326,8 +331,11 @@ export function ScreenPage({ pageId, title, sub, actions }: Props) {
                 <tr key={r.id} className="clickable" onClick={() => void openRow(r)}>
                   {cols.map((c) => (
                     <td key={c.key}>
-                      <Cell v={r[c.key]} col={c} />
+                      <Cell v={extra.fill(r, r.id)[c.key]} col={c} />
                     </td>
+                  ))}
+                  {extra.columns.map((c) => (
+                    <td key={c.key}>{extra.cell(r.id, c.key)}</td>
                   ))}
                   <td className="row-actions" onClick={(e) => e.stopPropagation()}>
                     {PRINTABLE.has(pageId) ? (

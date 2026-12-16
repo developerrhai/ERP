@@ -1,5 +1,6 @@
 // Financial Years (admin-fy, Phase 3 A1): Indian FYs (1 Apr – 31 Mar) with Add next FY, and
 // Set current / Close / Reopen behind confirm modals; the current year cannot be closed.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -137,6 +138,7 @@ export function FinancialYearsPage({ actions }: { actions: ActionSet }) {
                 <th>End Date</th>
                 <th>Current</th>
                 <th>Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -148,6 +150,7 @@ export function FinancialYearsPage({ actions }: { actions: ActionSet }) {
                   <td>{formatDate(fy.endDate)}</td>
                   <td>{fy.isCurrent ? <span className="chip">Current</span> : '—'}</td>
                   <td><span className={`status ${fy.status === 'OPEN' ? 'active' : 'inactive'}`}>{fy.status}</span></td>
+                  <ExtraCells id={fy.id} />
                 </tr>
               ))}
             </tbody>
@@ -197,6 +200,7 @@ export function FinancialYearsPage({ actions }: { actions: ActionSet }) {
               <th scope="col">End Date</th>
               <th scope="col">Current</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -215,6 +219,7 @@ export function FinancialYearsPage({ actions }: { actions: ActionSet }) {
                       {open ? 'Open' : 'Closed'}
                     </span>
                   </td>
+                  <ExtraCells id={fy.id} />
                   <td>
                     {canChange ? (
                       <div className="actions">

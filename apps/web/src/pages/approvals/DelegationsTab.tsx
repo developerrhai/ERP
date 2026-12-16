@@ -1,5 +1,6 @@
 // Delegations tab: the "I will be away" form (To user, From, To, Department, Reason) and the list
 // of delegations given to / received from others with Revoke.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Field } from '../../components/Field';
@@ -133,6 +134,7 @@ export function DelegationsTab({ user }: { user: User }) {
               <th scope="col">Dates</th>
               <th scope="col">Department</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -155,6 +157,7 @@ export function DelegationsTab({ user }: { user: User }) {
                     {d.status === 'REVOKED' ? 'Revoked' : d.inEffect ? 'In effect' : 'Scheduled'}
                   </span>
                 </td>
+                <ExtraCells id={d.id} />
                 <td>
                   {d.status === 'ACTIVE' && d.direction === 'given' ? (
                     <button

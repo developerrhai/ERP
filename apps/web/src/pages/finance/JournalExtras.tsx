@@ -1,5 +1,6 @@
 // Two helpers opened from Journal Entries: recurring journals (templates, "Run due") and exchange rates with the
 // month-end revaluation preview of open foreign-currency bills.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Field, SelectField } from '../../components/Field';
 import { Modal } from '../../components/Modal';
@@ -101,6 +102,7 @@ export function RecurringModal({ actions, onClose }: { actions: ActionSet; onClo
               <th scope="col">Next run</th>
               <th scope="col">Posting</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -119,6 +121,7 @@ export function RecurringModal({ actions, onClose }: { actions: ActionSet; onClo
                 <td>
                   <Pill>{t.status}</Pill>
                 </td>
+                <ExtraCells id={t.id} />
                 <td>
                   <div className="actions">
                     {actions.edit && t.status !== 'Finished' ? (
@@ -428,6 +431,7 @@ export function FxModal({ canEdit, onClose }: { canEdit: boolean; onClose: () =>
               <th scope="col" style={{ textAlign: 'right' }}>
                 Rate (INR)
               </th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -436,6 +440,7 @@ export function FxModal({ canEdit, onClose }: { canEdit: boolean; onClose: () =>
                 <td>{r.currencyCode}</td>
                 <td>{dmy(r.rateDate)}</td>
                 <td style={{ textAlign: 'right' }}>{Number(r.rate).toFixed(4)}</td>
+                <ExtraCells id={r.id} />
               </tr>
             ))}
             {rates.data && rates.data.rows.length === 0 ? (

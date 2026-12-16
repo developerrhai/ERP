@@ -1,5 +1,6 @@
 // Customer Complaint Record and Conformance NCR inside their tabs: the register, the customer-wise summary, the 8D board,
 // the gate chart, the summary sheet with its dial and Pending Acceptance.
+import { ExtraCells, ExtraHead } from '../../../components/ExtraColumns';
 import { useEffect, useRef, useState } from 'react';
 import { useToast } from '../../../components/Toast';
 import { qget, qlist } from '../../../lib/qmsApi';
@@ -131,6 +132,7 @@ function CustomerSummary({ canExport, tick, open }: { canExport: boolean; tick: 
                   <th>Date</th>
                   <th>Problem Description</th>
                   <th>Status</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -146,6 +148,7 @@ function CustomerSummary({ canExport, tick, open }: { canExport: boolean; tick: 
                     <td>
                       <Pill>{r.status}</Pill>
                     </td>
+                    <ExtraCells id={r.id} />
                   </tr>
                 ))}
               </tbody>
@@ -291,6 +294,7 @@ function GateChart({ tick, canExport, open }: { tick: number; canExport: boolean
               <th>Status</th>
               <th>Stage gates D1 → D8</th>
               <th>Passed</th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -310,6 +314,7 @@ function GateChart({ tick, canExport, open }: { tick: number; canExport: boolean
                   <GateStrip stages={r.gates} />
                 </td>
                 <td className="num">{r.done} / 8</td>
+                <ExtraCells id={r.id} />
               </tr>
             ))}
             {rows.length === 0 && !load.loading ? <Empty cols={5}>No customer complaints yet.</Empty> : null}
@@ -408,6 +413,7 @@ function NcrTable({ type, rows, loading, open, buttons }: { type: NcrType; rows:
             <th>Owner</th>
             <th>Target</th>
             <th>Status</th>
+            <ExtraHead />
             {buttons ? <th>Actions</th> : null}
           </tr>
         </thead>
@@ -424,6 +430,7 @@ function NcrTable({ type, rows, loading, open, buttons }: { type: NcrType; rows:
               <td>{r.title}</td>
               <td>{r.ownerName ?? '—'}</td>
               <td>{dmy(r.targetDate)}</td>
+              <ExtraCells id={r.id} />
               <td>
                 <Pill>{r.status}</Pill>
               </td>

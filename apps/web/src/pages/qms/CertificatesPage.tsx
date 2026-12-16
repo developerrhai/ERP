@@ -1,4 +1,6 @@
 // Quality Certificates: the register, the add / edit form, the record view and its print, e-mail and hand-over buttons.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
@@ -216,6 +218,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
               <th>Sample / Acc / Rej</th>
               <th>Result</th>
               <th>Release</th>
+              <ExtraHead />
               <th>Actions</th>
             </tr>
           </thead>
@@ -232,6 +235,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
                 <td>{`${qty(c.sample_qty)} / ${qty(c.accepted_qty)} / ${qty(c.rejected_qty)}`}</td>
                 <td><span className={`rag ${tone(c.result)}`}>{c.result}</span></td>
                 <td><span className={`rag ${tone(c.quality_approval)}`}>{c.quality_approval}</span></td>
+                <ExtraCells id={c.id} />
                 <td className="row-actions">{buttons(c, false)}</td>
               </tr>
             ))}
@@ -325,6 +329,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
               <textarea id="qc-remarks" rows={2} maxLength={500} value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} />
             </div>
           </div>
+          <EditExtras recordId={editing.id} />
         </Modal>
       ) : null}
     </div>

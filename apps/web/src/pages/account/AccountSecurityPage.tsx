@@ -1,5 +1,6 @@
 // My Account → Security (/account/security) per Phase 01 §2, §7, §8:
 // Change Password card, Two-step Verification wizard & status, and Devices table.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState, type FormEvent } from 'react';
 import { PasswordHints } from '../../components/PasswordHints';
 import { checkPassword } from '../../lib/password-policy';
@@ -571,6 +572,7 @@ export function AccountSecurityPage({ user }: Props) {
                   <th scope="col">IP Address</th>
                   <th scope="col">Last Active</th>
                   <th scope="col">Status</th>
+                  <ExtraHead />
                   <th scope="col">Action</th>
                 </tr>
               </thead>
@@ -601,6 +603,7 @@ export function AccountSecurityPage({ user }: Props) {
                         {s.isLive ? 'Active' : 'Expired / Revoked'}
                       </span>
                     </td>
+                    <ExtraCells id={s.id} />
                     <td>
                       {!s.isCurrent ? (
                         <button

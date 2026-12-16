@@ -299,3 +299,7 @@
 input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* the demo ERP's extra Add-form fields */
+.demo-fields { border: 1px solid #dbe3ef; border-radius: 10px; margin: 14px 0 0; padding: 8px 12px 12px; min-width: 0; }
+.demo-fields legend { font-weight: 700; font-size: 13px; padding: 0 6px; }

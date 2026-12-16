@@ -564,7 +564,7 @@ export function ChallanReworkTab({ actions }: { actions: ActionSet }) {
       ) : null}
       {change ? (
         <FormModal
-          title={`Edit challan ${s(change.challanNo)}`}
+          title={`Edit challan ${s(change.challanNo)}`} recordId={String(change.id)}
           sub="Empty a box to clear it."
           fields={CHALLAN_FIELDS}
           initial={challanTyped(change)}

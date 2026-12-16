@@ -1,4 +1,5 @@
 // Phase 27 pages: Document Center, Department Mail, Mail Automation, Quality Certificates, Offer & Appointment Letters.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -99,6 +100,7 @@ export function DocumentCenterPage() {
                     <tr key={r.id} className={picked?.id === r.id ? 'selected' : undefined}>
                       <td>{r.number}</td><td>{r.status}</td><td>{r.date ? String(r.date).slice(0, 10) : '—'}</td>
                       <td><button type="button" className="btn" onClick={() => setPicked(r)}>Select</button></td>
+                    <ExtraHead />
                     </tr>
                   ))}
                   {records.length === 0 ? <tr><td colSpan={4}>No records.</td></tr> : null}
@@ -250,6 +252,7 @@ export function LettersPage() {
                 {l.status === 'Issued' ? <button type="button" className="btn" onClick={() => void run(() => docsMailApi.letterAction(l.id, 'email'), 'Emailed.')}>Email</button> : null}
                 <PrintButtons pageId="hr-offer-letter" id={l.id} />
               </td>
+              <ExtraCells id={l.id} />
             </tr>
           ))}
           {!list.loading && (list.data ?? []).length === 0 ? <tr><td colSpan={6}>No letters yet.</td></tr> : null}

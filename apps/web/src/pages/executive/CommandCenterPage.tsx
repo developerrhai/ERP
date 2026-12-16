@@ -1,5 +1,6 @@
 // V40 Command Center: control-tower hero with six KPIs, risk-by-area chart, add-item form and the
 // command data table. Items are the real open department movements; nothing is invented.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -174,6 +175,7 @@ export function CommandCenterPage() {
             <thead>
               <tr>
                 <th>Area</th><th>Issue</th><th>Record</th><th>Owner</th><th>Due</th><th>Exposure</th><th>Severity</th><th>Status</th><th>Open</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -188,6 +190,7 @@ export function CommandCenterPage() {
                   <td><span className={`ex-pri ${i.severity}`}>{i.severity}</span></td>
                   <td>{i.status}</td>
                   <td><button type="button" className="btn" onClick={() => void closeItem(i.id)}>Close</button></td>
+                  <ExtraCells id={i.id} />
                 </tr>
               ))}
               {shown.length === 0 && items.length === 0 ? (
@@ -204,6 +207,7 @@ export function CommandCenterPage() {
                     <td><span className={`ex-pri ${r.priority === 'Normal' ? 'Medium' : r.priority}`}>{r.priority === 'Normal' ? 'Medium' : r.priority}</span></td>
                     <td>{r.state}</td>
                     <td><Link className="btn" to="/m/document-movement-center">Open Record</Link></td>
+                    <ExtraCells id={r.id} />
                   </tr>
                 ))
               )}

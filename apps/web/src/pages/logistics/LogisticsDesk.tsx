@@ -1,5 +1,6 @@
 // Every Logistics, Fleet, Gate and Visitor page: the shared register of the open tab (View, Edit, Email, PDF, Word,
 // Excel, Print, Move Forward, Docs), the page's Add buttons and the steps a record goes through.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState, type ReactNode } from 'react';
 import { Modal } from '../../components/Modal';
 import { printFile } from '../../lib/docsMailApi';
@@ -124,6 +125,7 @@ function RateCards({ reloadKey, canApprove, onApprove }: { reloadKey: number; ca
               <th>Valid till</th>
               <th>Status</th>
               <th />
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -143,6 +145,7 @@ function RateCards({ reloadKey, canApprove, onApprove }: { reloadKey: number; ca
                     </button>
                   ) : null}
                 </td>
+                <ExtraCells id={c.id} />
               </tr>
             ))}
             {cards.data?.length === 0 ? (

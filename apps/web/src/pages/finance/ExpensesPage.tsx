@@ -1,5 +1,6 @@
 // Expense Management (fin-expenses): raise a claim, submit it for approval, and (Finance) pay it. The category
 // limits are shown while you type; Finance edits them in the "Limits" tab.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { uploadDocument } from '../generic/phase4Api';
 import { FinV40 } from './FinV40';
 import { useState, type FormEvent, useRef } from 'react';
@@ -105,6 +106,7 @@ export function ExpensesPage({ actions }: { actions: ActionSet }) {
                           Amount
                         </th>
                         <th scope="col">Status</th>
+                        <ExtraHead />
                         <th scope="col">Action</th>
                       </tr>
                     </thead>
@@ -125,6 +127,7 @@ export function ExpensesPage({ actions }: { actions: ActionSet }) {
                           <td>
                             <Pill>{c.status}</Pill>
                           </td>
+                          <ExtraCells id={c.id} />
                           <td>
                             <div className="actions">
                               {(c.status === 'Draft' || c.status === 'Rejected') &&

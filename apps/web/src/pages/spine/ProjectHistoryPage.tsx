@@ -1,6 +1,7 @@
 // V40 page project-global-history ("Global Project History"): enter one Project Number to see its complete document,
 // department, approval and movement history from every login. Master details, the department roll-up and the activity
 // log all come from GET /projects/:id/summary and /history; events of plants you did not choose are masked by the API.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -214,6 +215,7 @@ export function ProjectHistoryPage() {
                   <th>Open / Pending</th>
                   <th>Latest Activity</th>
                   <th>View</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -231,6 +233,7 @@ export function ProjectHistoryPage() {
                         Department History
                       </button>
                     </td>
+                    <ExtraCells id={d.id} />
                   </tr>
                 ))}
                 {summary.departments.length === 0 ? (
@@ -287,6 +290,7 @@ export function ProjectHistoryPage() {
                   <th>Event</th>
                   <th>Remarks</th>
                   <th>By</th>
+                  <ExtraHead />
                   <th>Action</th>
                 </tr>
               </thead>
@@ -300,6 +304,7 @@ export function ProjectHistoryPage() {
                     <td>{r.kind ? pretty(r.kind) : '—'}</td>
                     <td>{r.text ?? '—'}</td>
                     <td>{r.actor ?? '—'}</td>
+                    <ExtraCells id={r.id} />
                     <td>
                       {r.doc_type ? (
                         <Link className="btn sm" to={`/m/${r.doc_type}`}>Load</Link>

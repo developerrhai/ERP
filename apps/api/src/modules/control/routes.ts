@@ -7,7 +7,7 @@ import { resolveContext } from '../../core/context/resolve-context';
 import { asyncHandler } from '../../core/http/async-handler';
 import { Errors } from '../../core/http/errors';
 import { validate, validated } from '../../core/http/validate';
-import { requirePageAction, requireParamPageAction, setModuleGate } from '../../core/rbac/access';
+import { accessUserOf, can, requirePageAction, requireParamPageAction, setModuleGate } from '../../core/rbac/access';
 import { callerOf } from '../inventory/routes-shared';
 import { controlService } from './service';
 
@@ -33,9 +33,20 @@ export function createControlRouter(): Router {
   r.put('/admin/custom-fields/:id', requirePageAction('admin-customfields', 'edit'), validate({ params: id, body: fu }), h(async (req, res) => ok(res, await controlService.updateFieldDef(callerOf(req), validated(res, 'params', id).id, validated(res, 'body', fu)))));
 
   const vp = z.object({ pageId: page, recordId: uuid }).strict();
+  const fmp0 = z.object({ pageId: page }).strict();
   const vb = z.object({ status: z.string().max(40).nullable().optional(), values: z.record(z.unknown()) }).strict();
   r.get('/custom-fields/:pageId/:recordId', requireParamPageAction('view'), validate({ params: vp }), h(async (req, res) => { const p = validated(res, 'params', vp); ok(res, await controlService.values(p.pageId, p.recordId)); }));
-  r.put('/custom-fields/:pageId/:recordId', requireParamPageAction('edit'), validate({ params: vp, body: vb }), h(async (req, res) => { const p = validated(res, 'params', vp); const b = validated(res, 'body', vb); ok(res, await controlService.setValues(callerOf(req), p.pageId, p.recordId, b.values, b.status ?? null)); }));
+  // list columns: the values of many records at once
+  const vl = z.object({ ids: z.string().max(8000).transform((v) => v.split(',')).pipe(z.array(uuid).max(200)) }).strict();
+  r.get('/custom-fields/:pageId', requireParamPageAction('view'), validate({ params: fmp0, query: vl }), h(async (req, res) => ok(res, await controlService.valuesMany(validated(res, 'params', fmp0).pageId, validated(res, 'query', vl).ids))));
+  // Add-only users may fill the fields of a record that has none yet; changing them needs Edit
+  r.put('/custom-fields/:pageId/:recordId', requireParamPageAction('view'), validate({ params: vp, body: vb }), h(async (req, res) => {
+    const p = validated(res, 'params', vp); const b = validated(res, 'body', vb);
+    const user = accessUserOf(req.auth!);
+    const fresh = Object.keys(await controlService.values(p.pageId, p.recordId)).length === 0;
+    if (!(await can(user, p.pageId, 'edit')) && !(fresh && (await can(user, p.pageId, 'add')))) throw Errors.forbidden();
+    ok(res, await controlService.setValues(callerOf(req), p.pageId, p.recordId, b.values, b.status ?? null));
+  }));
   const fm = z.object({ status: z.string().max(40).optional() }).strict();
   const fmp = z.object({ pageId: page }).strict();
   r.get('/forms/:pageId/meta', requireParamPageAction('view'), validate({ params: fmp, query: fm }), h(async (req, res) => ok(res, await controlService.formMeta(callerOf(req), validated(res, 'params', fmp).pageId, validated(res, 'query', fm).status ?? null))));

@@ -1,5 +1,6 @@
 // Audit Trail (admin-audit): read-only, newest-first audit log with date/action/user/text
 // filters, pagination and a details drawer that shows `detail` readably (before/after side by side).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { Drawer } from '../../components/Drawer';
 import { Pager } from '../../components/Pager';
@@ -246,6 +247,7 @@ export function AuditTrailPage() {
                 <th scope="col">Target</th>
                 <th scope="col">IP</th>
                 <th scope="col">Details</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -268,6 +270,7 @@ export function AuditTrailPage() {
                       Details
                     </button>
                   </td>
+                  <ExtraCells id={row.id} />
                 </tr>
               ))}
               {!loading && data && data.rows.length === 0 ? (

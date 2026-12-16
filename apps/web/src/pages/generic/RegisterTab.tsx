@@ -5,6 +5,7 @@ import { registerColumns, useHiddenColumns } from '../../lib/pageSettings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useExtraColumns } from '../../components/ExtraFields';
 import { tableToCsv } from '../../components/ActionBar';
 import { EmailDocDialog } from '../../components/EmailDocDialog';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -180,6 +181,7 @@ export function RegisterTab({
     ],
   );
   const rows = useMemo(() => data?.rows ?? [], [data]);
+  const extra = useExtraColumns(schema.pageId, rows.map((r) => r.id), fields);
   const total = data?.meta.total ?? 0;
   // company-wide rows (items) belong to no plant: a column of dashes says nothing, so it is left out
   const plantColumn = showPlant && (rows.length === 0 || rows.some((r) => !!r.unitCode));
@@ -518,6 +520,11 @@ export function RegisterTab({
                   )}
                 </th>
               ))}
+              {extra.columns.map((c) => (
+                <th key={c.key} scope="col">
+                  {c.label}
+                </th>
+              ))}
               {mainMode === 'none' ? null : (
                 <th scope="col" className="sticky-actions">
                   Actions
@@ -530,21 +537,22 @@ export function RegisterTab({
               <RegisterRow
                 key={r.id}
                 {...rowProps}
-                row={r}
+                row={extra.fill(r, r.id)}
                 fields={fields}
                 checked={selected.has(r.id)}
                 mode={mainMode}
                 selectable
+                more={extra.columns.map((c) => extra.cell(r.id, c.key))}
               />
             ))}
             {loading && !data ? (
               <tr className="empty-row">
-                <td colSpan={fields.length + 2 + (plantColumn ? 1 : 0)}>Loading…</td>
+                <td colSpan={fields.length + extra.columns.length + 2 + (plantColumn ? 1 : 0)}>Loading…</td>
               </tr>
             ) : null}
             {data && rows.length === 0 ? (
               <tr className="empty-row">
-                <td colSpan={fields.length + 2 + (plantColumn ? 1 : 0)}>
+                <td colSpan={fields.length + extra.columns.length + 2 + (plantColumn ? 1 : 0)}>
                   {query.q || query.status
                     ? 'No records match these filters.'
                     : `No ${schema.title} records yet.`}
@@ -612,6 +620,11 @@ export function RegisterTab({
                     {f.label}
                   </th>
                 ))}
+                {extra.columns.map((c) => (
+                  <th key={c.key} scope="col">
+                    {c.label}
+                  </th>
+                ))}
                 <th scope="col" className="sticky-actions">
                   Actions
                 </th>
@@ -623,16 +636,17 @@ export function RegisterTab({
                   key={r.id}
                   {...rowProps}
                   showPlant={false}
-                  row={r}
+                  row={extra.fill(r, r.id)}
                   fields={workspace.detail.fields}
                   checked={false}
                   mode="full"
                   selectable={false}
+                  more={extra.columns.map((c) => extra.cell(r.id, c.key))}
                 />
               ))}
               {data && rows.length === 0 ? (
                 <tr className="empty-row">
-                  <td colSpan={workspace.detail.fields.length + 1}>No records to show.</td>
+                  <td colSpan={workspace.detail.fields.length + extra.columns.length + 1}>No records to show.</td>
                 </tr>
               ) : null}
             </tbody>
@@ -706,7 +720,10 @@ function RegisterRow({
   mode,
   selectable,
   handlers,
+  more = [],
 }: {
+  /** the custom-field cells, in heading order */
+  more?: string[];
   showPlant: boolean;
   schema: PageSchema;
   perms: ActionSet;
@@ -768,6 +785,9 @@ function RegisterRow({
             displayValue(row, f)
           )}
         </td>
+      ))}
+      {more.map((v, i) => (
+        <td key={i}>{v}</td>
       ))}
       {mode === 'none' ? null : (
       <td className="sticky-actions">

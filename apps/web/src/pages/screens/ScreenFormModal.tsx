@@ -2,6 +2,7 @@
 // Labels are the V40 field labels; every input is found by its label; errors appear under the field in
 // plain English; lookups are searchable lists, never a typed code.
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useExtraFields } from '../../components/ExtraFields';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
@@ -236,6 +237,7 @@ function initial(fields: FormFieldDef[]): FormValues {
 
 export function ScreenFormModal({ pageId, form, editId, onClose, onSaved }: Props) {
   const toast = useToast();
+  const extra = useExtraFields(pageId, editId, [...form.fields, ...(form.lines?.fields ?? [])].map((f) => f.label));
   const [values, setValues] = useState<FormValues>(() => initial(form.fields));
   const [lines, setLines] = useState<FormValues[]>(() =>
     form.lines ? Array.from({ length: Math.max(1, form.lines.min) }, () => initial(form.lines?.fields ?? [])) : [],
@@ -274,6 +276,7 @@ export function ScreenFormModal({ pageId, form, editId, onClose, onSaved }: Prop
       if (editId) {
         await updateRow(pageId, editId, version, body);
         toast('Saved.');
+        await extra.save(editId);
       } else {
         const out = await createRow(pageId, body);
         toast(out.number ? `Saved. ${form.title} ${out.number}` : 'Saved.');
@@ -335,6 +338,7 @@ export function ScreenFormModal({ pageId, form, editId, onClose, onSaved }: Prop
             />
           ))}
         </div>
+        {extra.node}
         {form.lines ? (
           <fieldset className="lines">
             <legend>{form.lines.label}</legend>

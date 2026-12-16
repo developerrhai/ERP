@@ -71,7 +71,7 @@ function AllocationForm({ existing, onClose, onSaved }: FormProps) {
   const users = useUserOptions();
   return (
     <FormModal
-      title={existing ? `Edit ${s(existing.allocNo)}` : 'Hand over an asset'}
+      title={existing ? `Edit ${s(existing.allocNo)}` : 'Hand over an asset'} recordId={existing ? String(existing.id) : undefined}
       {...(existing ? { sub: `${s(existing.assetNo)} · ${s(existing.assetName)}` } : {})}
       fields={[
         ...(existing ? [] : [assetField(assets, undefined)]),
@@ -123,7 +123,7 @@ function TransferForm({ existing, onClose, onSaved }: FormProps) {
   const ccs = useCostCentreOptions();
   return (
     <FormModal
-      title={existing ? `Edit ${s(existing.trNo)}` : 'New transfer'}
+      title={existing ? `Edit ${s(existing.trNo)}` : 'New transfer'} recordId={existing ? String(existing.id) : undefined}
       fields={[
         assetField(assets, existing),
         { key: 'toUnitId', label: 'To unit (leave if it stays)', type: 'select', options: units.data ?? [] },
@@ -192,7 +192,7 @@ function DisposalForm({ existing, onClose, onSaved }: FormProps) {
   const accounts = useAccountOptions();
   return (
     <FormModal
-      title={existing ? `Edit ${s(existing.dispNo)}` : 'New disposal'}
+      title={existing ? `Edit ${s(existing.dispNo)}` : 'New disposal'} recordId={existing ? String(existing.id) : undefined}
       fields={[
         assetField(assets, existing),
         {

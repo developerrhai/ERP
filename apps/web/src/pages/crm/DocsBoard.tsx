@@ -1,5 +1,6 @@
 // The documents of one record as a visible table with the upload controls above it (CRM / Sales SRS: customer
 // compliance papers, RFQ drawings and specification sheets). Files are stored by the record documents API.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Modal } from '../../components/Modal';
@@ -117,6 +118,7 @@ export function DocsBoard({
               <th scope="col">Size</th>
               <th scope="col">Uploaded by</th>
               <th scope="col">Uploaded on</th>
+              <ExtraHead />
               <th scope="col">Actions</th>
             </tr>
           </thead>
@@ -133,6 +135,7 @@ export function DocsBoard({
                 <td>{formatBytes(d.size)}</td>
                 <td>{d.createdBy?.name ?? '—'}</td>
                 <td>{formatDateTime(d.createdAt)}</td>
+                <ExtraCells id={d.id} />
                 <td>
                   <div className="actions">
                     {PREVIEWABLE.test(d.mimeType) ? (

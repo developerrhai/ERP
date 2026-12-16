@@ -1,6 +1,7 @@
 // The one register of every Warehouse / WMS page: page head (Excel, Print, Add), the shared V40 register of the open tab
 // (columns of that tab, search, status, sort, tick boxes, View / Edit / Email / PDF / Word / Excel / Print / Move Forward /
 // Docs per row, the page's own row buttons, Allocate / Reallocate) and the pop-ups the page hands in.
+import { addExtraToExport } from '../../components/ExtraFields';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
@@ -145,15 +146,19 @@ const MAX_EXPORT_PAGES = 100;
 /** Every row of the open tab (not only the 20 on screen) as a file that opens in Excel. */
 async function exportTab(pageId: string, tab: string, first: boolean): Promise<number> {
   const table: string[][] = [];
+  const ids: string[] = [];
   let count = 0;
   for (let page = 1; page <= MAX_EXPORT_PAGES; page += 1) {
     const data = await getSalesV40(pageId, { tab, first, page, size: 100 });
     const cols = data.columns.filter((c) => c.type !== 'actions' && c.type !== 'docs');
     if (page === 1) table.push(cols.map((c) => c.label));
     for (const r of data.rows) table.push(cols.map((c) => String(r[c.key] ?? '')));
+    ids.push(...data.rows.map(recordOf));
     count += data.rows.length;
     if (data.rows.length < 100) break;
   }
+  const [head, ...body] = table;
+  if (head) await addExtraToExport(pageId, ids, head, body);
   // the Quality department works in Excel: its registers download as the company's form
   if (pageId.startsWith('qms-')) {
     const [columns = [], ...rows] = table;

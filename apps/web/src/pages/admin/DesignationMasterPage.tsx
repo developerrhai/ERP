@@ -1,5 +1,7 @@
 // Designation Master (admin-designations): typed master for employee designations,
 // department mapping, authority level (1-100), and active/inactive status.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -161,6 +163,7 @@ export function DesignationMasterPage({ actions }: { actions: ActionSet }) {
                 <th scope="col">Title</th>
                 <th scope="col">Level</th>
                 <th scope="col">Status</th>
+                <ExtraHead />
                 <th scope="col">Action</th>
               </tr>
             </thead>
@@ -177,6 +180,7 @@ export function DesignationMasterPage({ actions }: { actions: ActionSet }) {
                         {active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
+                    <ExtraCells id={d.id} />
                     <td>
                       {canChange ? (
                         <button
@@ -236,6 +240,7 @@ export function DesignationMasterPage({ actions }: { actions: ActionSet }) {
               <th scope="col">Department</th>
               <th scope="col">Level</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col" style={{ width: 220, textAlign: 'center' }}>Actions</th>
             </tr>
           </thead>
@@ -257,6 +262,7 @@ export function DesignationMasterPage({ actions }: { actions: ActionSet }) {
                       {active ? 'Active' : 'Inactive'}
                     </span>
                   </td>
+                  <ExtraCells id={d.id} />
                   <td>
                     {canChange || canDelete ? (
                       <div className="actions" style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
@@ -491,6 +497,7 @@ function DesignationFormModal({ item, departments, onReload, onClose, onSaved }:
           ) : null}
         </div>
       </form>
+      <EditExtras recordId={item?.id} />
     </Modal>
   );
 }

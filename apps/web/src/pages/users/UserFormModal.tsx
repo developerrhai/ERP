@@ -1,6 +1,7 @@
 // Add / Edit user modal (prototype .modal + .form-grid + .field). Validates locally for fast
 // feedback, then shows the API's 422 field errors under fields and 409 messages on top.
 // Phase 3: Units checkbox list + Default unit (at least one unit for Manager/Lead/Member).
+import { EditExtras } from '../../components/ExtraFields';
 import { useRef, useState, type FormEvent } from 'react';
 import { Field, PasswordField, SelectField } from '../../components/Field';
 import { Modal } from '../../components/Modal';
@@ -484,6 +485,7 @@ export function UserFormModal({
           ) : null}
         </div>
       </form>
+      <EditExtras recordId={user?.id} />
     </Modal>
   );
 }

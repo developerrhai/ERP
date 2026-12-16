@@ -1,6 +1,7 @@
 // Tax registers: Sales Register (tax-salesreg), Purchase Register (tax-purchasereg), TDS (tax-tds) and TCS
 // (tax-tcs). They list what the sales and purchase documents sent; nothing is computed or filed here, and no
 // government portal is called. Record a challan when the deducted tax is deposited.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { FinV40 } from './FinV40';
 import { useState } from 'react';
 import { Field, SelectField } from '../../components/Field';
@@ -90,6 +91,7 @@ export function TaxRegisterPage({ kind }: { kind: 'sales' | 'purchase' }) {
                       IGST
                     </th>
                     <th scope="col">Status</th>
+                  <ExtraHead />
                   </tr>
                 </thead>
                 <tbody>
@@ -108,6 +110,7 @@ export function TaxRegisterPage({ kind }: { kind: 'sales' | 'purchase' }) {
                       <td>
                         <Pill>{r.status}</Pill>
                       </td>
+                      <ExtraCells id={r.id} />
                     </tr>
                   ))}
                   {loading && !data ? <Empty cols={9}>Loading…</Empty> : null}
@@ -196,6 +199,7 @@ export function TdsPage({ kind, actions }: { kind: 'tds' | 'tcs'; actions: Actio
                       Tax
                     </th>
                     <th scope="col">Challan</th>
+                  <ExtraHead />
                   </tr>
                 </thead>
                 <tbody>
@@ -228,6 +232,7 @@ export function TdsPage({ kind, actions }: { kind: 'tds' | 'tcs'; actions: Actio
                           (r.challanNo ?? 'Not deposited')
                         )}
                       </td>
+                      <ExtraCells id={r.id} />
                     </tr>
                   ))}
                   {reg.loading && !reg.data ? <Empty cols={8}>Loading…</Empty> : null}
@@ -254,6 +259,7 @@ export function TdsPage({ kind, actions }: { kind: 'tds' | 'tcs'; actions: Actio
                         <th scope="col" style={{ textAlign: 'right' }}>
                           Entries
                         </th>
+                      <ExtraHead />
                       </tr>
                     </thead>
                     <tbody>
@@ -265,6 +271,7 @@ export function TdsPage({ kind, actions }: { kind: 'tds' | 'tcs'; actions: Actio
                           <td>{c.bsrCode ?? '—'}</td>
                           <td style={{ textAlign: 'right' }}>{inr(c.amount)}</td>
                           <td style={{ textAlign: 'right' }}>{c.entries}</td>
+                          <ExtraCells id={c.id} />
                         </tr>
                       ))}
                     </tbody>

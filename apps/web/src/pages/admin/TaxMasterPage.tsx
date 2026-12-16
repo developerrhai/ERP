@@ -1,4 +1,5 @@
 // Tax Master (admin-taxes): GST tax rates, HSN/SAC codes, reverse charge and tax rules.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -194,6 +195,7 @@ export function TaxMasterPage({ actions: _actions }: { actions?: ActionSet }) {
               <th>IGST (%)</th>
               <th>HSN Count</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Action</th>
             </tr>
           </thead>
@@ -208,6 +210,7 @@ export function TaxMasterPage({ actions: _actions }: { actions?: ActionSet }) {
                 <td>{t.igst}%</td>
                 <td>{t.hsnCount} items</td>
                 <td><span className={`status ${t.status === 'ACTIVE' ? 'active' : 'inactive'}`}>{t.status}</span></td>
+                <ExtraCells id={t.id} />
                 <td>
                   <div className="actions">
                     <button

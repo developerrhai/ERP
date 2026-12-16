@@ -1,5 +1,6 @@
 // Template & Feature: checklists, audit forms, record document formats, the inspection / form templates in force and
 // the feature switches of the Quality module.
+import { ExtraCells, ExtraHead } from '../../../components/ExtraColumns';
 import { useState } from 'react';
 import { useToast } from '../../../components/Toast';
 import { qdelete, qget, qpatch, qput } from '../../../lib/qmsApi';
@@ -93,6 +94,7 @@ function SheetTemplates() {
               <th>Unit</th>
               <th>Customer</th>
               <th>Fields</th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -105,6 +107,7 @@ function SheetTemplates() {
                 <td>{r.unitName ?? 'All'}</td>
                 <td>{r.customerName ?? 'All'}</td>
                 <td className="num">{r.headerFields?.length ?? 0}</td>
+                <ExtraCells id={r.id} />
               </tr>
             ))}
             {rows.length === 0 && !load.loading ? <Empty cols={7}>No active template.</Empty> : null}

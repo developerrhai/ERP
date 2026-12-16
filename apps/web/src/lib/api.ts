@@ -217,8 +217,31 @@ async function authedSend(path: string, opts: RequestOptions): Promise<Response>
   return res;
 }
 
+type CreatedListener = (recordId: string) => void;
+const createdListeners: CreatedListener[] = [];
+/** Tells the open Add form the id of the record it just created; only the newest (topmost) listener hears it. */
+export function onRecordCreated(fn: CreatedListener): () => void {
+  createdListeners.push(fn);
+  return () => void createdListeners.splice(createdListeners.lastIndexOf(fn), 1);
+}
+/** creates that are not the form's own record: uploads, mails, notes, the extra fields themselves */
+const SIDE_CALL = /auth|documents|files|attach|upload|comments|lookup|email|print|preview|validate|duplicate|check|import|custom-fields/i;
+/** an action on an existing record (submit, release ...) has that record's id in its path; a create does not */
+const HAS_RECORD_ID = /\/[0-9a-f]{8}-[0-9a-f]{4}-/i;
+
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<Envelope<T>> {
-  return parse<T>(await authedSend(path, opts));
+  const res = await authedSend(path, opts);
+  const out = await parse<T>(res);
+  // an open Edit pop-up saves its extra fields once the record's own change has gone through
+  if (opts.method && opts.method !== 'GET' && !path.startsWith('/custom-fields/')) window.dispatchEvent(new CustomEvent('record-saved', { detail: path }));
+  // the extra columns of an open register read their values again
+  if (opts.method === 'PUT' && path.startsWith('/custom-fields/')) window.dispatchEvent(new Event('custom-fields-saved'));
+  // most creates answer 201, those guarded against a double click answer 200
+  if (opts.method === 'POST' && createdListeners.length > 0 && !SIDE_CALL.test(path) && !HAS_RECORD_ID.test(path)) {
+    const id = (out.data as { id?: unknown } | undefined)?.id;
+    if (typeof id === 'string') createdListeners[createdListeners.length - 1]?.(id);
+  }
+  return out;
 }
 
 /** GET a binary file (e.g. export.xlsx) with the Bearer token; the filename comes from Content-Disposition. */

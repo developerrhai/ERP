@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { EmailDocDialog } from '../../components/EmailDocDialog';
 import { HistoryDrawer, MoveForwardDialog } from '../../components/MoveForward';
+import { useExtraColumns, addExtraToExport } from '../../components/ExtraFields';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
 import { decideRequest, getRequests } from '../../lib/approvalsApi';
@@ -83,12 +84,12 @@ export function cell(col: Col, v: unknown): string {
 const plain = (v: unknown, money: boolean): string =>
   !has(v) ? '—' : money ? inr(String(v as string | number)) : QTY.format(num(v));
 
-function toCsv(cols: Col[], rows: Row[]): string {
+async function toCsv(pageId: string, cols: Col[], rows: Row[]): Promise<string> {
   const esc = (s: string): string => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  return [
-    cols.map((c) => esc(c.label)).join(','),
-    ...rows.map((r) => cols.map((c) => esc(cell(c, r[c.key]))).join(',')),
-  ].join('\n');
+  const header = cols.map((c) => c.label);
+  const body = rows.map((r) => cols.map((c) => cell(c, r[c.key])));
+  await addExtraToExport(pageId, rows.map((r) => String(r.id)), header, body);
+  return [header, ...body].map((line) => line.map(esc).join(',')).join('\n');
 }
 function saveCsv(name: string, text: string): void {
   const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }));
@@ -549,6 +550,7 @@ function DetailedTable({
   onExportCsv: () => void;
   onExportPdf: () => void;
 }) {
+  const extra = useExtraColumns(pageId, rows.slice(0, 20).map((r) => String(r.id)), cols);
   return (
     <div className="card v92-table-section">
       <div className="v92-table-title">
@@ -573,12 +575,16 @@ function DetailedTable({
               {cols.map((c) => (
                 <th key={`det-${c.key}`}>{c.label}</th>
               ))}
+              {extra.columns.map((c) => (
+                <th key={c.key}>{c.label}</th>
+              ))}
               <th>Status</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, 20).map((r, idx) => {
+            {rows.slice(0, 20).map((raw, idx) => {
+              const r = extra.fill(raw, String(raw.id));
               const rid = String(r.id);
               const st = txt(r[statusKey], '');
               return (
@@ -598,6 +604,9 @@ function DetailedTable({
                       )}
                     </td>
                   ))}
+                  {extra.columns.map((c) => (
+                    <td key={c.key}>{extra.cell(rid, c.key)}</td>
+                  ))}
                   <td>{has(st) ? <Pill>{STATUS_WORDS[st] ?? st}</Pill> : '—'}</td>
                   <td>
                     <RowActions
@@ -616,7 +625,7 @@ function DetailedTable({
             })}
             {rows.length === 0 ? (
               <tr className="empty-row">
-                <td colSpan={cols.length + 3}>No records match the filter.</td>
+                <td colSpan={cols.length + extra.columns.length + 3}>No records match the filter.</td>
               </tr>
             ) : null}
           </tbody>
@@ -784,7 +793,7 @@ export function V40Body({
   }
   const exportSelected = (): void => {
     const pick = selected.size ? rows.filter((r) => selected.has(String(r.id))) : rows;
-    saveCsv(spec.title, toCsv(cols, pick));
+    void toCsv(spec.pageId, cols, pick).then((text) => saveCsv(spec.title, text));
   };
 
   const statusOptions =
@@ -801,7 +810,8 @@ export function V40Body({
     ? (spec.trailing ?? []).map((k) => spec.cols[k]).filter((x): x is Col => !!x)
     : [];
   const statusKey = spec.statusKey ?? 'status';
-  const colCount = 1 + cols.length + 3 + after.length + trailing.length;
+  const extra = useExtraColumns(pageId, displayRows.map((r) => String(r.id)), [...cols, ...after, ...trailing]);
+  const colCount = 1 + cols.length + 3 + after.length + trailing.length + extra.columns.length;
   const pendingCount = rows.filter((r) =>
     ['Draft', 'Pending Approval', 'PENDING', 'At risk'].includes(
       String(r.status ?? r.approvalStatus ?? ''),
@@ -974,6 +984,9 @@ export function V40Body({
                 {cols.map((c) => (
                   <th key={c.key}>{c.label}</th>
                 ))}
+                {extra.columns.map((c) => (
+                  <th key={c.key}>{c.label}</th>
+                ))}
                 {hasDocs ? <th>Docs</th> : null}
                 {isReg ? (
                   <>
@@ -1002,7 +1015,8 @@ export function V40Body({
                   </td>
                 </tr>
               ) : null}
-              {displayRows.map((r) => {
+              {displayRows.map((raw) => {
+                const r = extra.fill(raw, String(raw.id));
                 const rid = String(r.id);
                 const st = txt(r[statusKey], '');
                 const actionsCell = (
@@ -1054,6 +1068,9 @@ export function V40Body({
                           cell(c, r[c.key])
                         )}
                       </td>
+                    ))}
+                    {extra.columns.map((c) => (
+                      <td key={c.key}>{extra.cell(rid, c.key)}</td>
                     ))}
                     {hasDocs ? (
                       <td>
@@ -2327,7 +2344,7 @@ function ReportsPanel({ spec, rows, m }: { spec: PageSpec; rows: Row[]; m: Metri
         <button
           type="button"
           className="btn primary"
-          onClick={() => saveCsv(spec.title, toCsv(cols, rows))}
+          onClick={() => void toCsv(spec.pageId, cols, rows).then((text) => saveCsv(spec.title, text))}
         >
           Download Excel
         </button>{' '}
@@ -2397,7 +2414,7 @@ function HistoryPanel({ pageId, spec, rows }: { pageId: string; spec: PageSpec; 
         <button
           type="button"
           className="btn"
-          onClick={() => saveCsv(spec.title, toCsv(Object.values(spec.cols), rows))}
+          onClick={() => void toCsv(spec.pageId, Object.values(spec.cols), rows).then((text) => saveCsv(spec.title, text))}
         >
           Export Source Data
         </button>

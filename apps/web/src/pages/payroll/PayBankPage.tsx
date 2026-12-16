@@ -1,4 +1,5 @@
 // apps/web/src/pages/payroll/PayBankPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, ErrorBox, inr } from '../finance/shared';
 import {
@@ -163,6 +164,7 @@ export function PayBankPage() {
               <th className="px-4 py-3 text-right">Disbursable Amount</th>
               <th className="px-4 py-3 text-left">Generated At</th>
               <th className="px-4 py-3 text-left">Status</th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
@@ -186,6 +188,7 @@ export function PayBankPage() {
                       {b.status}
                     </Pill>
                   </td>
+                  <ExtraCells id={b.id} />
                 </tr>
               ))
             )}

@@ -1,4 +1,5 @@
 // Import / Export Workspace (admin-import): Universal CSV/Excel bulk import, data migration and template generator.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -101,6 +102,7 @@ export function ImportExportPage() {
                 <th>Rows</th>
                 <th>Valid</th>
                 <th>Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -111,6 +113,7 @@ export function ImportExportPage() {
                   <td>{j.records}</td>
                   <td style={{ color: '#15803d' }}>{j.validRows}</td>
                   <td><span className={`status ${j.status === 'COMPLETED' ? 'active' : 'inactive'}`}>{j.status}</span></td>
+                  <ExtraCells id={j.id} />
                 </tr>
               ))}
             </tbody>
@@ -172,6 +175,7 @@ export function ImportExportPage() {
               <th>Errors</th>
               <th>Executed At</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Action</th>
             </tr>
           </thead>
@@ -186,6 +190,7 @@ export function ImportExportPage() {
                 <td style={{ color: j.errorRows > 0 ? '#b91c1c' : '#64748b' }}>{j.errorRows}</td>
                 <td>{j.executedAt}</td>
                 <td><span className={`status ${j.status === 'COMPLETED' ? 'active' : 'inactive'}`}>{j.status}</span></td>
+                <ExtraCells id={j.id} />
                 <td>
                   <div className="actions">
                     <button

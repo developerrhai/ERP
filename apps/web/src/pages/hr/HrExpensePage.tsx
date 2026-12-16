@@ -1,4 +1,5 @@
 // Expense claims: draft -> submit -> approve (posts the accounting entry) or reject with a reason.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { getSession } from '../../auth/session';
@@ -151,6 +152,7 @@ export function HrExpensePage({ actions }: { actions?: ActionSet } = {}) {
               <th scope="col">Title</th>
               <th scope="col">Amount</th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Actions</th>
             </tr>
           </thead>
@@ -172,6 +174,7 @@ export function HrExpensePage({ actions }: { actions?: ActionSet } = {}) {
                     {c.decidedBy ? <div className="v8-sub">by {c.decidedBy}</div> : null}
                     {c.decisionNote ? <div className="v8-sub">Reason: {c.decisionNote}</div> : null}
                   </td>
+                  <ExtraCells id={c.id} />
                   <td className="row-actions">
                     {c.status === 'DRAFT' && (meta.myEmployeeId === c.employeeId || actions?.submit) ? (
                       <button type="button" className="btn primary sm" onClick={() => void step(() => submitExpenseClaim(c.id), 'Claim sent for approval.')}>

@@ -1,4 +1,5 @@
 // Backup & Restore (admin-backup): Automated backups, disaster recovery, and point-in-time restore.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -102,6 +103,7 @@ export function BackupRestorePage() {
                 <th>Size</th>
                 <th>Tables</th>
                 <th>Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -112,6 +114,7 @@ export function BackupRestorePage() {
                   <td>{s.sizeMb} MB</td>
                   <td>{s.tables} tables</td>
                   <td><span className="status active">{s.status}</span></td>
+                  <ExtraCells id={s.id} />
                 </tr>
               ))}
             </tbody>
@@ -160,6 +163,7 @@ export function BackupRestorePage() {
               <th>Created At</th>
               <th>Checksum</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Action</th>
             </tr>
           </thead>
@@ -173,6 +177,7 @@ export function BackupRestorePage() {
                 <td>{s.createdAt}</td>
                 <td><code style={{ fontSize: 11 }}>{s.checksum}</code></td>
                 <td><span className="status active">{s.status}</span></td>
+                <ExtraCells id={s.id} />
                 <td>
                   <div className="actions">
                     <button

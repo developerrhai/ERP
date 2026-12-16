@@ -2,6 +2,7 @@
 // layouts of those two ERP Process Control pages, with the V40 master workspace around them (record strip, KPI cards,
 // Department Filter, Validation Controls, Detailed Table). Every record is an item: Add / Edit / Delete use the Item
 // form and the Item / SKU Master permission.
+import { ExtraCells, ExtraHead } from '../../../components/ExtraColumns';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ContextChips } from '../../../components/ContextChips';
 import { EmailDocDialog } from '../../../components/EmailDocDialog';
@@ -350,6 +351,7 @@ export function MasterItemsPage({ pageId, actions }: { pageId: MasterPage; actio
                   <th scope="col" className="sticky-actions">
                     Actions
                   </th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -380,6 +382,7 @@ export function MasterItemsPage({ pageId, actions }: { pageId: MasterPage; actio
                         </button>
                       </div>
                     </td>
+                    <ExtraCells id={r.id} />
                   </tr>
                 ))}
                 {real.length === 0 ? (

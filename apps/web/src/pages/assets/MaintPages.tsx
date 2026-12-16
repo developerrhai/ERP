@@ -658,7 +658,7 @@ export function WoForm({
   const [assetId, setAssetId] = useState('');
   return (
     <FormModal
-      title={existing ? `Edit ${s(existing.mwoNo)}` : 'New work order'}
+      title={existing ? `Edit ${s(existing.mwoNo)}` : 'New work order'} recordId={existing ? String(existing.id) : undefined}
       {...(existing ? { sub: `${s(existing.assetNo)} · ${s(existing.assetName)}` } : {})}
       fields={[
         {

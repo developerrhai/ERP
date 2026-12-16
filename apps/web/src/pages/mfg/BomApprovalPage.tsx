@@ -1,6 +1,7 @@
 // V40 flow-bom-approval ("BOM & Material Approval"). Tabs in V40 order: BOM Selection, Sales Approval, Stock Verification
 // (required vs available in the plant), Purchase Shortage (Raise PR), Manufacturing Release, Traceability.
 // A flow is a released BOM built in a quantity; every number is read from the BOM lines and the plant's stock balances.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -132,6 +133,7 @@ export function BomApprovalPage() {
       <div className="table-wrap">
         <table className="register-table">
           <thead>
+            <ExtraHead />
             <tr><th>Flow</th><th>Sales Order</th><th>Part / BOM</th><th>Quantity</th><th>Stock</th><th>Shortage</th><th>Sales Approval</th><th>Purchase</th><th>Production Release</th><th>Status</th><th>Actions</th></tr>
           </thead>
           <tbody>
@@ -183,6 +185,7 @@ export function BomApprovalPage() {
                         <td>{l.itemName}<div className="muted">{l.itemCode}</div></td>
                         <td className="rt-num-cell">{`${l.requiredQty} ${l.uom}`}</td>
                         <td className="rt-num-cell">{`${l.availableQty} ${l.uom}`}</td>
+                        <ExtraCells id={l.id} />
                         <td className={`rt-num-cell ${Number(l.shortageQty) > 0 ? 'rt-short' : 'rt-ok'}`}>{`${l.shortageQty} ${l.uom}`}</td>
                       </tr>
                     ))}

@@ -1,4 +1,5 @@
 // Phase 24: KPI Targets and KPI Alerts - simple registers with an add form; no number is invented, an empty list says so.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState, type FormEvent } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -119,6 +120,7 @@ export function KpiTargetsPage({ actions }: { actions: ActionSet }) {
               <th>Target</th>
               <th>Amber / Red</th>
               <th />
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -140,6 +142,7 @@ export function KpiTargetsPage({ actions }: { actions: ActionSet }) {
                     </button>
                   ) : null}
                 </td>
+                <ExtraCells id={t.id} />
               </tr>
             ))}
             {list.data && list.data.length === 0 ? (
@@ -253,6 +256,7 @@ export function KpiAlertsPage({ actions }: { actions: ActionSet }) {
               <th>Last raised</th>
               <th>Active</th>
               <th />
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -287,6 +291,7 @@ export function KpiAlertsPage({ actions }: { actions: ActionSet }) {
                     </button>
                   ) : null}
                 </td>
+                <ExtraCells id={r.id} />
               </tr>
             ))}
             {list.data && list.data.length === 0 ? (

@@ -1,5 +1,6 @@
 // Phase 26 pages: Sales Enquiries, 360 Order Tracking, Project History, Process Exceptions, Project Stage Gates
 // (with specifications, tests, documents and the dossier PDF).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -325,6 +326,7 @@ export function SalesEnquiriesPage({ actions }: { actions?: ActionSet } = {}) {
                   <th>Product</th>
                   <th>Qty</th>
                   <th>Status</th>
+                  <ExtraHead />
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -349,6 +351,7 @@ export function SalesEnquiriesPage({ actions }: { actions?: ActionSet } = {}) {
                       </span>
                       {e.lost_reason ? <div className="muted">{e.lost_reason}</div> : null}
                     </td>
+                    <ExtraCells id={e.id} />
                     <td className="row-actions">
                       {e.status === 'New' ? (
                         <button
@@ -830,6 +833,7 @@ export function StageGatesPage({
                 <th>Rev</th>
                 <th>Status</th>
                 <th />
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -904,6 +908,7 @@ export function StageGatesPage({
                     ) : null}
                     {s.status === 'Submitted' && !mayApproveSpec ? <span className="muted">Waiting for approval</span> : null}
                   </td>
+                  <ExtraCells id={s.id} />
                 </tr>
               ))}
             </tbody>
@@ -978,6 +983,7 @@ export function StageGatesPage({
                 <th>Value</th>
                 <th>Result</th>
                 <th>Date</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -995,6 +1001,7 @@ export function StageGatesPage({
                     </span>
                   </td>
                   <td>{when(t.tested_at)}</td>
+                  <ExtraCells id={t.id} />
                 </tr>
               ))}
             </tbody>
@@ -1070,6 +1077,7 @@ export function StageGatesPage({
                 <th>Rev</th>
                 <th>Status</th>
                 <th />
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -1093,6 +1101,7 @@ export function StageGatesPage({
                       </button>
                     ) : null}
                   </td>
+                  <ExtraCells id={d.id} />
                 </tr>
               ))}
             </tbody>

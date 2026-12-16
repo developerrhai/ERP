@@ -1,4 +1,6 @@
 // Cost Centers (fin-costcenter) and Profit Centers (fin-profitcenter): where money was spent / earned.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { FinV40 } from './FinV40';
 import { useRef, useState, type FormEvent } from 'react';
 import { Field, SelectField } from '../../components/Field';
@@ -61,6 +63,7 @@ export function DimensionsPage({ kind, actions }: { kind: 'cost' | 'profit'; act
                     <th scope="col">Name</th>
                     <th scope="col">{kind === 'cost' ? 'Type' : 'Default for unit'}</th>
                     <th scope="col">Status</th>
+                    <ExtraHead />
                     <th scope="col">Action</th>
                   </tr>
                 </thead>
@@ -83,6 +86,7 @@ export function DimensionsPage({ kind, actions }: { kind: 'cost' | 'profit'; act
                       <td>
                         <Pill>{d.status}</Pill>
                       </td>
+                      <ExtraCells id={d.id} />
                       <td>
                         <div className="actions">
                           {actions.edit ? (
@@ -379,6 +383,7 @@ function DimensionForm({
           </SelectField>
         ) : null}
       </form>
+      <EditExtras recordId={item?.id} />
     </Modal>
   );
 }

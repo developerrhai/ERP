@@ -1,5 +1,7 @@
 // Department Master (admin-departments): prototype master table (Code, Name, Head, Status, Users)
 // with Add/Edit modals and a delete confirm that explains 409 IN_USE; Administration is protected.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Field, SelectField } from '../../components/Field';
@@ -129,6 +131,7 @@ export function DepartmentMasterPage({ actions }: { actions: ActionSet }) {
               <th scope="col">Movements</th>
               <th scope="col">Approvals</th>
               <th scope="col">Open Inbox</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -166,6 +169,7 @@ export function DepartmentMasterPage({ actions }: { actions: ActionSet }) {
                       Open Inbox
                     </Link>
                   </td>
+                  <ExtraCells id={d.id} />
                   <td>
                     {canChange ? (
                       <div className="actions" style={{ display: 'flex', gap: 4 }}>
@@ -370,6 +374,7 @@ function DepartmentFormModal({ dept, onReload, onClose, onSaved }: FormProps) {
           ) : null}
         </div>
       </form>
+      <EditExtras recordId={dept?.id} />
     </Modal>
   );
 }

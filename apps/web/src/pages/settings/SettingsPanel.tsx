@@ -1,6 +1,7 @@
 // "Settings" panel of a module page (docs/phases/PHASE-06B.md §7): the formats and calculation rules
 // of THIS page. Everybody with view can read; only the Department Head of the owner department and
 // Administrators can change them (others see the buttons disabled with the reason on hover).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { useToast } from '../../components/Toast';
@@ -109,6 +110,7 @@ export function SettingsPanel({ pageId, pageTitle }: { pageId: string; pageTitle
                     <th scope="col">For</th>
                     <th scope="col">Version</th>
                     <th scope="col">Status</th>
+                    <ExtraHead />
                     <th scope="col">Actions</th>
                   </tr>
                 </thead>
@@ -126,6 +128,7 @@ export function SettingsPanel({ pageId, pageTitle }: { pageId: string; pageTitle
                       <td>
                         <Status value={f.status} />
                       </td>
+                      <ExtraCells id={f.id} />
                       <td className="row-actions">
                         <button
                           type="button"
@@ -181,6 +184,7 @@ export function SettingsPanel({ pageId, pageTitle }: { pageId: string; pageTitle
                     <th scope="col">Version</th>
                     <th scope="col">Status</th>
                     <th scope="col">Results</th>
+                    <ExtraHead />
                     <th scope="col">Actions</th>
                   </tr>
                 </thead>
@@ -196,6 +200,7 @@ export function SettingsPanel({ pageId, pageTitle }: { pageId: string; pageTitle
                         <Status value={r.status} />
                       </td>
                       <td>{r.content.outputs.map((o) => o.name).join(', ')}</td>
+                      <ExtraCells id={r.id} />
                       <td className="row-actions">
                         <button
                           type="button"

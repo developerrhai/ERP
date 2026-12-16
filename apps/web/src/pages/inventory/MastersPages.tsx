@@ -1,5 +1,6 @@
 // Batch / Lot, Serial Number and Bin masters (Phase 8). Batches and serials are created by stock postings; here they are
 // found, quality-controlled (Pending QC / Released / On Hold / Rejected), extended, recalled and traced.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { INV_HEADS } from './v40/heads';
 import { InvTabView } from './v40/InvTabView';
@@ -358,6 +359,7 @@ export function BinsPage({ actions }: { actions: ActionSet }) {
                 Stock
               </th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -378,6 +380,7 @@ export function BinsPage({ actions }: { actions: ActionSet }) {
                 <td>
                   <Pill>{b.status}</Pill>
                 </td>
+                <ExtraCells id={b.id} />
                 <td>
                   <div className="actions">
                     {actions.edit ? (

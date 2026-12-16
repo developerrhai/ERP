@@ -1,4 +1,5 @@
 // apps/web/src/pages/payroll/StatutoryRatesPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, ErrorBox } from '../finance/shared';
 import { getStatutoryRates, reviewStatutoryRate } from '../../lib/payrollApi';
@@ -57,6 +58,7 @@ export function StatutoryRatesPage() {
               <th className="px-4 py-3 text-right">Fixed / Cap</th>
               <th className="px-4 py-3 text-left">Official Source</th>
               <th className="px-4 py-3 text-left">Status</th>
+              <ExtraHead />
               <th className="px-4 py-3 text-center">Action</th>
             </tr>
           </thead>
@@ -81,6 +83,7 @@ export function StatutoryRatesPage() {
                     {r.needs_review ? 'Needs Review' : 'Verified'}
                   </Pill>
                 </td>
+                <ExtraCells id={r.id} />
                 <td className="px-4 py-3 text-center">
                   {r.needs_review ? (
                     <button

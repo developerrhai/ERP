@@ -3,8 +3,10 @@
 // "GSTIN format OK — not checked on portal". Possible duplicates show inline; "This is a different party"
 // must be ticked to continue past a warning. A new supplier is "Pending approval" until it is submitted and
 // approved; a credit-limit increase goes to approval, a decrease applies at once.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
+import { useExtraFields } from '../../components/ExtraFields';
 import { hasV40Register, V40Register } from '../sales/V40Register';
 import { useFrame } from '../frame/V40TabFrame';
 import { V40Body } from '../procurement/V40Body';
@@ -264,6 +266,7 @@ export function PartyMasterPage({ kind, actions }: { kind: Kind; actions: Action
                     <th scope="col">Type</th>
                     {isCustomer ? <th scope="col">Credit limit</th> : <th scope="col">Kind</th>}
                     <th scope="col">Approval</th>
+                    <ExtraHead />
                     <th scope="col">Action</th>
                   </tr>
                 </thead>
@@ -292,6 +295,7 @@ export function PartyMasterPage({ kind, actions }: { kind: Kind; actions: Action
                           {approvalLabel[r.approvalStatus]}
                         </span>
                       </td>
+                      <ExtraCells id={r.id} />
                       <td>
                         <div className="actions">
                           {isCustomer && actions.edit ? (
@@ -561,6 +565,8 @@ function CustomerEditDialog({
   const [status, setStatus] = useState<Customer['status']>(c.status);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { pageId: routePage = 'master-customers' } = useParams();
+  const extra = useExtraFields(routePage, c.id, ['Name', 'Legal name', 'Tier', 'Status', 'Vendor code', 'Division', 'Payment terms', 'Billing address', 'Shipping address', 'GSTIN', 'PAN', 'Credit limit', 'Code']);
   // vendor code and addresses come with the full customer record
   const full = useLoad(() => getCustomer(c.id), [c.id]);
   const saved = full.data?.id === c.id ? full.data : null;
@@ -600,7 +606,10 @@ function CustomerEditDialog({
       ...(saved && changed(billing, addressOf(saved, 'BILLING')) ? { billingAddress: clean(billing) } : {}),
       ...(saved && changed(shipping, addressOf(saved, 'SHIPPING')) ? { shippingAddress: clean(shipping) } : {}),
     })
-      .then(() => onDone(`${c.code} saved.`))
+      .then(async () => {
+        await extra.save(c.id);
+        onDone(`${c.code} saved.`);
+      })
       .catch((e: unknown) => setError(toUiMessage(e)))
       .finally(() => setBusy(false));
   };
@@ -658,6 +667,7 @@ function CustomerEditDialog({
       </div>
       <AddressFields id="ce-bill" title="Billing address (Bill To on invoices)" value={billing} disabled={!saved} onChange={setBilling} />
       <AddressFields id="ce-ship" title="Shipping address (Ship To, when different)" value={shipping} disabled={!saved} onChange={setShipping} />
+      {extra.node}
       {full.error ? <p role="status" className="muted">Vendor code and addresses could not be loaded: {full.error}</p> : null}
       <p className="muted">GSTIN, PAN and the credit limit are changed through their own controlled steps (Credit button).</p>
     </Modal>

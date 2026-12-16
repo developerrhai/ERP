@@ -1,4 +1,5 @@
 // apps/web/src/pages/payroll/PayStructurePage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, ErrorBox } from '../finance/shared';
@@ -95,6 +96,7 @@ export function PayStructurePage() {
                 <th className="px-3 py-2 text-center">Prorate</th>
                 <th className="px-3 py-2 text-center">Taxable</th>
                 <th className="px-3 py-2 text-left">GL Key</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
@@ -121,6 +123,7 @@ export function PayStructurePage() {
                   <td className="px-3 py-2 text-center">{c.prorate ? '✓' : '—'}</td>
                   <td className="px-3 py-2 text-center">{c.taxable ? '✓' : '—'}</td>
                   <td className="px-3 py-2 font-mono text-gray-500">{c.gl_key}</td>
+                  <ExtraCells id={c.id} />
                 </tr>
               ))}
             </tbody>

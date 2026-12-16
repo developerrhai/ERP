@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { AttachDocs } from '../../components/AttachDocs';
 import { Modal } from '../../components/Modal';
+import { useExtraFields } from '../../components/ExtraFields';
 import { uploadDocument } from './phase4Api';
 import { toUiError, type UiError } from '../../lib/errors';
 import { useUnsavedGuard } from '../../lib/unsaved';
@@ -127,6 +128,7 @@ export function RecordFormModal({ schema, row: initialRow, defaults, unitId, onC
   const askPlant = !row && chosenPlants.length > 1;
   const [preview, setPreview] = useState<Record<string, unknown>>({});
   const inFlight = useRef(false);
+  const extra = useExtraFields(schema.pageId, initialRow?.id, schema.fields.map((f) => f.label));
   // Phase 6B: the published form format for the chosen customer (labels / required / hidden).
   const { format, overrides } = useFormFormat(schema.pageId, schema.fields, values);
   const view = (f: FieldMeta): FieldMeta => {
@@ -268,6 +270,7 @@ export function RecordFormModal({ schema, row: initialRow, defaults, unitId, onC
         onSaved(created);
         return;
       }
+      await extra.save(row.id);
       const patch = changedPayload(schema.fields, values, row);
       if (Object.keys(patch).length === 0) {
         if (files.length > 0) {
@@ -618,6 +621,7 @@ export function RecordFormModal({ schema, row: initialRow, defaults, unitId, onC
                 ),
               )}
           </div>
+          {extra.node}
           <AttachDocs files={files} onChange={setFiles} />
         </form>
       </Modal>

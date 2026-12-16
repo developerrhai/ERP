@@ -1,5 +1,6 @@
 // The "Edit" pop-ups of the Sales pages whose records are not a header + lines form (sales comparison report):
 // stock reservation, delivery promise, posted receipt, draft invoice, and the customer's credit profile.
+import { EditExtras } from '../../components/ExtraFields';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -28,6 +29,8 @@ function EditModal(p: {
   onSave: () => void;
   children: ReactNode;
   size?: 'sm';
+  /** the record being changed, for its custom fields */
+  recordId?: string | null | undefined;
 }) {
   return (
     <Modal
@@ -48,6 +51,7 @@ function EditModal(p: {
     >
       <ErrorBox message={p.error} />
       {p.children}
+      <EditExtras recordId={p.recordId} />
     </Modal>
   );
 }
@@ -109,6 +113,7 @@ export function ReservationEdit({ code, id, onClose, onSaved }: { code: string; 
   const { busy, error, fields, run } = useSave(onSaved);
   return (
     <EditModal
+      recordId={id}
       title={`Edit ${code}`}
       sub="Change how much is needed, how urgent it is and how long the stock is kept."
       error={error || found.error || (cur === null ? 'This reservation could not be read.' : '')}
@@ -170,6 +175,7 @@ export function DeliveryEdit({ id, onClose, onSaved }: { id: string; onClose: ()
   const { busy, error, fields, run } = useSave(onSaved);
   return (
     <EditModal
+      recordId={id}
       title={cur ? `Edit delivery of ${cur.number}` : 'Edit delivery'}
       sub="Move the promise date or change the address. Quantities and prices stay on the sales order."
       error={error || found.error || ''}
@@ -223,6 +229,7 @@ export function ReceiptEdit({ id, onClose, onSaved }: { id: string; onClose: () 
   const cash = cur?.mode === 'Cash';
   return (
     <EditModal
+      recordId={id}
       title={cur ? `Edit receipt ${cur.number}` : 'Edit receipt'}
       sub="The money is already booked, so only the payment mode and the reference can be corrected. For a wrong amount or customer, cancel the receipt in Cash or Bank Book and enter it again."
       error={error || found.error || ''}
@@ -279,6 +286,7 @@ export function InvoiceEdit({ id, onClose, onSaved }: { id: string; onClose: () 
   const billed = Object.entries(qty).filter(([, v]) => Number(v) > 0);
   return (
     <EditModal
+      recordId={id}
       title={doc ? `Edit invoice ${s(doc.number)}` : 'Edit invoice'}
       sub="Change the date, freight, notes or the quantity billed of this draft. Rates come from the sales order."
       error={error || found.error || ''}
@@ -466,6 +474,7 @@ export function CreditForm({ id, onClose, onSaved }: { id: string | null; onClos
         : undefined;
   return (
     <EditModal
+      recordId={id}
       title={id ? `Edit credit limit${p ? ` of ${p.name}` : ''}` : 'New Credit Limit'}
       sub="Set the credit limit and days for a customer. A higher limit goes to approval; a lower one applies at once."
       error={error || found.error || ''}

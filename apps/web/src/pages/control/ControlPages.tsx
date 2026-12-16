@@ -1,4 +1,5 @@
 // Phase 31 pages: Custom Fields, Form Rules, Modules per Plant, Numbering, Sessions, Login Policies, View As, API Keys, System Health.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
@@ -92,6 +93,7 @@ export function CustomFieldsPage() {
                 <th>Type</th>
                 <th>Required</th>
                 <th>In PDF</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -102,6 +104,7 @@ export function CustomFieldsPage() {
                   <td><span className="chip">{d.type}</span></td>
                   <td>{d.required ? 'Yes' : 'No'}</td>
                   <td>{d.in_pdf ? 'Yes' : 'No'}</td>
+                  <ExtraCells id={d.id} />
                 </tr>
               ))}
             </tbody>
@@ -233,6 +236,7 @@ export function FormRulesPage() {
                 <th>Effect</th>
                 <th>Role</th>
                 <th>Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody>
@@ -243,6 +247,7 @@ export function FormRulesPage() {
                   <td><span className={`chip ${r.effect === 'REQUIRED' ? 'rag-red' : r.effect === 'READONLY' ? 'rag-orange' : 'rag-blue'}`}>{r.effect}</span></td>
                   <td>{r.role ?? 'All'}</td>
                   <td>{r.status ?? 'All'}</td>
+                  <ExtraCells id={r.id} />
                 </tr>
               ))}
             </tbody>

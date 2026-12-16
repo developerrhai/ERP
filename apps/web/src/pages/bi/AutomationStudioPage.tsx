@@ -1,4 +1,5 @@
 // apps/web/src/pages/bi/AutomationStudioPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { biApi } from '../../lib/biApi';
 
@@ -91,6 +92,7 @@ export function AutomationStudioPage({
                 <th className="px-4 py-3 text-left">Rule</th>
                 <th className="px-4 py-3 text-left">Trigger Event</th>
                 <th className="px-4 py-3 text-left">Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -100,6 +102,7 @@ export function AutomationStudioPage({
                   <td className="px-4 py-3">{r.name}</td>
                   <td className="px-4 py-3 font-mono text-xs">{r.triggerEvent}</td>
                   <td className="px-4 py-3 text-xs">{r.status}</td>
+                  <ExtraCells id={r.id} />
                 </tr>
               ))}
             </tbody>
@@ -134,6 +137,7 @@ export function AutomationStudioPage({
                   <th className="px-4 py-3 text-left">HTTPS URL</th>
                   <th className="px-4 py-3 text-left">Secret</th>
                   <th className="px-4 py-3 text-left">Status</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -143,6 +147,7 @@ export function AutomationStudioPage({
                     <td className="px-4 py-3 font-mono text-xs">{w.url}</td>
                     <td className="px-4 py-3 font-mono text-xs">****{w.secretLast4}</td>
                     <td className="px-4 py-3 text-xs">{w.status}</td>
+                    <ExtraCells id={w.id} />
                   </tr>
                 ))}
               </tbody>
@@ -160,6 +165,7 @@ export function AutomationStudioPage({
                 <th className="px-4 py-3 text-left">Event</th>
                 <th className="px-4 py-3 text-left">Depth</th>
                 <th className="px-4 py-3 text-left">Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -169,6 +175,7 @@ export function AutomationStudioPage({
                   <td className="px-4 py-3 font-mono text-xs">{r.eventName}</td>
                   <td className="px-4 py-3 text-xs">{r.depth}</td>
                   <td className="px-4 py-3 text-xs">{r.status}</td>
+                  <ExtraCells id={r.id} />
                 </tr>
               ))}
             </tbody>
@@ -185,6 +192,7 @@ export function AutomationStudioPage({
                 <th className="px-4 py-3 text-left">State</th>
                 <th className="px-4 py-3 text-left">Created</th>
                 <th className="px-4 py-3 text-right">Retries</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -194,6 +202,7 @@ export function AutomationStudioPage({
                   <td className="px-4 py-3 text-xs">{j.state}</td>
                   <td className="px-4 py-3 text-xs">{String(j.createdOn).slice(0, 19)}</td>
                   <td className="px-4 py-3 text-right text-xs">{j.retryCount}</td>
+                  <ExtraCells id={j.id} />
                 </tr>
               ))}
             </tbody>

@@ -1,4 +1,5 @@
 // apps/web/src/pages/logistics/GateKioskPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { download } from '../../lib/api';
@@ -477,6 +478,7 @@ export function GateKioskPage({ initialMode }: { initialMode?: 'IN' | 'OUT' | 'R
                 <th className="px-4 py-3 text-left">Party</th>
                 <th className="px-4 py-3 text-left">Net Weight</th>
                 <th className="px-4 py-3 text-left">Status</th>
+                <ExtraHead />
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -503,6 +505,7 @@ export function GateKioskPage({ initialMode }: { initialMode?: 'IN' | 'OUT' | 'R
                       {p.status}
                     </span>
                   </td>
+                  <ExtraCells id={p.id} />
                   <td className="px-4 py-3 text-right space-x-2">
                     {p.isChallan && (
                       <button

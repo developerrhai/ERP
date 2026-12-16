@@ -1,4 +1,5 @@
 // apps/web/src/pages/hr/HrAttendancePage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, ErrorBox } from '../finance/shared';
 import { getAttendanceDays, getShifts, type HrShift } from '../../lib/hrApi';
@@ -93,6 +94,7 @@ export function HrAttendancePage() {
               <th className="px-4 py-3 text-left">Start</th>
               <th className="px-4 py-3 text-left">End</th>
               <th className="px-4 py-3 text-left">Break</th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
@@ -108,6 +110,7 @@ export function HrAttendancePage() {
                   <td className="px-4 py-3 font-mono text-gray-700">{s.startTime}</td>
                   <td className="px-4 py-3 font-mono text-gray-700">{s.endTime}{s.endTime <= s.startTime ? ' (next day)' : ''}</td>
                   <td className="px-4 py-3 text-gray-600">{s.breakMinutes} min</td>
+                  <ExtraCells id={s.id} />
                 </tr>
               ))
             )}
@@ -129,6 +132,7 @@ export function HrAttendancePage() {
                 <th className="px-4 py-3 text-left">Work Hours</th>
                 <th className="px-4 py-3 text-left">Late / Early</th>
                 <th className="px-4 py-3 text-left">Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
@@ -155,6 +159,7 @@ export function HrAttendancePage() {
                         {(DAY_STATUS[d.status] ?? { label: d.status }).label}
                       </Pill>
                     </td>
+                    <ExtraCells id={d.id} />
                   </tr>
                 ))
               )}

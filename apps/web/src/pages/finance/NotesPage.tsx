@@ -1,5 +1,6 @@
 // Credit Notes (fin-creditnote, to a customer) and Debit Notes (fin-debitnote, to a supplier): corrections that
 // involve no goods - discounts, finance charges, rate corrections. Goods returns come from Sales / Purchase.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { FinV40 } from './FinV40';
 import { useLayoutEffect, useState, type FormEvent } from 'react';
 import { Field, SelectField } from '../../components/Field';
@@ -164,6 +165,7 @@ export function NotesPage({ kind, actions }: { kind: 'CREDIT' | 'DEBIT'; actions
                       Amount
                     </th>
                     <th scope="col">Status</th>
+                    <ExtraHead />
                     <th scope="col">Action</th>
                   </tr>
                 </thead>
@@ -183,6 +185,7 @@ export function NotesPage({ kind, actions }: { kind: 'CREDIT' | 'DEBIT'; actions
                       <td>
                         <Pill>{n.status}</Pill>
                       </td>
+                      <ExtraCells id={n.id} />
                       <td>
                         <div className="actions">
                           {(n.status === 'Draft' || n.status === 'Rejected') && actions.submit ? (

@@ -1,6 +1,8 @@
 // Phase 10 screens that are more than a header + lines form: the pipeline board, the quotation page
 // (customer RFQs + quotations), dispatch with the delivery challan, sales invoices from a dispatch, sales returns,
 // collections (receipts against invoices) and delivery scheduling (open order balance by month).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { printFile, saveFile } from '../../lib/docsMailApi';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -334,6 +336,7 @@ export function DispatchPage({ actions }: { actions: ActionSet }) {
                   <th>Vehicle</th>
                   <th>Cost</th>
                   <th>Status</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -358,6 +361,7 @@ export function DispatchPage({ actions }: { actions: ActionSet }) {
                     <td>
                       <Pill>{d.status}</Pill>
                     </td>
+                    <ExtraCells id={d.id} />
                   </tr>
                 ))}
               </tbody>
@@ -711,6 +715,7 @@ function DispatchForm({
           </tbody>
         </table>
       </div>
+      <EditExtras recordId={doc?.id} />
     </Modal>
   );
 }
@@ -864,6 +869,7 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
                   <th>Total</th>
                   <th>Received</th>
                   <th>Status</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -889,6 +895,7 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
                     <td>
                       <Pill>{i.status}</Pill>
                     </td>
+                    <ExtraCells id={i.id} />
                   </tr>
                 ))}
               </tbody>
@@ -1192,6 +1199,7 @@ export function SalesReturnsPage({ actions }: { actions: ActionSet }) {
               />
             </div>
           ))}
+          <EditExtras recordId={editing?.id} />
         </Modal>
       ) : null}
       {open ? (
@@ -1314,6 +1322,7 @@ export function SalesReturnsPage({ actions }: { actions: ActionSet }) {
                   <th>Credit</th>
                   <th>Status</th>
                   <th />
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -1366,6 +1375,7 @@ export function SalesReturnsPage({ actions }: { actions: ActionSet }) {
                         </button>
                       ) : null}
                     </td>
+                    <ExtraCells id={r.id} />
                   </tr>
                 ))}
               </tbody>

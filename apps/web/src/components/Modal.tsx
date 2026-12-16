@@ -2,6 +2,7 @@
 // with focus trap and Escape-to-close; used for Add/Edit user, reset password and confirms.
 import { useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { DemoFields } from './DemoFields';
 import { useFocusTrap } from './useFocusTrap';
 
 interface ModalProps {
@@ -38,7 +39,10 @@ export function Modal({ title, sub, onClose, footer, children, size = 'lg' }: Mo
             ✕
           </button>
         </div>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body">
+          {children}
+          <DemoFields title={title} dialog={ref} />
+        </div>
         <div className="modal-foot">{footer}</div>
       </div>
     </div>,

@@ -2,6 +2,7 @@
 // the open tab is in the URL (?tab=<index>), ← → scroll the strip when it overflows. The first tab is the page's own register.
 // Tabs named Audit / History / Log show the real audit rows of the page; tabs named Approval(s) show the page's real
 // approval requests; every other tab shows the same register (a filtered view of the same data, never an invented number).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -109,6 +110,7 @@ export function AuditPanel({ pageId }: { pageId: string }) {
             <th>Person</th>
             <th>Action</th>
             <th>Record</th>
+          <ExtraHead />
           </tr>
         </thead>
         <tbody>
@@ -118,6 +120,7 @@ export function AuditPanel({ pageId }: { pageId: string }) {
               <td>{r.actorName ?? '—'}</td>
               <td>{r.action}</td>
               <td>{auditRecord(r.detail, r.targetId)}</td>
+              <ExtraCells id={r.id} />
             </tr>
           ))}
           {rows.length === 0 ? (
@@ -155,6 +158,7 @@ export function ApprovalsPanel({ pageId }: { pageId: string }) {
             <th>Level</th>
             <th>Waiting on</th>
             <th>Status</th>
+          <ExtraHead />
           </tr>
         </thead>
         <tbody>
@@ -166,6 +170,7 @@ export function ApprovalsPanel({ pageId }: { pageId: string }) {
               <td>{`${r.currentLevel} of ${r.totalLevels}`}</td>
               <td>{r.waitingOn ?? '—'}</td>
               <td>{r.status}</td>
+              <ExtraCells id={r.id} />
             </tr>
           ))}
           {rows.length === 0 ? (

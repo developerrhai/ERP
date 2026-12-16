@@ -2,6 +2,8 @@
 // Document type, Unit), the Department | Document | Unit | Level | Threshold | Approver | SLA |
 // Escalate to table, one dialog per rule set with inline errors, and a "Test an amount" box.
 // Read-only for users without "controls". An "Approval Center" button opens /approvals.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -131,6 +133,7 @@ export function ApprovalMatrixPage({ actions }: { actions: ActionSet }) {
               <th scope="col">Approver</th>
               <th scope="col">SLA (h)</th>
               <th scope="col">Escalate to</th>
+              <ExtraHead />
               <th scope="col">Actions</th>
             </tr>
           </thead>
@@ -146,6 +149,7 @@ export function ApprovalMatrixPage({ actions }: { actions: ActionSet }) {
                   <td>{l.approverRoleName ?? l.approverUserName ?? '—'}</td>
                   <td>{l.slaHours}</td>
                   <td>{l.escalateRoleName ?? l.escalateUserName ?? '—'}</td>
+                  <ExtraCells id={s.id} />
                   <td>
                     {i === 0 && canEdit ? (
                       <div className="actions">
@@ -623,6 +627,7 @@ function SetDialog({
           ) : null}
         </div>
       </form>
+      <EditExtras recordId={set?.id} />
     </Modal>
   );
 }

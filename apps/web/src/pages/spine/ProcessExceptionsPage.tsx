@@ -2,6 +2,7 @@
 // the check at once) and clear by themselves when the cause is fixed. Every tab is a real view of the same exception rows:
 // Register / Ownership / Corrective Action / SLA / Closure show different columns, the other V40 tabs use the register columns.
 // Note and Resolve write to the exception and to the audit trail on the server; a note is typed in a dialog, never a browser prompt.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal } from '../../components/Modal';
@@ -163,6 +164,7 @@ export function ProcessExceptionsPage() {
                 <th>Age</th>
                 <th>Root Cause</th>
                 <th>Owner</th>
+                <ExtraHead />
                 <th>Action</th>
               </tr>
             </thead>
@@ -175,6 +177,7 @@ export function ProcessExceptionsPage() {
                   <td>{r.age_days ?? 0} d</td>
                   <td>{r.detail ?? '—'}</td>
                   <td>{r.owner_department}</td>
+                  <ExtraCells id={r.id} />
                   <td>
                     {!r.resolved_at ? (
                       <button type="button" className="btn sm primary" onClick={() => void act(r, 'resolve')}>
@@ -241,6 +244,7 @@ export function ProcessExceptionsPage() {
                 <th>Description</th>
                 <th>Quantity / Value</th>
                 <th>Status</th>
+                <ExtraHead />
                 <th>Actions</th>
               </tr>
             </thead>
@@ -261,6 +265,7 @@ export function ProcessExceptionsPage() {
                     <td>{r.detail ?? '—'}{r.note ? <div className="muted">Note: {r.note}</div> : null}</td>
                     <td>{qv}</td>
                     <td><span className={`rag ${r.resolved_at ? 'rag-green' : ragOf(r.severity)}`}>{r.resolved_at ? 'Resolved' : 'Open'}</span></td>
+                    <ExtraCells id={r.id} />
                     <td className="row-actions">
                       <Link className="btn sm" to={`/m/${r.doc_type}`}>View</Link>
                       <button type="button" className="btn sm" onClick={() => { setNoteFor(r); setNote(r.note ?? ''); }}>Edit</button>

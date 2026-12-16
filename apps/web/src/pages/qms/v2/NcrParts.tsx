@@ -1,6 +1,7 @@
 // The pop-ups of the Customer Complaint Record and Conformance NCR: register / edit form, the record with its D1-D8
 // stages, gate chart line, its CAPA and approval trail, and the four actions (send for acceptance, accept, return with
 // comment, cancel).
+import { EditExtras } from '../../../components/ExtraFields';
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/Modal';
 import { useToast } from '../../../components/Toast';
@@ -292,6 +293,7 @@ export function NcrForm({ type, id, canNumber, onClose, onSaved }: { type: NcrTy
           </>
         )}
       </div>
+      <EditExtras recordId={id} />
     </Modal>
   );
 }

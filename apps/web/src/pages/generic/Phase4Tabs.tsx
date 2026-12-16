@@ -1,6 +1,7 @@
 // Phase 4 screens: the Import wizard, the report extras (CSV, PDF, background export + job list),
 // the server-side Data Quality tab and the roadmap phase map. Numbers come from the server
 // (docs/phases/PHASE-04.md §9); empty states say what to do (ROADMAP R-15).
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { Modal } from '../../components/Modal';
@@ -412,6 +413,7 @@ export function ReportExtras({
               <th scope="col">Status</th>
               <th scope="col">Rows</th>
               <th scope="col">File</th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -446,6 +448,7 @@ export function ReportExtras({
                     '—'
                   )}
                 </td>
+                <ExtraCells id={j.id} />
               </tr>
             ))}
           </tbody>

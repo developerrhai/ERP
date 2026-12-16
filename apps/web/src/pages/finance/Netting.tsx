@@ -1,5 +1,6 @@
 // REQ-01: one party that is both our customer and our supplier. The window lists such parties with what is to be
 // received and what is to be paid, sets one off against the other with a single entry, and can cancel that entry.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
@@ -286,6 +287,7 @@ function NettingModal({ may, onClose }: { may: ActionSet; onClose: () => void })
                   <th className="num">Amount</th>
                   <th>Status</th>
                   <th />
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -303,6 +305,7 @@ function NettingModal({ may, onClose }: { may: ActionSet; onClose: () => void })
                         </button>
                       ) : null}
                     </td>
+                    <ExtraCells id={h.id} />
                   </tr>
                 ))}
               </tbody>

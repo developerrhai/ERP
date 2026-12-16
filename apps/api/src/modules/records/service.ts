@@ -39,7 +39,7 @@ import { workService } from '../work/service';
 import { naturalKeyField } from '../imports/rows';
 import { auditLogRepository } from '../audit-logs/repository';
 import { toAuditLogDto } from '../audit-logs/service';
-import { buildCsv, buildWorkbook } from './export';
+import { buildCsv, buildWorkbook, type ExtraColumn } from './export';
 import { recordRepository as repo, orderSql } from './repository';
 import type { RecordRow, Visibility } from './repository';
 import { SYNC_EXPORT_ROWS } from './schemas';
@@ -255,6 +255,18 @@ export interface DocumentTarget {
   code: string;
   status: string;
   version: number;
+}
+
+/** The page's custom fields that have a value in at least one of the exported records. */
+async function customColumns(pageId: string, ids: string[]): Promise<ExtraColumn[]> {
+  if (ids.length === 0) return [];
+  const defs = await controlService.fieldDefs(pageId);
+  if (defs.length === 0) return [];
+  const values = await controlService.valuesMany(pageId, ids);
+  const text = (v: unknown): string => (v === undefined || v === null ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v));
+  return defs
+    .map((d) => ({ header: String(d.label), cell: (id: string): string => text(values[id]?.[String(d.key)]) }))
+    .filter((x) => ids.some((id) => x.cell(id) !== ''));
 }
 
 export const recordService = {
@@ -834,8 +846,9 @@ export const recordService = {
         _: `More than ${SYNC_EXPORT_ROWS} rows match. Use "Export in background" or narrow the filters.`,
       });
     }
+    const extra = await customColumns(pageId, rows.map((r) => r.id));
     const buffer =
-      format === 'csv' ? buildCsv(spec.schema, rows) : await buildWorkbook(spec.schema, rows);
+      format === 'csv' ? buildCsv(spec.schema, rows, extra) : await buildWorkbook(spec.schema, rows, extra);
     await this.auditExport(caller, pageId, rows.length, query, format);
     return {
       buffer,

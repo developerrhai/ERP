@@ -1,5 +1,7 @@
 // Journal Entries (fin-journal): Draft -> Submit -> Post -> Reverse. A Draft can be saved unbalanced; the
 // footer shows the difference live. Posted journals are never edited: use Reverse.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { FinV40 } from './FinV40';
 import { useRef, useState, type FormEvent } from 'react';
 import { Field, SelectField } from '../../components/Field';
@@ -132,6 +134,7 @@ export function JournalsPage({ actions }: { actions: ActionSet }) {
                       Amount
                     </th>
                     <th scope="col">Status</th>
+                    <ExtraHead />
                     <th scope="col">Action</th>
                   </tr>
                 </thead>
@@ -156,6 +159,7 @@ export function JournalsPage({ actions }: { actions: ActionSet }) {
                               : j.status}
                         </Pill>
                       </td>
+                      <ExtraCells id={j.id} />
                       <td>
                         <div className="actions">
                           <button
@@ -561,6 +565,7 @@ function JournalForm({
           Receivable / Payable screens or ask Finance.
         </p>
       </form>
+      <EditExtras recordId={id} />
     </Modal>
   );
 }
@@ -693,6 +698,7 @@ function JournalView({
                   <th scope="col" className="text-right">
                     Credit
                   </th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -703,6 +709,7 @@ function JournalView({
                     </td>
                     <td className="text-right">{amt(l.debit)}</td>
                     <td className="text-right">{amt(l.credit)}</td>
+                    <ExtraCells id={l.id} />
                   </tr>
                 ))}
                 <tr>
@@ -745,6 +752,7 @@ function JournalLines({ id }: { id: string }) {
               <th scope="col" className="text-right">
                 Credit
               </th>
+            <ExtraHead />
             </tr>
           </thead>
           <tbody>
@@ -755,6 +763,7 @@ function JournalLines({ id }: { id: string }) {
                 </td>
                 <td className="text-right">{amt(l.debit)}</td>
                 <td className="text-right">{amt(l.credit)}</td>
+                <ExtraCells id={l.id} />
               </tr>
             ))}
             <tr>

@@ -1,5 +1,6 @@
 // Record Document Format: standard quality formats and records filed by category, with "Create Category". Also the
 // editor of checklists and audit forms (Template & Feature).
+import { ExtraCells, ExtraHead } from '../../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { Modal } from '../../../components/Modal';
 import { useToast } from '../../../components/Toast';
@@ -370,6 +371,7 @@ export function RecordFormats({ actions, onChanged }: { actions: ActionSet; onCh
               <th>Revision</th>
               <th>Effective</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Actions</th>
             </tr>
           </thead>
@@ -384,6 +386,7 @@ export function RecordFormats({ actions, onChanged }: { actions: ActionSet; onCh
                 <td>
                   <Pill>{r.status === 'ACTIVE' ? 'Active' : 'Retired'}</Pill>
                 </td>
+                <ExtraCells id={r.id} />
                 <td className="row-actions">
                   <div className="qv-buttons">
                     <button type="button" className="btn sm" onClick={() => setView(r.id)}>

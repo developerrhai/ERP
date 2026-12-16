@@ -1,4 +1,6 @@
 // Chart of Accounts (fin-coa): one tree of group and ledger accounts. System accounts cannot be deleted.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
+import { EditExtras } from '../../components/ExtraFields';
 import { uploadDocument } from '../generic/phase4Api';
 import { FinV40 } from './FinV40';
 import { useRef, useState, type FormEvent } from 'react';
@@ -93,6 +95,7 @@ export function ChartOfAccountsPage({ actions }: { actions: ActionSet }) {
                     <th scope="col">Type</th>
                     <th scope="col">Rules</th>
                     <th scope="col">Status</th>
+                    <ExtraHead />
                     <th scope="col">Action</th>
                   </tr>
                 </thead>
@@ -127,6 +130,7 @@ export function ChartOfAccountsPage({ actions }: { actions: ActionSet }) {
                       <td>
                         <Pill>{a.status}</Pill>
                       </td>
+                      <ExtraCells id={a.id} />
                       <td>
                         <div className="actions">
                           {actions.edit ? (
@@ -361,6 +365,7 @@ function AccountForm({
         ) : null}
         <p className="v8-sub">Types: {TYPES.join(', ')}.</p>
       </form>
+      <EditExtras recordId={item?.id} />
     </Modal>
   );
 }

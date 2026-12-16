@@ -1,4 +1,5 @@
 // Duplicate Detection (admin-duplicates): Master deduplication rules, PAN/GSTIN match rules and fuzzy cluster merging.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useToast } from '../../components/Toast';
@@ -105,6 +106,7 @@ export function DuplicateDetectionPage() {
                 <th>Entity Target</th>
                 <th>Algorithm</th>
                 <th>Matches</th>
+                <ExtraHead />
                 <th>Action</th>
               </tr>
             </thead>
@@ -115,6 +117,7 @@ export function DuplicateDetectionPage() {
                   <td>{r.entity}</td>
                   <td><span className="chip">{r.algorithm}</span></td>
                   <td><strong style={{ color: r.matchesFound > 0 ? '#b91c1c' : '#15803d' }}>{r.matchesFound}</strong></td>
+                  <ExtraCells id={r.id} />
                   <td>
                     <div className="actions">
                       <button
@@ -209,6 +212,7 @@ export function DuplicateDetectionPage() {
               <th>Match Algorithm</th>
               <th>Flagged Rows</th>
               <th>Status</th>
+              <ExtraHead />
               <th>Action</th>
             </tr>
           </thead>
@@ -222,6 +226,7 @@ export function DuplicateDetectionPage() {
                 <td><span className="chip">{r.algorithm}</span></td>
                 <td><strong style={{ color: r.matchesFound > 0 ? '#b91c1c' : '#15803d' }}>{r.matchesFound}</strong></td>
                 <td><span className={`status ${r.status === 'ACTIVE' ? 'active' : 'inactive'}`}>{r.status}</span></td>
+                <ExtraCells id={r.id} />
                 <td>
                   <div className="actions">
                     <button

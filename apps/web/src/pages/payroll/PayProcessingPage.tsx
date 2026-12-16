@@ -1,4 +1,5 @@
 // apps/web/src/pages/payroll/PayProcessingPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, Pill, ErrorBox, inr } from '../finance/shared';
 import type { ActionSet } from '../../types';
@@ -275,6 +276,7 @@ export function PayProcessingPage({ actions }: { actions?: ActionSet } = {}) {
                         <th className="px-3 py-2 text-right">Deductions</th>
                         <th className="px-3 py-2 text-right">Net Pay</th>
                         <th className="px-3 py-2 text-left">Status</th>
+                      <ExtraHead />
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
@@ -289,6 +291,7 @@ export function PayProcessingPage({ actions }: { actions?: ActionSet } = {}) {
                           <td className="px-3 py-2">
                             <Pill tone={emp.status === 'OK' ? 'good' : 'bad'}>{emp.status}</Pill>
                           </td>
+                          <ExtraCells id={emp.id} />
                         </tr>
                       ))}
                     </tbody>

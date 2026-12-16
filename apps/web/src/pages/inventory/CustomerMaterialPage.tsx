@@ -2,6 +2,7 @@
 // and books, so it can never be used by mistake. Three jobs: material arrived (Receipt), material used for the
 // customer's job (Issue), material sent back (Return). Written for store staff: big buttons, plain words, the
 // quantity left is shown before you type.
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Modal } from '../../components/Modal';
 import { Pager } from '../../components/Pager';
@@ -259,6 +260,7 @@ function LotsOf({
             Left
           </th>
           <th scope="col">History</th>
+        <ExtraHead />
         </tr>
       </thead>
       <tbody>
@@ -280,6 +282,7 @@ function LotsOf({
                 See movements
               </button>
             </td>
+            <ExtraCells id={l.id} />
           </tr>
         ))}
       </tbody>
@@ -314,6 +317,7 @@ function HistoryDialog({ lot, onClose }: { lot: CmLot; onClose: () => void }) {
               Left after
             </th>
             <th scope="col">By</th>
+          <ExtraHead />
           </tr>
         </thead>
         <tbody>
@@ -330,6 +334,7 @@ function HistoryDialog({ lot, onClose }: { lot: CmLot; onClose: () => void }) {
               </td>
               <td style={{ textAlign: 'right' }}>{qty(e.balanceAfter)}</td>
               <td>{e.by}</td>
+              <ExtraCells id={e.id} />
             </tr>
           ))}
         </tbody>
@@ -405,6 +410,7 @@ function DocsView({
                 Quantity
               </th>
               <th scope="col">Status</th>
+              <ExtraHead />
               <th scope="col">Action</th>
             </tr>
           </thead>
@@ -427,6 +433,7 @@ function DocsView({
                 <td>
                   <Pill>{d.status}</Pill>
                 </td>
+                <ExtraCells id={d.id} />
                 <td>
                   {actions.edit && d.status === 'Posted' ? (
                     <button type="button" className="btn danger" onClick={() => setCancelling(d)}>
@@ -508,6 +515,7 @@ function DocDialog({ doc, onClose }: { doc: CmDoc; onClose: () => void }) {
             <th scope="col" style={{ textAlign: 'right' }}>
               Quantity
             </th>
+          <ExtraHead />
           </tr>
         </thead>
         <tbody>
@@ -519,6 +527,7 @@ function DocDialog({ doc, onClose }: { doc: CmDoc; onClose: () => void }) {
               <td>{l.batchNo ?? '—'}</td>
               <td>{l.expiryDate ? dmy(l.expiryDate) : '—'}</td>
               <td style={{ textAlign: 'right' }}>{qty(l.qty)}</td>
+              <ExtraCells id={l.id} />
             </tr>
           ))}
         </tbody>

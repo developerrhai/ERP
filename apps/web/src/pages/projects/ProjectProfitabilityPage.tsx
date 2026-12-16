@@ -1,4 +1,5 @@
 // apps/web/src/pages/projects/ProjectProfitabilityPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { PageHead, inr, dmy } from '../finance/shared';
 import { projectsApi, type Project, type ProfitabilityReport } from '../../lib/projectsApi';
@@ -140,6 +141,7 @@ export function ProjectProfitabilityPage() {
                   <th>Narration</th>
                   <th style={{ textAlign: 'right' }}>Debit (₹)</th>
                   <th style={{ textAlign: 'right' }}>Credit (₹)</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody>
@@ -151,6 +153,7 @@ export function ProjectProfitabilityPage() {
                     <td>{gl.narration || '—'}</td>
                     <td style={{ textAlign: 'right' }}>{Number(gl.debit) > 0 ? inr(gl.debit) : '—'}</td>
                     <td style={{ textAlign: 'right' }}>{Number(gl.credit) > 0 ? inr(gl.credit) : '—'}</td>
+                    <ExtraCells id={gl.id} />
                   </tr>
                 ))}
                 {profitability.drillDown.length === 0 && (

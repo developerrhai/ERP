@@ -1,4 +1,5 @@
 // apps/web/src/pages/bi/CommCenterPage.tsx
+import { ExtraCells, ExtraHead } from '../../components/ExtraColumns';
 import { useEffect, useState } from 'react';
 import { biApi } from '../../lib/biApi';
 import { phase21Api } from '../../lib/phase21Api';
@@ -74,6 +75,7 @@ export function CommCenterPage({
                 <th className="px-4 py-3 text-left">Channel</th>
                 <th className="px-4 py-3 text-left">Name</th>
                 <th className="px-4 py-3 text-left">Regulatory Status</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -85,6 +87,7 @@ export function CommCenterPage({
                   <td className="px-4 py-3 text-xs font-mono">
                     {t.channel === 'SMS' ? `DLT: ${t.dltTemplateId || 'MISSING'}` : `Meta WA: ${t.waStatus}`}
                   </td>
+                  <ExtraCells id={t.id} />
                 </tr>
               ))}
             </tbody>
@@ -101,6 +104,7 @@ export function CommCenterPage({
                 <th className="px-4 py-3 text-left">Recipient</th>
                 <th className="px-4 py-3 text-left">Status</th>
                 <th className="px-4 py-3 text-left">Reason / Error</th>
+                <ExtraHead />
                 <th className="px-4 py-3 text-left">Actions</th>
               </tr>
             </thead>
@@ -111,6 +115,7 @@ export function CommCenterPage({
                   <td className="px-4 py-3 font-mono text-xs">{m.recipient}</td>
                   <td className="px-4 py-3 text-xs font-semibold">{m.status}</td>
                   <td className="px-4 py-3 text-xs text-red-700">{m.error || '-'}</td>
+                  <ExtraCells id={m.id} />
                   <td className="px-4 py-3 text-xs">
                     {m.channel === 'EMAIL' && m.doc_id ? (
                       <button
@@ -147,6 +152,7 @@ export function CommCenterPage({
                 <th className="px-4 py-3 text-left">Address</th>
                 <th className="px-4 py-3 text-left">Opted In</th>
                 <th className="px-4 py-3 text-left">Source</th>
+              <ExtraHead />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -156,6 +162,7 @@ export function CommCenterPage({
                   <td className="px-4 py-3 font-mono text-xs">{c.address}</td>
                   <td className="px-4 py-3 text-xs">{c.optedIn ? 'Yes' : 'Opted Out'}</td>
                   <td className="px-4 py-3 text-xs">{c.source}</td>
+                  <ExtraCells id={c.id} />
                 </tr>
               ))}
             </tbody>
@@ -190,6 +197,7 @@ export function CommCenterPage({
                   <th className="px-4 py-3 text-left">Short URL</th>
                   <th className="px-4 py-3 text-right">Amount</th>
                   <th className="px-4 py-3 text-left">Status</th>
+                <ExtraHead />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -199,6 +207,7 @@ export function CommCenterPage({
                     <td className="px-4 py-3 font-mono text-xs text-indigo-600">{pl.shortUrl}</td>
                     <td className="px-4 py-3 text-right font-mono">₹{Number(pl.amount).toLocaleString('en-IN')}</td>
                     <td className="px-4 py-3 text-xs font-semibold">{pl.status}</td>
+                    <ExtraCells id={pl.id} />
                   </tr>
                 ))}
               </tbody>
