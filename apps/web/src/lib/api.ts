@@ -23,6 +23,8 @@ export const LOGOUT_FAILED_MESSAGE =
   'You are signed out on this device, but the server could not be reached. Sign out again when online.';
 /** A hung API must never block a tab (or every tab, via the refresh lock) indefinitely. */
 export const REQUEST_TIMEOUT_MS = 10_000;
+/** File uploads take as long as the file and the connection need, so they get a far longer limit. */
+export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -82,7 +84,7 @@ async function parse<T>(res: Response): Promise<Envelope<T>> {
   return body as Envelope<T>;
 }
 
-/** fetch with credentials and a REQUEST_TIMEOUT_MS abort; rejection/timeout → ApiError NETWORK. */
+/** fetch with credentials and a timeout abort (longer for uploads); rejection/timeout → ApiError NETWORK. */
 async function send(path: string, opts: RequestOptions, token: string | null): Promise<Response> {
   // Working context (unit / FY) rides on every authenticated call; explicit headers win.
   const ctx = token ? contextHeaders() : {};
@@ -92,7 +94,7 @@ async function send(path: string, opts: RequestOptions, token: string | null): P
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), isForm ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
   try {
     return await fetch(`${API_BASE}${path}`, {
       method: opts.method ?? 'GET',
