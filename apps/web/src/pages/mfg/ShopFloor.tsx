@@ -8,6 +8,7 @@ import { useLoad } from '../../lib/useLoad';
 import type { ActionSet } from '../../types';
 import { dmy, ErrorBox, Pill } from '../finance/shared';
 import { Tabs } from '../qms/Shared';
+import { FabricationStages } from './FabricationStages';
 import { JobCardPanel } from './JobCard';
 import { ORDER_TONE, OptionSelect, s, useWorkCentres } from './Kit';
 import { OpsHead } from '../dashboards/OpsParts';
@@ -29,7 +30,14 @@ export function ShopFloorPage({ actions }: { actions: ActionSet }) {
           ['tablet', 'Tablet'],
         ]}
       />
-      {tab === 'tablet' ? <Tablet actions={{ ...actions, post: true }} /> : <Dashboard />}
+      {tab === 'tablet' ? (
+        <Tablet actions={{ ...actions, post: true }} />
+      ) : (
+        <>
+          <FabricationStages />
+          <Dashboard />
+        </>
+      )}
     </div>
   );
 }

@@ -382,7 +382,7 @@ export const routingService = {
       await query(
         tx,
         `SELECT j.id::text AS id, j.route_id::text AS route_id, j.current_step, j.planned::text AS planned, j.good::text AS good, j.rejected::text AS rejected,
-                j.scrap::text AS scrap, j.transferred::text AS transferred, j.route_status, o.id::text AS order_id, o.number AS job_no, o.unit_id::text AS order_unit_id,
+                j.scrap::text AS scrap, j.transferred::text AS transferred, j.route_status, j.quality_approval, o.id::text AS order_id, o.number AS job_no, o.unit_id::text AS order_unit_id,
                 o.item_id::text AS item_id, o.warehouse_id::text AS warehouse_id, i.code AS part_code, i.name AS part_name, i.base_uom
            FROM job_card_routes j JOIN mfg_orders o ON o.id = j.job_card_id JOIN items i ON i.id = o.item_id
           WHERE j.id = $1::uuid FOR UPDATE OF j`,
@@ -418,6 +418,37 @@ export const routingService = {
     }, TX);
   },
 
+  /** Jobs standing on a QC / NDT step and not passed yet: the queue shown on Stage QC. */
+  async qcQueue(caller: Caller): Promise<Row[]> {
+    const rows = await routingService.live(caller, { view: 'quality' });
+    return rows.filter((r) => r.route_status === 'IN_PROGRESS' && r.quality_approval !== 'PASSED' && (r.qc_required || /\bndt\b/i.test(S(r.current_process))));
+  },
+
+  async qcDecide(caller: Caller, id: string, result: 'PASSED' | 'FAILED'): Promise<Row> {
+    return prisma.$transaction(async (tx) => {
+      const j = await routingService.loadJob(tx, caller, id);
+      if (j.route_status !== 'IN_PROGRESS') throw Errors.conflict(`This route is ${S(j.route_status).toLowerCase()}.`);
+      const step = (await query(tx, `SELECT process_name, qc_required FROM plant_route_steps WHERE route_id = $1::uuid AND seq = $2`, S(j.route_id), Number(j.current_step)))[0];
+      if (!step || !(step.qc_required || /\bndt\b/i.test(S(step.process_name)))) throw Errors.conflict('The current step of this job needs no QC decision.');
+      await tx.$executeRawUnsafe(`UPDATE job_card_routes SET quality_approval = $2, updated_at = now() WHERE id = $1::uuid`, id, result);
+      await recordAudit({ action: 'routing.job.qc', actorId: caller.auth.userId, targetType: 'job_card_route', targetId: id, detail: { job: S(j.job_no), process: S(step.process_name), result } }, tx);
+      return { id, qualityApproval: result };
+    }, TX);
+  },
+
+  /** Jobs and balance per process of the running routes: the fabrication stage strip on the Shop Floor. */
+  async stages(caller: Caller): Promise<Row[]> {
+    const scope = scopeUnits(caller);
+    return query(
+      prisma,
+      `SELECT lower(trim(s.process_name)) AS process, count(*)::int AS jobs, COALESCE(sum(j.balance),0)::text AS wip
+         FROM job_card_routes j JOIN plant_route_steps s ON s.route_id = j.route_id AND s.seq = j.current_step
+        WHERE j.route_status = 'IN_PROGRESS' ${scope ? 'AND s.unit_id = ANY($1::uuid[])' : ''}
+        GROUP BY 1`,
+      ...(scope ? [scope] : []),
+    );
+  },
+
   /** Move Next Controlled Step. A step in another plant raises a Material Transfer Note for good - already transferred. */
   async advance(caller: Caller, id: string): Promise<Row> {
     await assertPhase41Schema(prisma);
@@ -437,6 +468,10 @@ export const routingService = {
         await tx.$executeRawUnsafe(`UPDATE job_card_routes SET route_status = 'COMPLETED', updated_at = now() WHERE id = $1::uuid`, id);
         await recordAudit({ action: 'routing.job.complete', actorId: caller.auth.userId, targetType: 'job_card_route', targetId: id, detail: { job: S(j.job_no) } }, tx);
         return { id, routeStatus: 'COMPLETED', transferNo: null };
+      }
+      // Hold gate (client flow 1220): a QC step, NDT above all, cannot be passed until Stage QC records a pass
+      if ((cur.qc_required || /\bndt\b/i.test(S(cur.process_name))) && j.quality_approval !== 'PASSED') {
+        throw Errors.conflict(`${S(cur.process_name)} is on QC hold. Stage QC must pass it before this job can move on.`);
       }
       let transferNo: string | null = null;
       let transferred = D(S(j.transferred));
@@ -460,7 +495,7 @@ export const routingService = {
         transferNo = S(note.noteNo);
         transferred = transferred.plus(qty);
       }
-      await tx.$executeRawUnsafe(`UPDATE job_card_routes SET current_step = current_step + 1, transferred = $2::numeric, updated_at = now() WHERE id = $1::uuid`, id, transferred.toFixed());
+      await tx.$executeRawUnsafe(`UPDATE job_card_routes SET current_step = current_step + 1, quality_approval = NULL, transferred = $2::numeric, updated_at = now() WHERE id = $1::uuid`, id, transferred.toFixed());
       await recordAudit({ action: 'routing.job.advance', actorId: caller.auth.userId, targetType: 'job_card_route', targetId: id, detail: { to: Number(j.current_step) + 1, transferNo } }, tx);
       return { id, routeStatus: 'IN_PROGRESS', currentStep: Number(j.current_step) + 1, transferNo };
     }, TX);

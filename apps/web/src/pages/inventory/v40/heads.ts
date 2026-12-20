@@ -11,7 +11,7 @@ export const INV_HEADS: Readonly<Record<string, { title: string; sub: string }>>
   'inv-ageing': { title: 'Stock Ageing', sub: 'How long the stock you hold has been lying in the store, and which items are slow or dead.' },
   'inv-valuation': { title: 'Stock Valuation', sub: 'Opening, receipts, issues and closing value of the stock, checked against the books.' },
   'inv-reorder': { title: 'Smart Reorder', sub: 'Tells you what to buy and how much, from the minimum, the maximum or the usage of each item.' },
-  'inv-batch': { title: 'Batch / Lot Tracking', sub: 'Every batch with its dates, quality status and stock. Batches are created when stock is received.' },
+  'inv-batch': { title: 'Heat No. Traceability', sub: 'Every batch with its dates, quality status and stock. Batches are created when stock is received.' },
   'inv-serial': { title: 'Serial Number Tracking', sub: 'Where every serial-numbered unit is, and everything that happened to it.' },
   'inv-expiry': { title: 'Expiry Tracking', sub: 'Batches that have expired or will soon. Expired stock cannot be issued.' },
 };

@@ -10,6 +10,7 @@ import { Modal } from '../../components/Modal';
 import { ApiError } from '../../lib/api';
 import { routingApi } from '../../lib/routingApi';
 import type { Dept, RouteCards, RouteRow, RouteSave, RouteStep, Unit } from '../../lib/routingApi';
+import { ROUTE_TEMPLATES, templateSteps } from './routeTemplates';
 import { ReasonButton } from './RouteShared';
 import './routing.css';
 
@@ -119,7 +120,7 @@ export function PlantUnitRoutingPage() {
     });
 
   const [askDelete, setAskDelete] = useState<RouteRow | null>(null);
-  const saveReason = !draft.name.trim() ? 'Enter the route name first.' : draft.steps.length === 0 ? 'Add at least one step first.' : draft.steps.some((s) => !s.processName.trim()) ? 'Every step needs a process.' : null;
+  const saveReason = !draft.name.trim() ? 'Enter the route name first.' : draft.steps.length === 0 ? 'Add at least one step first.' : draft.steps.some((s) => !s.processName.trim()) ? 'Every step needs a process.' : draft.steps.some((s) => !s.unitId) ? 'Every step needs a plant.' : null;
   const visibleSteps = draft.steps.map((s, i) => ({ s, i })).filter(({ s }) => !filter || s.departmentId === filter);
 
   return (
@@ -156,6 +157,17 @@ export function PlantUnitRoutingPage() {
           <button type="button" className="btn" disabled={busy} onClick={() => setDraft(blank())}>New Route</button>
           <ReasonButton label="Duplicate" reason={draft.id ? null : 'Open a saved route to duplicate it.'} onClick={() => void run('Route duplicated.', async () => { const r = await routingApi.duplicateRoute(draft.id!); await open(r.id); })} />
           <button type="button" className="btn" disabled={busy} onClick={() => void run('Sketch template rebuilt.', async () => { const r = await routingApi.resetSketch(); await open(r.id); })}>Reset Sketch Template</button>
+          <select aria-label="Load a template" value="" onChange={(e) => {
+            const t = ROUTE_TEMPLATES.find((x) => x.name === e.target.value);
+            if (!t) return;
+            const steps = templateSteps(t, units);
+            setDraft({ ...blank(), name: t.name, steps });
+            for (const x of steps) void loadCentres(x.unitId);
+            toast('Template loaded. Check the plant of every step, then Save Route.');
+          }}>
+            <option value="">Load template…</option>
+            {ROUTE_TEMPLATES.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+          </select>
         </div>
         {draft.steps.length > 0 ? (
           <div className="rt-steps" aria-label="Route sketch">
@@ -203,6 +215,7 @@ export function PlantUnitRoutingPage() {
                   <td>{i + 1}</td>
                   <td>
                     <select className="rt-step-input" aria-label={`Plant of step ${i + 1}`} value={s.unitId} onChange={(e) => { setStep(i, { unitId: e.target.value, workCentreId: null }); void loadCentres(e.target.value); }}>
+                      <option value="">- choose plant -</option>
                       {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                     </select>
                   </td>

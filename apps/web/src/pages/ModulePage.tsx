@@ -178,6 +178,8 @@ import { CanteenPage, HandoverPage, TasksPage } from './ops/OpsPages';
 import { DevicesPage, LiveBoardPage, PoliciesPage, PunchSitesPage } from './attendance/AttendancePages';
 import { DeptMailPage, DocumentCenterPage, LettersPage, MailAutomationPage } from './docsmail/DocsMailPages';
 import { CertificatesPage } from './qms/CertificatesPage';
+import { DrawingControlPage } from './engineering/DrawingControlPage';
+import { StageQcQueue } from './qms/StageQcQueue';
 import { SCREEN_PAGES } from './screens/screenPages';
 import { WMS_PAGES, WmsPage } from './wms/WmsPage';
 import { IncomingQuality } from './qms/v2/IncomingExtras';
@@ -449,18 +451,21 @@ function PageBody({
       return <IncomingQuality actions={actions} />;
     case 'qms-process':
       return (
-        <InspectionPage
-          kinds={['IN_PROCESS']}
-          title="In-Process Quality"
-          sub="In-process inspection by instrument and operation, with sample observations."
-          actions={actions}
-        />
+        <>
+          <StageQcQueue canDecide={actions.edit} />
+          <InspectionPage
+            kinds={['IN_PROCESS']}
+            title="Stage QC"
+            sub="In-process inspection by instrument and operation, with sample observations."
+            actions={actions}
+          />
+        </>
       );
     case 'qms-final':
       return (
         <InspectionPage
           kinds={['PRE_DISPATCH', 'WELDING', 'VT']}
-          title="PDI Report"
+          title="Final QC (PDI)"
           sub="Pre-dispatch inspection (PDI), welding inspection (before and after) and visual test reports."
           actions={actions}
         />
@@ -502,6 +507,10 @@ function PageBody({
       return <BomPage actions={actions} />;
     case 'mfg-ecn':
       return <EcnPage actions={actions} />;
+    case 'eng-drawing-control':
+      return <DrawingControlPage mode="control" canReview={false} />;
+    case 'eng-technical-review':
+      return <DrawingControlPage mode="review" canReview={actions.edit} />;
     case 'mfg-routing':
       return <RoutingPage actions={actions} />;
     case 'mfg-plan':

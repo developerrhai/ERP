@@ -182,6 +182,7 @@ export function buildPageSchema(pageId: string): PageSchema | null {
   const master = isMasterPage(labels[0]);
   const statuses = master ? MASTER_STATUSES : TRANSACTIONAL_STATUSES;
   const fields = buildFields(pageId, labels, statuses);
+  if (profile?.required) for (const f of fields) f.required = profile.required.includes(f.label);
   const schema: PageSchema = {
     pageId,
     title: page.title,

@@ -48,7 +48,7 @@ function BatchesPageBody({ actions }: { actions: ActionSet }) {
   return (
     <>
       <PageHead
-        title="Batch / Lot Tracking"
+        title="Heat No. Traceability"
         sub="Every batch with its dates, quality status and stock. Batches are created when stock is received."
       />
       <InvTabView

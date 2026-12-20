@@ -65,7 +65,7 @@ export const SQ_DEF: DocDef = {
         .map((l) => `line ${S(l.line_no)}${S(l.description) ? ` (${S(l.description).slice(0, 40)})` : ''}`)
         .join(', ');
       throw Errors.validation({
-        lines: `Enter a rate greater than 0 on ${which} (Edit the quotation, then Submit).`,
+        lines: `Enter a rate greater than 0 on ${which} (Edit the quotation, then Save).`,
       });
     }
     if (q.rfq_id) {

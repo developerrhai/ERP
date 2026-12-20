@@ -362,7 +362,7 @@ export function DocPage({ cfg, actions }: { cfg: DocCfg; actions: ActionSet }) {
           onClose={() => setEditing(null)}
           onSaved={(d) => {
             setEditing(null);
-            toast(`Saved ${s(d.number)}${hsnWarningSuffix(d)}`);
+            toast(d.directSaveError ? `${s(d.number)}: ${s(d.directSaveError)}` : `Saved ${s(d.number)}${hsnWarningSuffix(d)}`);
             reloadAll();
           }}
         />
@@ -1038,7 +1038,7 @@ export function DocForm({
             Cancel
           </button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
-            {busy ? 'Saving…' : 'Save draft'}
+            {busy ? 'Saving…' : ['/sales/quotations', '/scm/purchaseinvoice'].includes(cfg.path) ? 'Save' : 'Save draft'}
           </button>
         </>
       }

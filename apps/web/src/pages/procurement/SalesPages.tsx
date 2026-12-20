@@ -789,7 +789,7 @@ export function SalesInvoicesPage({ actions }: { actions: ActionSet }) {
                     ...(invoiceExtra.notes.trim() ? { notes: invoiceExtra.notes.trim() } : {}),
                   })
                     .then((d) => {
-                      toast(`Invoice ${s(d.number)} saved as draft`);
+                      toast(d.directSaveError ? `${s(d.number)}: ${s(d.directSaveError)}` : `Invoice ${s(d.number)} saved`);
                       setNewInvoice(false);
                       setDispatchId('');
                       setInvoiceExtra({ invoiceDate: '', freight: '', notes: '' });

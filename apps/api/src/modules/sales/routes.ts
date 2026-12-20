@@ -15,6 +15,7 @@ import { runIdempotent } from '../approvals/idempotent';
 import { callerOf, isoDate, pageQuery, uuid } from '../inventory/routes-shared';
 import { prisma } from '../../core/db/prisma';
 import { norm, query, softDelete, submitDoc, todayIst } from '../procurement/core';
+import { directSave } from '../procurement/direct-save';
 import type { DocDef, Row } from '../procurement/core';
 import type { Crud } from '../procurement/crud';
 import {
@@ -146,8 +147,17 @@ export function createSalesRouter(): Router {
     def: DocDef,
     crud: Crud,
     bodyS: z.ZodObject<z.ZodRawShape>,
-    opts: { submit?: boolean } = {},
+    opts: { submit?: boolean; direct?: boolean } = {},
   ) {
+    // Client flow 1220: Save finalises the document when its module needs no approval
+    const finish = async (req: Parameters<typeof callerOf>[0], doc: Row): Promise<Row> => {
+      if (!opts.direct) return doc;
+      const c = callerOf(req);
+      return directSave(c, def, doc, {
+        get: (id) => crud.get(c, id) as Promise<Row>,
+        submit: (id) => submitDoc(c, def, id, undefined),
+      });
+    };
     const update = bodyS.partial().strict();
     router.get(
       path,
@@ -171,7 +181,7 @@ export function createSalesRouter(): Router {
       validate({ body: bodyS }),
       h(async (req, res) => {
         const { lines, ...header } = validated(res, 'body', bodyS) as Row & { lines?: Row[] };
-        send(res, await crud.create(callerOf(req), { header, lines: lines ?? [] }), 201);
+        send(res, await finish(req, (await crud.create(callerOf(req), { header, lines: lines ?? [] })) as Row), 201);
       }),
     );
     router.put(
@@ -180,15 +190,13 @@ export function createSalesRouter(): Router {
       validate({ params: idp, body: update }),
       h(async (req, res) => {
         const { lines, ...header } = validated(res, 'body', update) as Row & { lines?: Row[] };
-        send(
-          res,
-          await crud.update(
-            callerOf(req),
-            String(req.params.id),
-            parseIfMatch(req.get('if-match')),
-            { header, ...(lines ? { lines } : {}) },
-          ),
+        const saved = await crud.update(
+          callerOf(req),
+          String(req.params.id),
+          parseIfMatch(req.get('if-match')),
+          { header, ...(lines ? { lines } : {}) },
         );
+        send(res, await finish(req, saved as Row));
       }),
     );
     router.delete(
@@ -725,6 +733,7 @@ export function createSalesRouter(): Router {
         lines: z.array(qLine).min(1).max(300),
       })
       .strict(),
+    { direct: true },
   );
   verb(
     '/sales/quotations/:id/revise',
@@ -1038,6 +1047,12 @@ export function createSalesRouter(): Router {
       send(res, await invoiceService.get(callerOf(req), String(req.params.id))),
     ),
   );
+  const finishInvoice = (c: ReturnType<typeof callerOf>, doc: Row) =>
+    directSave(c, INV_DEF, doc, {
+      get: (id) => invoiceService.get(c, id) as Promise<Row>,
+      submit: (id) => submitDoc(c, INV_DEF, id, undefined),
+      post: (id) => invoiceService.post(c, id),
+    });
   router.post(
     '/sales/invoices',
     g('sales-invoices', 'add'),
@@ -1045,7 +1060,7 @@ export function createSalesRouter(): Router {
     h(async (req, res) =>
       send(
         res,
-        await invoiceService.create(callerOf(req), validated(res, 'body', iBody) as never),
+        await finishInvoice(callerOf(req), (await invoiceService.create(callerOf(req), validated(res, 'body', iBody) as never)) as Row),
         201,
       ),
     ),
@@ -1057,11 +1072,14 @@ export function createSalesRouter(): Router {
     h(async (req, res) =>
       send(
         res,
-        await invoiceService.update(
+        await finishInvoice(
           callerOf(req),
-          String(req.params.id),
-          parseIfMatch(req.get('if-match')),
-          validated(res, 'body', iBody) as never,
+          (await invoiceService.update(
+            callerOf(req),
+            String(req.params.id),
+            parseIfMatch(req.get('if-match')),
+            validated(res, 'body', iBody) as never,
+          )) as Row,
         ),
       ),
     ),

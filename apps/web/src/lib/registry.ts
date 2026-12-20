@@ -12,7 +12,16 @@ import type { RoleCode } from '../types';
 const TITLE_OVERRIDES: Readonly<Record<string, string>> = {
   'admin-company': 'Company Master',
   'admin-branches': 'Unit Master',
-  'qms-final': 'PDI Report',
+  // Client flow report 1220: the names of the client's own flow (the API overrides the same ones)
+  'mfg-bom': 'MBOM (Bill of Materials)',
+  'mfg-workcenters': 'Capacity Planning',
+  'mfg-plan': 'Production Plan',
+  'mfg-workorders': 'Work Order',
+  'inv-batch': 'Heat No. Traceability',
+  'qms-incoming': 'Incoming QC',
+  'qms-process': 'Stage QC',
+  'qms-final': 'Final QC (PDI)',
+  'quality-certificate': 'QA Dossier',
   // CRM / Sales SRS: the names the client uses
   'sales-quotations': 'Quotation',
   'sales-orders': 'Customer PO',
@@ -23,6 +32,11 @@ const TITLE_OVERRIDES: Readonly<Record<string, string>> = {
  * apps/api/src/core/registry.ts). Phase 6B: admin-formats, right after the Approval Matrix.
  */
 const PHASE_ADDED_PAGES = [
+  { id: 'sales-drawings', title: 'Customer Drawing Master', family: 'Sales', after: 'sales-orders', purpose: 'Customer drawings by number and revision.' },
+  { id: 'eng-drawing-control', title: 'Drawing Control', family: 'Manufacturing', after: 'mfg-bom', purpose: 'Every customer drawing that reached Engineering.' },
+  { id: 'eng-technical-review', title: 'Technical Review', family: 'Manufacturing', after: 'eng-drawing-control', purpose: 'Drawings waiting for Engineering to accept or reject.' },
+  { id: 'scm-po-followup', title: 'PO Follow-Up', family: 'Procurement / SCM', after: 'scm-po', purpose: 'Follow up open purchase orders with the vendor.' },
+  { id: 'qms-customer-inspection', title: 'Customer Inspection', family: 'Quality / QMS', after: 'qms-final', purpose: 'Inspection by the customer before dispatch.' },
   {
     id: 'admin-formats',
     title: 'Formats & Rules',
@@ -799,7 +813,7 @@ const PHASE_ADDED_PAGES = [
   },
   {
     id: 'mfg-ecn',
-    title: 'Engineering Change Orders',
+    title: 'ECR / ECN & BOM Revision',
     family: 'Manufacturing',
     after: 'mfg-bom',
     purpose: 'ECN/ECO register: every change raised when a released BOM is revised, with the reason and who was alerted.',
@@ -871,7 +885,7 @@ const PHASE_ADDED_PAGES = [
 ] as const;
 
 // the server hides the same pages (api core/registry HIDDEN_FROM_MENU)
-const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set(['dept-work-engineering', 'dept-inbox-engineering', 'mfg-ecn']);
+const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set(['dept-work-engineering', 'dept-inbox-engineering']);
 
 const builtFamilies = rawRegistry.families.map((f) => {
   const items = f.items.map((i) => ({ ...i, title: TITLE_OVERRIDES[i.id] ?? i.title }));
@@ -896,9 +910,53 @@ export function menuOrder<T extends { id: string }>(items: T[]): T[] {
 
 /** CRM and Sales are one menu section (client SRS), in the order the work is done. Permissions keep the two families. */
 export const CRM_SALES = 'CRM / Sales';
-const CRM_SALES_ORDER = ['master-customers', 'sales-enquiries', 'sales-quotations', 'sales-orders', 'sales-projects'];
+const CRM_SALES_ORDER = ['master-customers', 'sales-enquiries', 'sales-quotations', 'sales-orders', 'sales-drawings', 'sales-projects'];
 
 export function mergeCrmSales<F extends { name: string }, I extends { id: string }>(
+  families: F[],
+  itemsOf: (f: F) => I[],
+  withItems: (f: F, name: string, items: I[]) => F,
+): F[] {
+  return clientFlow(joinCrmSales(families, itemsOf, withItems), itemsOf, withItems);
+}
+
+/** Client flow report 1220: the order of the work inside each section. Pages not named keep their place after these. */
+const FLOW_ORDER: Readonly<Record<string, readonly string[]>> = {
+  Manufacturing: ['dept-inbox-production', 'mfg-workcenters', 'mfg-plan', 'mfg-workorders'],
+  'Quality / QMS': ['dept-inbox-quality', 'qms-incoming', 'qms-process', 'qms-final', 'qms-customer-inspection', 'quality-certificate'],
+  Inventory: ['scm-grn', 'inv-transactions', 'inv-batch', 'wms-bins', 'mfg-wip', 'mfg-fg'],
+};
+const ENGINEERING = ['eng-drawing-control', 'mfg-ecn', 'eng-technical-review', 'mfg-bom', 'flow-bom-approval'];
+/** Also offered in Inventory, where the client looks for them; they stay in their own section too. */
+const INVENTORY_LINKS = ['scm-grn', 'wms-bins', 'mfg-wip', 'mfg-fg'];
+
+/** Menu layout only: permissions keep the families, so a page shows here for exactly the people who had it. */
+function clientFlow<F extends { name: string }, I extends { id: string }>(
+  families: F[],
+  itemsOf: (f: F) => I[],
+  withItems: (f: F, name: string, items: I[]) => F,
+): F[] {
+  const all = new Map(families.flatMap(itemsOf).map((i) => [i.id, i]));
+  const pick = (ids: readonly string[]): I[] => ids.flatMap((id) => (all.has(id) ? [all.get(id)!] : []));
+  const engineering = pick(ENGINEERING);
+  const out = families.flatMap((f) => {
+    let items = itemsOf(f).filter((i) => !ENGINEERING.includes(i.id));
+    if (f.name === 'Inventory') items = [...items, ...pick(INVENTORY_LINKS).filter((l) => !items.some((i) => i.id === l.id))];
+    const order = FLOW_ORDER[f.name];
+    if (order) {
+      const rank = (i: I): number => (order.indexOf(i.id) < 0 ? order.length : order.indexOf(i.id));
+      items = [...items].sort((a, b) => rank(a) - rank(b));
+    }
+    return items.length > 0 ? [withItems(f, f.name, items)] : [];
+  });
+  if (engineering.length === 0) return out;
+  const base = families.find((f) => itemsOf(f).some((i) => ENGINEERING.includes(i.id)))!;
+  const at = out.findIndex((f) => f.name === 'Manufacturing');
+  out.splice(at < 0 ? out.length : at, 0, withItems(base, 'Engineering', engineering));
+  return out;
+}
+
+function joinCrmSales<F extends { name: string }, I extends { id: string }>(
   families: F[],
   itemsOf: (f: F) => I[],
   withItems: (f: F, name: string, items: I[]) => F,

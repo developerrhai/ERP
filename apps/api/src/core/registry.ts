@@ -24,6 +24,7 @@ const registrySchema = z.object({
         purpose: z.string(),
         tabs: z.array(z.string()),
         fields: z.array(z.string()),
+        required: z.array(z.string()).optional(),
       }),
     )
     .default({}),
@@ -62,6 +63,10 @@ export const PHASE_ADDED_PAGES: readonly {
   /** Seed value of the module control (Administration pages are normally 'no approval'). */
   approvalRequired?: boolean;
   hidden?: boolean;
+  /** Field labels of a new page served by the generic record engine. */
+  fields?: string[];
+  /** The compulsory ones of `fields`; without it the engine guesses from the labels. */
+  required?: string[];
 }[] = [
   {
     id: 'admin-formats',
@@ -841,9 +846,56 @@ export const PHASE_ADDED_PAGES: readonly {
     after: 'proj-test-records',
     purpose: 'Project documents by type and revision; the dossier PDF.',
   },
+  // Client flow report 1220
+  {
+    id: 'sales-drawings',
+    title: 'Customer Drawing Master',
+    family: 'Sales',
+    after: 'sales-orders',
+    purpose: 'Customer drawings by number and revision. Attach the drawing file; Engineering picks it up in Drawing Control.',
+    approvalRequired: false,
+    fields: ['Drawing Title', 'Drawing Number', 'Revision', 'Customer Name', 'Part Name', 'Received Date', 'Project Code', 'Remarks'],
+    required: ['Drawing Title', 'Drawing Number', 'Customer Name'],
+  },
+  {
+    id: 'eng-drawing-control',
+    title: 'Drawing Control',
+    family: 'Manufacturing',
+    after: 'mfg-bom',
+    purpose: 'Every customer drawing that reached Engineering, with its files and review state.',
+    approvalRequired: false,
+  },
+  {
+    id: 'eng-technical-review',
+    title: 'Technical Review',
+    family: 'Manufacturing',
+    after: 'eng-drawing-control',
+    purpose: 'Drawings waiting for Engineering to accept or reject.',
+    approvalRequired: false,
+  },
+  {
+    id: 'scm-po-followup',
+    title: 'PO Follow-Up',
+    family: 'Procurement / SCM',
+    after: 'scm-po',
+    purpose: 'Follow up open purchase orders with the vendor: what was said and the promised date.',
+    approvalRequired: false,
+    fields: ['Supplier Name', 'PO Number', 'Follow-up Date', 'Promised Delivery Date', 'Contact Person', 'Vendor Response', 'Next Follow-up Date'],
+    required: ['Supplier Name', 'PO Number', 'Follow-up Date'],
+  },
+  {
+    id: 'qms-customer-inspection',
+    title: 'Customer Inspection',
+    family: 'Quality / QMS',
+    after: 'qms-final',
+    purpose: 'Inspection by the customer or their agency before dispatch, ahead of the QA Dossier.',
+    approvalRequired: false,
+    fields: ['Customer Name', 'Project Code', 'Inspection Date', 'Inspector Name', 'Heat Number', 'Offered Quantity', 'Accepted Quantity', 'Rejected Quantity', 'Inspection Result', 'Remarks'],
+    required: ['Customer Name', 'Project Code', 'Inspection Date'],
+  },
   {
     id: 'mfg-ecn',
-    title: 'Engineering Change Orders',
+    title: 'ECR / ECN & BOM Revision',
     family: 'Manufacturing',
     after: 'mfg-bom',
     purpose:
@@ -931,8 +983,9 @@ function addPhasePages(data: RegistryData): void {
       title: extra.title,
       family: extra.family,
       purpose: extra.purpose,
-      tabs: ['Formats', 'Rule Sets', 'Changes'],
-      fields: [],
+      tabs: extra.fields ? [] : ['Formats', 'Rule Sets', 'Changes'],
+      fields: extra.fields ?? [],
+      ...(extra.required ? { required: extra.required } : {}),
     };
     if (extra.hidden) continue;
     const family = data.families.find((f) => f.name === extra.family);
@@ -950,7 +1003,18 @@ function addPhasePages(data: RegistryData): void {
 }
 
 /** Titles that differ from the prototype because of owner decisions (the web app relabels the same ones). */
-const TITLE_OVERRIDES: Readonly<Record<string, string>> = { 'qms-final': 'PDI Report' };
+const TITLE_OVERRIDES: Readonly<Record<string, string>> = {
+  // Client flow report 1220: the names of the client's own flow
+  'mfg-bom': 'MBOM (Bill of Materials)',
+  'mfg-workcenters': 'Capacity Planning',
+  'mfg-plan': 'Production Plan',
+  'mfg-workorders': 'Work Order',
+  'inv-batch': 'Heat No. Traceability',
+  'qms-incoming': 'Incoming QC',
+  'qms-process': 'Stage QC',
+  'qms-final': 'Final QC (PDI)',
+  'quality-certificate': 'QA Dossier',
+};
 
 function applyTitleOverrides(data: RegistryData): void {
   for (const [id, title] of Object.entries(TITLE_OVERRIDES)) {
@@ -992,7 +1056,6 @@ export const registry = loadRegistry();
 export const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set([
   'dept-work-engineering',
   'dept-inbox-engineering',
-  'mfg-ecn',
   // CRM / Sales SRS: the client has a handful of fixed customers and no sales team. These screens leave the menu; they
   // still open by their address, keep their data and their permissions, so no link or flow breaks.
   'crm-leads',

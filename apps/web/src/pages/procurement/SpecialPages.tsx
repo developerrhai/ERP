@@ -632,7 +632,7 @@ export function InvoicePage({ actions }: { actions: ActionSet }) {
           onClose={() => setCreating(false)}
           onSaved={(d) => {
             setCreating(false);
-            toast(`Saved ${s(d.number)}`);
+            toast(d.directSaveError ? `${s(d.number)}: ${s(d.directSaveError)}` : `Saved ${s(d.number)}`);
             setOpen(d);
             list.reload();
           }}
@@ -730,7 +730,7 @@ function InvoiceForm({ onClose, onSaved }: { onClose: () => void; onSaved: (d: D
             disabled={!supplierId || !no || lines.length === 0}
             onClick={() => void save()}
           >
-            Save draft
+            Save
           </button>
         </>
       }

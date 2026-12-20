@@ -291,20 +291,20 @@ export function InvoiceEdit({ id, onClose, onSaved }: { id: string; onClose: () 
       sub="Change the date, freight, notes or the quantity billed of this draft. Rates come from the sales order."
       error={error || found.error || ''}
       busy={busy}
-      saveLabel="Save draft"
+      saveLabel="Save"
       blocked={!doc ? 'Loading the invoice…' : billed.length === 0 ? 'Bill a quantity on at least one line.' : undefined}
       onClose={onClose}
       onSave={() =>
         run(async () => {
           if (!doc) return '';
-          await updateDoc('/sales/invoices', id, doc.version, {
+          const saved = await updateDoc('/sales/invoices', id, doc.version, {
             dispatchId: s(doc.dispatchId),
             ...(date ? { invoiceDate: date } : {}),
             freight: Number(freight) > 0 ? freight : null,
             notes: notes.trim() || null,
             lines: billed.map(([dispatchLineId, v]) => ({ dispatchLineId, qty: v })),
           });
-          return `Invoice ${s(doc.number)} saved.`;
+          return saved.directSaveError ? `${s(doc.number)}: ${s(saved.directSaveError)}` : `Invoice ${s(doc.number)} saved.`;
         })
       }
     >

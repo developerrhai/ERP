@@ -38,6 +38,7 @@ import {
 import { PO_DEF, deliveryTracking, poActions, poCrud } from './po-service';
 import { GRN_DEF, grnService, putaway } from './grn-service';
 import { DN_DEF, PINV_DEF, debitNoteService, invoiceService } from './invoice-service';
+import { directSave } from './direct-save';
 import { SPP_DEF, apService } from './ap-service';
 import { SupplierScoreService, reportsService } from './reports-service';
 import { evaluateMonth } from './jobs';
@@ -917,6 +918,13 @@ export function createProcurementRouter(): Router {
       send(res, (await invoiceService.get(callerOf(req), S(req.params.id))) as object),
     ),
   );
+  // Client flow 1220: Save matches, approves and posts the invoice when the module needs no approval
+  const finishPurchaseInvoice = (c: ReturnType<typeof callerOf>, doc: object) =>
+    directSave(c, PINV_DEF, doc, {
+      get: (id) => invoiceService.get(c, id) as Promise<object>,
+      submit: (id) => invoiceService.submit(c, id, undefined),
+      post: (id) => invoiceService.post(c, id),
+    });
   router.post(
     '/scm/purchaseinvoice',
     g('scm-purchaseinvoice', 'add'),
@@ -924,10 +932,10 @@ export function createProcurementRouter(): Router {
     h(async (req, res) =>
       send(
         res,
-        (await invoiceService.create(
+        await finishPurchaseInvoice(
           callerOf(req),
-          validated(res, 'body', invS) as never,
-        )) as object,
+          (await invoiceService.create(callerOf(req), validated(res, 'body', invS) as never)) as object,
+        ),
         201,
       ),
     ),
@@ -939,10 +947,10 @@ export function createProcurementRouter(): Router {
     h(async (req, res) =>
       send(
         res,
-        (await invoiceService.create(
+        await finishPurchaseInvoice(
           callerOf(req),
-          validated(res, 'body', invS) as never,
-        )) as object,
+          (await invoiceService.create(callerOf(req), validated(res, 'body', invS) as never)) as object,
+        ),
         201,
       ),
     ),
@@ -954,12 +962,15 @@ export function createProcurementRouter(): Router {
     h(async (req, res) =>
       send(
         res,
-        (await invoiceService.update(
+        await finishPurchaseInvoice(
           callerOf(req),
-          S(req.params.id),
-          parseIfMatch(req.get('if-match')),
-          validated(res, 'body', invS) as never,
-        )) as object,
+          (await invoiceService.update(
+            callerOf(req),
+            S(req.params.id),
+            parseIfMatch(req.get('if-match')),
+            validated(res, 'body', invS) as never,
+          )) as object,
+        ),
       ),
     ),
   );

@@ -30,7 +30,7 @@ export function WorkCentresPage({ actions }: { actions: ActionSet }) {
   return (
     <>
       <PageHead
-        title="Work Centers"
+        title="Capacity Planning (Work Centers)"
         sub="Where work is done: rates, shifts, calendar and OEE target. Finance sets the labour and overhead rates; the order cannot be released without them."
       />
       <Tabs

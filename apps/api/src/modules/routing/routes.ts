@@ -117,6 +117,11 @@ export function createRoutingRouter(): Router {
   r.post('/job-routes/:id/record', requirePageAction('mfg-unit-route', 'edit'), validate({ params: id, body: recordBody }), asyncHandler(async (req, res) => ok(res, await routingService.record(callerOf(req), validated(res, 'params', id).id, validated(res, 'body', recordBody)))));
   r.post('/job-routes/:id/advance', requirePageAction('mfg-unit-route', 'edit'), validate({ params: id }), asyncHandler(async (req, res) => ok(res, await routingService.advance(callerOf(req), validated(res, 'params', id).id))));
 
+  // ---- Stage QC hold gate and the Shop Floor stage strip (client flow 1220)
+  get('/qc-queue', 'qms-process', (req) => routingService.qcQueue(callerOf(req)));
+  r.post('/job-routes/:id/qc', requirePageAction('qms-process', 'edit'), validate({ params: id, body: z.object({ result: z.enum(['PASSED', 'FAILED']) }).strict() }), asyncHandler(async (req, res) => ok(res, await routingService.qcDecide(callerOf(req), validated(res, 'params', id).id, validated(res, 'body', z.object({ result: z.enum(['PASSED', 'FAILED']) })).result))));
+  get('/stages', 'mfg-shopfloor', (req) => routingService.stages(callerOf(req)));
+
   // ---- BOM & Material Approval (flow-bom-approval)
   get('/bom-flows/options', 'flow-bom-approval', (req) => bomFlowService.options(callerOf(req)));
   r.get('/bom-flows', requirePageAction('flow-bom-approval', 'view'), validate({ query: listQuery }), asyncHandler(async (req, res) => ok(res, await bomFlowService.list(callerOf(req), validated(res, 'query', listQuery)))));
