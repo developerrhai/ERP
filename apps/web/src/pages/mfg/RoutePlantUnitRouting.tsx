@@ -157,6 +157,7 @@ export function PlantUnitRoutingPage() {
           <button type="button" className="btn" disabled={busy} onClick={() => setDraft(blank())}>New Route</button>
           <ReasonButton label="Duplicate" reason={draft.id ? null : 'Open a saved route to duplicate it.'} onClick={() => void run('Route duplicated.', async () => { const r = await routingApi.duplicateRoute(draft.id!); await open(r.id); })} />
           <button type="button" className="btn" disabled={busy} onClick={() => void run('Sketch template rebuilt.', async () => { const r = await routingApi.resetSketch(); await open(r.id); })}>Reset Sketch Template</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run('Default routings built: Plants 3 & 5 (8 stages) and Plants 2 → 4 → 1.', async () => { const r = await routingApi.resetTemplates(); if (r[0]) await open(r[0].id); })}>Build Default Routings</button>
           <select aria-label="Load a template" value="" onChange={(e) => {
             const t = ROUTE_TEMPLATES.find((x) => x.name === e.target.value);
             if (!t) return;

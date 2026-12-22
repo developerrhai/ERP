@@ -167,6 +167,10 @@ export const TYPE_EXCEPTIONS: Readonly<Record<string, FieldType>> = {
   'Risk Grade': 'enum',
   'Temperature Zone': 'enum',
   'Normal Balance': 'enum',
+  // Engineering / CDM report 12221 (ACIL Excel formats)
+  'Purchase Impact': 'enum',
+  'Change Code': 'enum',
+  'Part Item No': 'text',
   'Why 1': 'longtext',
   'Why 2': 'longtext',
   'Why 3': 'longtext',

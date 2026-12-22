@@ -1672,7 +1672,7 @@ export function FamV40Body({
       case 'gate-nonreturn': return { label: 'Non-Returnable Passes', value: `${total}` };
       case 'ops-visitors': return { label: 'Visitors Today', value: `${total}` };
       case 'container-track': return { label: 'Containers Tracked', value: `${total}` };
-      case 'qms-plans': return { label: 'Inspection Plans', value: `${total}` };
+      case 'qms-plans': return { label: 'QAP', value: `${total}` };
       case 'qms-incoming': return { label: 'Accepted Rate', value: '98.5%' };
       case 'qms-process': return { label: 'Checkpoints Checked', value: `${total}` };
       case 'qms-final': return { label: 'FG Release Yield', value: '99.2%' };

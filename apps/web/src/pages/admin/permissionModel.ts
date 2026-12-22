@@ -129,3 +129,21 @@ export function rowsFromDraft(draft: RoleDraft): PermissionRowInput[] {
   }
   return [...rows, ...draft.passthrough];
 }
+
+/** Page-level cells the Permission Master edits itself (kept out of the generic passthrough while set here). */
+export const CDM_PAGE = 'sales-drawings';
+export const CDM_DELETE_LABEL = 'CDM – Can Delete Drawing Record';
+
+/** Is the page's own Delete cell set to allow? (Customer Drawing Master: nobody has it until an admin ticks it.) */
+export function pageDeleteAllowed(draft: RoleDraft, pageId: string): boolean {
+  return draft.passthrough.some((r) => r.resource === `page:${pageId}` && r.delete === true);
+}
+
+export function withPageDelete(draft: RoleDraft, pageId: string, allowed: boolean): RoleDraft {
+  const resource = `page:${pageId}`;
+  const rest = draft.passthrough.filter((r) => r.resource !== resource);
+  if (!allowed) return { ...draft, passthrough: rest };
+  const row = { resource, scope: null } as PermissionRowInput;
+  for (const a of ACTIONS) row[a] = a === 'delete' ? true : null;
+  return { ...draft, passthrough: [...rest, row] };
+}

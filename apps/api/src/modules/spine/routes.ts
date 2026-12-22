@@ -126,6 +126,16 @@ export function createSpineRouter(): Router {
     res.send(buf);
   }));
 
+  // The QA Dossier of a project: the same builder, opened by the Quality people (page quality-certificate) with one click
+  r.get('/projects/:id/qa-dossier.pdf', requirePageAction('quality-certificate', 'view'), validate({ params: id }), h(async (req, res) => {
+    const pid = validated(res, 'params', id).id;
+    const model = await dossierModel(callerOf(req), pid);
+    const buf = await dossierPdf(model);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="qa-dossier-${String(model.project.code).replace(/[^A-Za-z0-9-]/g, '_')}.pdf"`);
+    res.send(buf);
+  }));
+
   // ---- exceptions
   const xq = z.object({ dept: z.string().max(40).optional(), severity: z.enum(['Low', 'Medium', 'High']).optional(), state: z.enum(['open', 'resolved', 'all']).optional() }).strict();
   r.get('/exceptions', requirePageAction('process-exceptions', 'view'), validate({ query: xq }), h(async (req, res) => ok(res, await spineService.exceptions(callerOf(req), validated(res, 'query', xq)))));

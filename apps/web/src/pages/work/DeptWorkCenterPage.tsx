@@ -12,12 +12,19 @@ import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { lookupPage } from '../../lib/registry';
 import { getJson } from '../../lib/scmApi';
+import { usePagePermissions } from '../../lib/usePagePermissions';
 import { workApi, type Dept, type InboxCounts, type Movement, type WorkRule } from '../../lib/workApi';
 import { deptFromPage, deptLabelFromPage } from './DeptMailboxPage';
 import { MovementOpen } from './MovementOpen';
 
 const when = (iso: string | null): string => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const pretty = (s: string): string => s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+
+/** A routed record's documents: adding follows the Edit permission of that record's own page, as the server does. */
+function MovementDocs({ m, onClose }: { m: Movement; onClose: () => void }) {
+  const { actions } = usePagePermissions(m.doc_type);
+  return <RecordDocsModal docType={m.doc_type} docId={m.doc_id} docNo={m.doc_no ?? m.number} status="" canEdit={actions.edit} onClose={onClose} />;
+}
 
 /** The purchase flow, stage by stage: documents in total and still open, each card opening its page. */
 function PurchaseStages() {
@@ -369,7 +376,7 @@ export function DeptWorkCenterPage({ pageId }: { pageId: string }) {
         </div>
       </section>
 
-      {docs ? <RecordDocsModal docType={docs.doc_type} docId={docs.doc_id} docNo={docs.doc_no ?? docs.number} status="" canEdit onClose={() => setDocs(null)} /> : null}
+      {docs ? <MovementDocs m={docs} onClose={() => setDocs(null)} /> : null}
       {email ? <EmailDocDialog docType={email.doc_type} docId={email.doc_id} onClose={() => setEmail(null)} /> : null}
       {history ? <HistoryDrawer docType={history.doc_type} docId={history.doc_id} title={history.doc_no ?? history.number} onClose={() => setHistory(null)} /> : null}
       {forwarding ? (

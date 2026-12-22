@@ -33,6 +33,8 @@ export interface ForwardInput {
   docId: string;
   docNo?: string;
   toDepartmentId: string;
+  /** Multi-department Move Forward: more departments that are told at the same moment (the first one holds the record). */
+  alsoToDepartmentIds?: string[];
   assignedManagerId?: string | null;
   routeType?: string;
   priority?: 'Normal' | 'High' | 'Critical';
@@ -357,6 +359,20 @@ export const workService = {
       );
       const who = input.assignedManagerId ? [input.assignedManagerId] : targets.map((t) => t.id);
       await notifyDept(tx, who, 'work.sent', `${input.docNo ?? input.docType} sent to ${String(toDept.name)}`, `${number}: ${input.handoverNote ?? 'New work for your department.'}`, id, `work:${id}:sent`);
+      // Multi-department Move Forward: the other departments chosen are told at the same moment (inbox bell + mail) and the
+      // history names them. One department holds the record (the first chosen); the others work from the notification.
+      const alsoIds = [...new Set(input.alsoToDepartmentIds ?? [])].filter((d) => d !== input.toDepartmentId && d !== fromDept);
+      for (const depId of alsoIds) {
+        const dep = (await query(tx, `SELECT id::text AS id, name FROM departments WHERE id = $1::uuid`, depId))[0];
+        if (!dep) throw Errors.validation({ alsoToDepartmentIds: 'Choose departments from the list.' });
+        const people = await usersOf(tx, depId, targetUnit);
+        if (people.length === 0) throw Errors.validation({ alsoToDepartmentIds: `${String(dep.name)} has no active user in ${unitName}. Ask Admin.` });
+        await event(tx, { id, doc_type: input.docType, doc_id: input.docId }, 'COPIED', null, null, depId, user.id, `Also sent to ${String(dep.name)} together with ${String(toDept.name)}${input.handoverNote ? `: ${input.handoverNote}` : ''}`);
+        await notifyDept(tx, people.map((p) => p.id), 'work.sent', `${input.docNo ?? input.docType} sent to ${String(dep.name)}`, `${number}: sent together with ${String(toDept.name)}. ${input.handoverNote ?? 'New work for your department.'}`, id, `work:${id}:copy:${depId}`);
+      }
+      if (alsoIds.length > 0) {
+        await recordAudit({ action: 'work.sent.multi', actorId: user.id, targetType: 'work_movement', targetId: id, detail: { number, docType: input.docType, docId: input.docId, also: alsoIds } }, tx);
+      }
       return (await query(tx, `SELECT ${sel()} ${FROM} WHERE m.id = $1::uuid`, id))[0]!;
     });
   },

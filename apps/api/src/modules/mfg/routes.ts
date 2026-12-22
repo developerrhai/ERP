@@ -594,6 +594,27 @@ export function createMfgRouter(): Router {
     validate({ params: idp }),
     h(async (req, res) => send(res, await ecnService.get(C(req), 'mfg-ecn', String(req.params.id)))),
   );
+  // PDF 2 audit (22 Dec): the Capacity Planning queue. A project made from a customer PO is here at once and stays until
+  // Production has planned an order for that PO (Engineering works on the MBOM in parallel, nobody waits).
+  router.get(
+    '/mfg/capacity-queue',
+    g('mfg-workcenters', 'view'),
+    h(async (req, res) => {
+      const rows = await query(
+        prisma,
+        `SELECT p.id::text AS "projectId", p.code AS "projectCode", p.name AS "projectName", o.id::text AS "orderId", o.number AS "orderNo",
+                o.customer_po_no AS "customerPoNo", c.name AS "customerName", o.delivery_date::text AS "deliveryDate", p.created_at AS "createdAt"
+           FROM projects p
+           JOIN sales_orders o ON o.project_id = p.id AND o.deleted_at IS NULL AND o.status <> 'Cancelled'
+           JOIN customers c ON c.id = o.customer_id
+          WHERE o.unit_id = ANY($1::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM mfg_orders m WHERE m.source_type = 'SALES_ORDER' AND m.source_id = o.id AND m.status <> 'Cancelled')
+          ORDER BY p.created_at DESC LIMIT 200`,
+        C(req).ctx.unitIds,
+      );
+      send(res, rows);
+    }),
+  );
   const expl = z.object({ qty: pos.optional(), date: isoDate.optional() }).strict();
   const today = () => istDate();
   router.get(

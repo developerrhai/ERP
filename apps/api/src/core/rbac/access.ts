@@ -67,6 +67,9 @@ export interface PageAccess {
   reasons: string[];
 }
 
+/** Pages whose Delete is granted only by the page's own permission cell, never by a role default or family row. */
+export const PAGE_ROW_ONLY_DELETE: ReadonlySet<string> = new Set(['sales-drawings']);
+
 /** Assets and Logistics have their own Inbox / Work Center pages; their staff belong to the Maintenance and Warehouse departments. */
 const DEPT_PAGE_ALIAS: Readonly<Record<string, string>> = { assets: 'maintenance', logistics: 'warehouse', hrms: 'hr', accounts: 'finance' };
 
@@ -93,6 +96,14 @@ export function resolvePermission(
   const allowSources: Partial<Record<Action, string>> = {};
 
   for (const action of ACTIONS) {
+    // Customer Drawing Master: Delete is a separate permission ("CDM - Can Delete Drawing Record"). A role default or a whole
+    // family row never grants it; only the page's own Delete cell in Administration > Roles & Permissions does.
+    if (action === 'delete' && PAGE_ROW_ONLY_DELETE.has(pageId)) {
+      actions[action] = pageRow?.[action] === true;
+      if (actions[action]) allowSources[action] = `Allowed by page row '${pageId}'`;
+      else denySources[action] = `Delete on '${pageId}' needs its own permission (Roles & Permissions)`;
+      continue;
+    }
     if (pageRow && pageRow[action] === false) {
       actions[action] = false;
       denySources[action] = `Denied by page row '${pageId}'`;

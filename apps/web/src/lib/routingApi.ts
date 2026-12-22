@@ -224,6 +224,7 @@ export const routingApi = {
   duplicateRoute: (id: string) => post<RouteDetail>(`/routes/${id}/duplicate`),
   deleteRoute: (id: string) => api<{ deleted: boolean; deactivated: boolean }>(`/routing/routes/${id}`, { method: 'DELETE' }),
   resetSketch: () => post<RouteDetail>('/routes/reset-sketch'),
+  resetTemplates: () => post<RouteDetail[]>('/routes/reset-templates'),
 
   plants: () => api<PlantCard[]>('/routing/plants'),
   live: (p: { view?: string; unitId?: string; q?: string } = {}) => api<LiveRow[]>(`/routing/live${qs(p)}`),

@@ -33,6 +33,7 @@ export function WorkCentresPage({ actions }: { actions: ActionSet }) {
         title="Capacity Planning (Work Centers)"
         sub="Where work is done: rates, shifts, calendar and OEE target. Finance sets the labour and overhead rates; the order cannot be released without them."
       />
+      <CapacityQueue />
       <Tabs
         value={tab}
         onChange={setTab}
@@ -48,6 +49,37 @@ export function WorkCentresPage({ actions }: { actions: ActionSet }) {
       {tab === 'dt' ? <Reasons kind="downtime" actions={actions} /> : null}
       {tab === 'sc' ? <Reasons kind="scrap" actions={actions} /> : null}
     </>
+  );
+}
+
+/** New projects land here the moment Project Creation saves them, in parallel with Engineering (PDF 2 audit, 22 Dec). */
+function CapacityQueue() {
+  const queue = useLoad(() => mget<Row[]>('/capacity-queue'), []);
+  const rows = queue.data ?? [];
+  if (queue.error || rows.length === 0) return null;
+  return (
+    <div className="card" aria-label="Capacity Planning queue">
+      <h3 style={{ marginTop: 0 }}>Capacity Planning queue ({rows.length})</h3>
+      <p className="muted">Projects created from a customer PO, waiting for Production to plan capacity. Engineering prepares the MBOM at the same time.</p>
+      <div className="table-wrap">
+        <table className="register-table">
+          <thead>
+            <tr><th>Project</th><th>Customer</th><th>Customer PO</th><th>Delivery</th><th>Created</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={s(r.projectId)}>
+                <td><b>{s(r.projectCode)}</b> {s(r.projectName)}</td>
+                <td>{s(r.customerName)}</td>
+                <td>{s(r.customerPoNo) || s(r.orderNo)}</td>
+                <td>{s(r.deliveryDate) || '-'}</td>
+                <td>{s(r.createdAt).slice(0, 10)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

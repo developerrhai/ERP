@@ -70,6 +70,8 @@ export function MoveForwardDialog({
   const [managers, setManagers] = useState<{ id: string; name: string }[]>([]);
   const [to, setTo] = useState('');
   const [manager, setManager] = useState('');
+  // Multi-Department Move Forward: the other departments that are told at the same moment
+  const [also, setAlso] = useState<string[]>([]);
   const [routeType, setRouteType] = useState<string>(ROUTE_TYPES[0]);
   const [priority, setPriority] = useState('Normal');
   const [requiredBy, setRequiredBy] = useState('');
@@ -120,6 +122,7 @@ export function MoveForwardDialog({
   const serverKey: Record<string, string> = {
     fromDepartment: 'from',
     toDepartmentId: 'to',
+    alsoToDepartmentIds: 'also',
     assignedManagerId: 'mgr',
     requiredBy: 'by',
   };
@@ -175,6 +178,7 @@ export function MoveForwardDialog({
         docId,
         ...(docNo ? { docNo } : {}),
         toDepartmentId: to,
+        ...(also.filter((d) => d !== to).length > 0 ? { alsoToDepartmentIds: also.filter((d) => d !== to) } : {}),
         assignedManagerId: manager || null,
         routeType,
         priority,
@@ -293,6 +297,27 @@ export function MoveForwardDialog({
             <span className="hint">Suggested by the Workflow Matrix: {suggested}</span>
           ) : null}
           {shown.to ? <span className="field-error">{shown.to}</span> : null}
+        </div>
+        <div className="field" role="group" aria-labelledby="mf-also-label">
+          <label id="mf-also-label">Also send to (optional, at the same time)</label>
+          <div style={{ display: 'grid', gap: 4 }}>
+            {depts
+              .filter((d) => d.name !== fromDept && d.id !== to)
+              .map((d) => (
+                <label key={d.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <input
+                    type="checkbox"
+                    checked={also.includes(d.id)}
+                    onChange={(e) => setAlso((cur) => (e.target.checked ? [...cur, d.id] : cur.filter((x) => x !== d.id)))}
+                  />
+                  {d.name}
+                </label>
+              ))}
+          </div>
+          <span className="hint">
+            The department above holds the record. Every department ticked here is told in its inbox and by mail at the same moment, and the history shows it.
+          </span>
+          {shown.also ? <span className="field-error">{shown.also}</span> : null}
         </div>
         <div className="field">
           <label htmlFor="mf-mgr">Responsible Manager</label>

@@ -84,7 +84,8 @@ import {
 import { GenericModulePage } from './generic/GenericModulePage';
 import { NotFoundPage } from './NotFoundPage';
 import { BomPage, RoutingPage, WorkCentresPage } from './mfg/MasterPages';
-import { EcnPage } from './mfg/EcnPage';
+import { EcnPage, EcnRegister } from './mfg/EcnPage';
+import { EBOM, FormatTab } from './engineering/EcnFormats';
 import { FgPage, OrdersPage, WorkOrdersPage } from './mfg/OrderPages';
 import { MrpPage, ProductionPlansPage } from './mfg/PlanPages';
 import { CostingPage, ReworkPage, ScrapPage, WipPage } from './mfg/RegisterPages';
@@ -507,6 +508,10 @@ function PageBody({
       return <BomPage actions={actions} />;
     case 'mfg-ecn':
       return <EcnPage actions={actions} />;
+    case 'eng-ebom':
+      return <FormatTab fmt={EBOM} />;
+    case 'eng-bom-revision':
+      return <EcnRegister actions={actions} title="BOM Revision" sub="Every revision of a released MBOM: from which BOM to which, the reason, and who was alerted. Raise one from MBOM > New revision." />;
     case 'eng-drawing-control':
       return <DrawingControlPage mode="control" canReview={false} />;
     case 'eng-technical-review':

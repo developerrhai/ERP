@@ -1,5 +1,6 @@
 // CRM / Sales SRS 2.3 and 2.5: the BOM and costing of a quotation, and "Project Creation" from the customer's PO with
 // its CONWIP card (format SAI/CONWIP/01). Mounted inside the sales router, which already checks the login.
+import { notifyProjectCreated } from './project-handoff';
 import type { Request, RequestHandler, Response, Router } from 'express';
 import { z } from 'zod';
 import { recordAudit } from '../../core/audit/audit-service';
@@ -276,9 +277,11 @@ export function mountHandoverRoutes(router: Router): void {
           await query(tx, `UPDATE sales_enquiries SET project_id = $2::uuid WHERE quotation_id = $1::uuid AND project_id IS NULL RETURNING id`, S(o.quotation_id), S(project.id));
         }
         await recordAudit({ action: 'project.created_from_po', actorId: caller.auth.userId, targetType: 'Project', targetId: S(project.id), meta: caller.meta, detail: { pageId: 'proj-projects', code: S(project.code), unitId: S(o.unit_id), orderNo: S(o.number) } }, tx);
-        return { id: S(project.id), code: S(project.code) };
+        return { id: S(project.id), code: S(project.code), unitId: S(o.unit_id), orderNo: S(o.number) };
       });
-      res.status(201).json({ data: made });
+      // Engineering and PPC are told at the same moment (parallel hand-off); the Capacity Planning queue lists it at once
+      await notifyProjectCreated(made, made.orderNo, made.unitId);
+      res.status(201).json({ data: { id: made.id, code: made.code } });
     }),
   );
   router.get(

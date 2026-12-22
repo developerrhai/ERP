@@ -1,6 +1,7 @@
 // Register tab (prototype registerTab / v8RowHtml): summary minis computed from the loaded data,
 // search, status filter, page size, sortable headers, checkbox selection that survives paging,
 // Export Selected / Delete Selected (typed confirmation above 10) and View / Edit / Delete rows.
+import { DrawingFileButton } from './DrawingFileButton';
 import { registerColumns, useHiddenColumns } from '../../lib/pageSettings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -821,6 +822,7 @@ function RegisterRow({
           <button type="button" className="btn sm" aria-label={`Docs ${row.code}`} title="Documents of this record" onClick={() => (handlers.onDocs ?? onView)(row)}>
             Docs
           </button>
+          {schema.pageId === 'sales-drawings' ? <DrawingFileButton pageId={schema.pageId} recordId={docIdOf(row)} code={row.code} /> : null}
           <button type="button" className="btn sm" aria-label={`Email ${row.code}`} title="Email this record" onClick={() => setEmailing(true)}>
             Email
           </button>

@@ -313,6 +313,68 @@ export function GateStrip({ stages }: { stages: { key: string; label: string; do
   );
 }
 
+// PDF 2 audit (22 Dec): D4 Root cause is worked as a Dual 5-Why: why did it happen (occurrence) and why was it not caught
+// (escape). The two chains are kept inside the stage text, so the stored record, its print and the root-cause column need no change.
+const WHY_OCC = 'OCCURRENCE 5-WHY (why did it happen?)';
+const WHY_ESC = 'ESCAPE 5-WHY (why was it not detected?)';
+function parseWhys(text: string): { root: string; occ: string[]; esc: string[] } {
+  const occ = ['', '', '', '', ''];
+  const esc = ['', '', '', '', ''];
+  const root: string[] = [];
+  let into: string[] | null = null;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('OCCURRENCE 5-WHY')) into = occ;
+    else if (line.startsWith('ESCAPE 5-WHY')) into = esc;
+    else {
+      const m = /^Why (\d):\s?(.*)$/.exec(line);
+      if (m && into) into[Number(m[1]) - 1] = m[2] ?? '';
+      else if (!into) root.push(line.replace(/^ROOT CAUSE:\s?/, ''));
+    }
+  }
+  return { root: root.join('\n').trim(), occ, esc };
+}
+function buildWhys(root: string, occ: string[], esc: string[]): string {
+  const empty = !root.trim() && occ.every((x) => !x.trim()) && esc.every((x) => !x.trim());
+  if (empty) return '';
+  const chain = (rows: string[]): string => rows.map((w, i) => `Why ${i + 1}: ${w}`).join('\n');
+  return `ROOT CAUSE: ${root.trim()}\n${WHY_OCC}\n${chain(occ)}\n${WHY_ESC}\n${chain(esc)}`;
+}
+function DualWhy({ label, text, disabled, onChange }: { label: string; text: string; disabled: boolean; onChange: (t: string) => void }) {
+  const p = parseWhys(text);
+  const set = (root: string, occ: string[], esc: string[]): void => onChange(buildWhys(root, occ, esc));
+  const column = (title: string, rows: string[], which: 'occ' | 'esc') => (
+    <div className="field">
+      <label>{title}</label>
+      {rows.map((w, i) => (
+        <input
+          key={i}
+          aria-label={`${label} ${which === 'occ' ? 'occurrence' : 'escape'} why ${i + 1}`}
+          placeholder={`Why ${i + 1}`}
+          maxLength={120}
+          value={w}
+          disabled={disabled}
+          onChange={(e) => {
+            const next = rows.map((x, j) => (j === i ? e.target.value : x));
+            set(p.root, which === 'occ' ? next : p.occ, which === 'esc' ? next : p.esc);
+          }}
+        />
+      ))}
+    </div>
+  );
+  return (
+    <div>
+      <div className="field">
+        <label>Root cause (conclusion)</label>
+        <textarea aria-label={`${label} details`} rows={2} maxLength={500} value={p.root} disabled={disabled} onChange={(e) => set(e.target.value, p.occ, p.esc)} />
+      </div>
+      <div className="form-grid">
+        {column('Occurrence 5-Why: why did it happen?', p.occ, 'occ')}
+        {column('Escape 5-Why: why was it not detected?', p.esc, 'esc')}
+      </div>
+    </div>
+  );
+}
+
 /** The D1-D8 workflow of one customer NCR: each stage is saved, passed (in order) or reopened. */
 export function EightD({ ncr, canEdit, onChanged }: { ncr: Ncr; canEdit: boolean; onChanged: (r: Ncr) => void }) {
   const toast = useToast();
@@ -352,14 +414,23 @@ export function EightD({ ncr, canEdit, onChanged }: { ncr: Ncr; canEdit: boolean
             <b>{s.label}</b>
             {s.done ? <Pill tone="approved">{`Passed ${dmy(s.doneOn)}${s.doneBy ? ` · ${s.doneBy}` : ''}`}</Pill> : i === next ? <Pill tone="pending">Open</Pill> : <Pill tone="draft">Waiting</Pill>}
           </header>
-          <textarea
-            aria-label={`${s.label} details`}
-            rows={2}
-            maxLength={2000}
-            value={words[s.key] ?? s.text}
-            disabled={!editable}
-            onChange={(e) => setWords((w) => ({ ...w, [s.key]: e.target.value }))}
-          />
+          {s.key === 'd4' ? (
+            <DualWhy
+              label={s.label}
+              text={words[s.key] ?? s.text}
+              disabled={!editable}
+              onChange={(t) => setWords((w) => ({ ...w, [s.key]: t }))}
+            />
+          ) : (
+            <textarea
+              aria-label={`${s.label} details`}
+              rows={2}
+              maxLength={2000}
+              value={words[s.key] ?? s.text}
+              disabled={!editable}
+              onChange={(e) => setWords((w) => ({ ...w, [s.key]: e.target.value }))}
+            />
+          )}
           {errors[s.key] ? <div className="field-error">{errors[s.key]}</div> : null}
           {editable ? (
             <div className="actions">

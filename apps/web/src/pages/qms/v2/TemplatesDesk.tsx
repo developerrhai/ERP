@@ -80,7 +80,7 @@ function SheetTemplates() {
     <>
       <p className="qv-note">
         The inspection sheets and quality forms in force. New versions, also for one unit or customer only, are published on the{' '}
-        <a href="/m/qms-plans">Inspection Plans</a> page.
+        <a href="/m/qms-plans">QAP</a> page.
       </p>
       <ErrorBox message={load.error} />
       <div className="card table-wrap">

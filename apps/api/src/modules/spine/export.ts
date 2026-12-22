@@ -19,6 +19,12 @@ export interface DossierModel {
   tests: Row[];
   documents: Row[];
   history: Row[];
+  /** PDF 2 audit (22 Dec): the QA Dossier builds itself from the records the ERP already holds */
+  drawings: Row[];
+  qap: Row[];
+  heat: Row[];
+  qc: Row[];
+  customerInspections: Row[];
   generatedAt: string;
 }
 
@@ -44,7 +50,50 @@ export async function dossierModel(caller: Caller, projectId: string): Promise<D
   const tests = await spineService.listTests(caller, projectId);
   const documents = await spineService.listDocuments(caller, projectId);
   const history = (await spineService.history(caller, projectId, { limit: 40 })).rows;
-  return { project, gates, specs, tests, documents, history, generatedAt: new Date().toISOString() };
+  const qa = await qaSections(S(project.id), S(project.code));
+  return { project, gates, specs, tests, documents, history, ...qa, generatedAt: new Date().toISOString() };
+}
+
+/**
+ * The QA Dossier needs no typing: customer drawings (CDM, by project code), the QAP of the project's parts, the heat / batch
+ * numbers of those parts, every incoming / stage / final / welding QC report on them and the customer's inspection sign-offs.
+ * A section that cannot be read is left empty rather than failing the whole dossier.
+ */
+async function qaSections(projectId: string, projectCode: string): Promise<Pick<DossierModel, 'drawings' | 'qap' | 'heat' | 'qc' | 'customerInspections'>> {
+  const safe = async (sql: string, ...args: unknown[]): Promise<Row[]> => {
+    try {
+      return await query(prisma, sql, ...args);
+    } catch {
+      return [];
+    }
+  };
+  const items = `SELECT DISTINCT l.item_id FROM sales_orders o JOIN sales_order_lines l ON l.order_id = o.id WHERE o.project_id = $1::uuid AND o.deleted_at IS NULL AND l.item_id IS NOT NULL`;
+  const [drawings, qap, heat, qc, customerInspections] = await Promise.all([
+    safe(
+      `SELECT g.code, g.data->>'drawingNumber' AS drawing_no, g.data->>'revision' AS revision, g.data->>'customerName' AS customer,
+              (SELECT string_agg(d.title, ', ' ORDER BY d.created_at) FROM record_documents d WHERE d.page_id = 'sales-drawings' AND d.record_id = g.id AND d.deleted_at IS NULL) AS files
+         FROM generic_records g WHERE g.page_id = 'sales-drawings' AND g.deleted_at IS NULL AND g.data->>'projectCode' = $1 ORDER BY g.created_at LIMIT 200`,
+      projectCode,
+    ),
+    safe(`SELECT code, name, kind FROM qms_plans WHERE status = 'ACTIVE' AND item_id IN (${items}) ORDER BY code LIMIT 200`, projectId),
+    safe(
+      `SELECT b.batch_no, i.name AS item, b.supplier_name, b.grn_ref, b.qc_status FROM batches b JOIN items i ON i.id = b.item_id
+        WHERE b.item_id IN (${items}) AND NOT b.recalled ORDER BY b.created_at LIMIT 300`,
+      projectId,
+    ),
+    safe(
+      `SELECT q.number, q.kind, q.doc_date::text AS doc_date, q.status, q.result, q.accepted_qty::text AS accepted, q.rejected_qty::text AS rejected
+         FROM qms_inspections q WHERE q.deleted_at IS NULL AND q.status <> 'Cancelled' AND q.item_id IN (${items}) ORDER BY q.doc_date, q.created_at LIMIT 300`,
+      projectId,
+    ),
+    safe(
+      `SELECT g.code, g.data->>'inspectionDate' AS inspection_date, g.data->>'inspectorName' AS inspector, g.data->>'heatNumber' AS heat,
+              g.data->>'acceptedQuantity' AS accepted, g.data->>'rejectedQuantity' AS rejected, g.data->>'inspectionResult' AS result
+         FROM generic_records g WHERE g.page_id = 'qms-customer-inspection' AND g.deleted_at IS NULL AND g.data->>'projectCode' = $1 ORDER BY g.created_at LIMIT 200`,
+      projectCode,
+    ),
+  ]);
+  return { drawings, qap, heat, qc, customerInspections };
 }
 
 export function dossierPdf(m: DossierModel): Promise<Buffer> {
@@ -89,6 +138,18 @@ export function dossierPdf(m: DossierModel): Promise<Buffer> {
     h1('Documents');
     row(['Type', 'Title', 'Rev', 'Status'], [60, 280, 40, 90]);
     for (const d of m.documents) row([S(d.doc_type), S(d.title), String(d.revision), S(d.status)], [60, 280, 40, 90]);
+
+    const QA_ROWS = (title: string, head: string[], widths: number[], rows: Row[], cells: (r: Row) => string[]): void => {
+      h1(title);
+      row(head, widths);
+      if (rows.length === 0) doc.text('Nothing recorded yet.');
+      for (const r of rows) row(cells(r), widths);
+    };
+    QA_ROWS('Customer drawings (CDM)', ['Code', 'Drawing No.', 'Rev', 'Customer', 'Files'], [60, 100, 35, 120, 200], m.drawings, (r) => [S(r.code), S(r.drawing_no), S(r.revision) || '-', S(r.customer), S(r.files) || '-']);
+    QA_ROWS('QAP (quality assurance plan)', ['Code', 'Plan', 'Kind'], [90, 300, 125], m.qap, (r) => [S(r.code), S(r.name), S(r.kind)]);
+    QA_ROWS('Heat / batch numbers and MTC', ['Heat / batch no.', 'Item', 'Supplier', 'GRN', 'QC'], [90, 150, 110, 90, 75], m.heat, (r) => [S(r.batch_no), S(r.item), S(r.supplier_name) || '-', S(r.grn_ref) || '-', S(r.qc_status)]);
+    QA_ROWS('QC reports (incoming, stage, final)', ['Report', 'Kind', 'Date', 'Status', 'Result', 'Accepted', 'Rejected'], [90, 75, 60, 70, 60, 60, 60], m.qc, (r) => [S(r.number), S(r.kind), S(r.doc_date), S(r.status), S(r.result) || '-', S(r.accepted) || '-', S(r.rejected) || '-']);
+    QA_ROWS('Customer inspection sign-offs', ['Code', 'Date', 'Inspector', 'Heat no.', 'Accepted', 'Rejected', 'Result'], [60, 65, 100, 80, 60, 60, 90], m.customerInspections, (r) => [S(r.code), S(r.inspection_date), S(r.inspector), S(r.heat) || '-', S(r.accepted) || '-', S(r.rejected) || '-', S(r.result) || '-']);
 
     h1('History (latest events)');
     for (const e of m.history) {

@@ -22,6 +22,10 @@ import { DepartmentAccessTab } from './DepartmentAccessTab';
 import { EffectiveAccessTab } from './EffectiveAccessTab';
 import { EmployeeAccessTab } from './EmployeeAccessTab';
 import {
+  CDM_DELETE_LABEL,
+  CDM_PAGE,
+  pageDeleteAllowed,
+  withPageDelete,
   cellState,
   draftFromRows,
   effective,
@@ -477,6 +481,22 @@ function RolePermissionsTab({ focusRole }: { focusRole: string | null }) {
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                  <div className="perm-page-level">
+                    <label>
+                      <input
+                        type="checkbox"
+                        disabled={locked}
+                        checked={pageDeleteAllowed(draft, CDM_PAGE)}
+                        aria-label={`${label} ${CDM_DELETE_LABEL}`}
+                        onChange={(e) => update(key, (d) => withPageDelete(d, CDM_PAGE, e.target.checked))}
+                      />{' '}
+                      {CDM_DELETE_LABEL}
+                    </label>
+                    <span className="muted">
+                      {' '}
+                      Customer Drawing Master: the Delete button is shown only to roles ticked here.
+                    </span>
                   </div>
                   <div className="perm-family-foot">
                     <button

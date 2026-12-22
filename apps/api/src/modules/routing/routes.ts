@@ -99,6 +99,7 @@ export function createRoutingRouter(): Router {
   get('/routes', 'plant-unit-routing', (req) => routingService.list(callerOf(req)));
   get('/routes/:id', 'plant-unit-routing', (req) => routingService.get(id.parse(req.params).id));
   r.post('/routes', requirePageAction('plant-unit-routing', 'add'), validate({ body: routeBody }), asyncHandler(async (req, res) => ok(res, await routingService.create(callerOf(req), validated(res, 'body', routeBody)), 201)));
+  r.post('/routes/reset-templates', requirePageAction('plant-unit-routing', 'edit'), asyncHandler(async (req, res) => ok(res, await routingService.resetTemplates(callerOf(req)))));
   r.post('/routes/reset-sketch', requirePageAction('plant-unit-routing', 'edit'), asyncHandler(async (req, res) => ok(res, await routingService.resetSketch(callerOf(req)))));
   r.put('/routes/:id', requirePageAction('plant-unit-routing', 'edit'), validate({ params: id, body: routeBody }), asyncHandler(async (req, res) => ok(res, await routingService.update(callerOf(req), validated(res, 'params', id).id, validated(res, 'body', routeBody)))));
   r.post('/routes/:id/duplicate', requirePageAction('plant-unit-routing', 'add'), validate({ params: id }), asyncHandler(async (req, res) => ok(res, await routingService.duplicate(callerOf(req), validated(res, 'params', id).id), 201)));

@@ -14,6 +14,7 @@ import { ACCEPT, uploadDocument } from '../generic/phase4Api';
 import { LookupCombo } from '../procurement/DocPage';
 import { useLoad } from '../../lib/useLoad';
 import { crmApi } from './crmApi';
+import { QuickAddPart } from './QuickAddPart';
 
 export const RFQ_DOC_KINDS = [
   ['DRAWING', 'Customer drawing'],
@@ -51,6 +52,8 @@ export function RfqForm({ enquiry, onClose, onSaved }: { enquiry?: Enquiry; onCl
   const [specs, setSpecs] = useState<File[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // the line a new part is being created for (null = the pop-up is closed)
+  const [addingFor, setAddingFor] = useState<number | null>(null);
   const contacts = useLoad(() => (customerId ? crmApi.contacts(customerId).catch(() => []) : Promise.resolve([])), [customerId]);
   const people = useLoad(() => lookupSalespeople().catch(() => []), []);
 
@@ -193,6 +196,9 @@ export function RfqForm({ enquiry, onClose, onSaved }: { enquiry?: Enquiry; onCl
                     label={(o) => `${o.code} · ${o.name}`}
                     onPick={(o) => setLine(i, { itemId: o?.id ?? '', ...(o ? { partNo: l.partNo || o.code, description: l.description || o.name } : {}) })}
                   />
+                  <button type="button" className="btn sm" onClick={() => setAddingFor(i)}>
+                    ＋ Add New Part
+                  </button>
                 </td>
                 <td>
                   <input aria-label={`Part number ${i + 1}`} value={l.partNo} maxLength={60} onChange={(ev) => setLine(i, { partNo: ev.target.value })} />
@@ -268,6 +274,17 @@ export function RfqForm({ enquiry, onClose, onSaved }: { enquiry?: Enquiry; onCl
         </div>
       </details>
       <EditExtras recordId={e?.id} />
+      {addingFor !== null ? (
+        <QuickAddPart
+          initialPartNo={lines[addingFor]?.partNo ?? ''}
+          onClose={() => setAddingFor(null)}
+          onCreated={(p) => {
+            setLine(addingFor, { itemId: p.id, partNo: p.code, description: p.name });
+            setAddingFor(null);
+            toast(`Part ${p.code} added to the Item Master.`);
+          }}
+        />
+      ) : null}
     </Modal>
   );
 }

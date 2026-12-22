@@ -12,6 +12,42 @@ import { useLoad } from '../../lib/useLoad';
 import { useFrame } from '../frame/V40TabFrame';
 import type { ActionSet } from '../../types';
 import { NaToggle, NA, RefPicker } from './Shared';
+import { download } from '../../lib/api';
+import { saveBlob } from '../../lib/download';
+import { spineApi, type ProjectOption } from '../../lib/spineApi';
+import { LookupCombo } from '../procurement/DocPage';
+
+/** The QA Dossier of a project builds itself (drawings, QAP, heat numbers, QC reports, customer sign-offs): pick it, download it. */
+function DossierBox() {
+  const toast = useToast();
+  const [pid, setPid] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function get(): Promise<void> {
+    setBusy(true);
+    try {
+      const f = await download(`/projects/${pid}/qa-dossier.pdf`);
+      saveBlob(f.blob, f.filename ?? 'qa-dossier.pdf');
+    } catch (e) {
+      toast(toUiError(e).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="card" aria-label="QA Dossier by project">
+      <b>QA Dossier by project</b>
+      <p className="muted">
+        Nothing to type: the dossier collects the customer drawings, QAP, heat numbers, incoming / stage / final QC reports and the customer inspection sign-offs of the project.
+      </p>
+      <div className="toolbar">
+        <LookupCombo<ProjectOption> id="qa-dossier-project" value={pid} search={spineApi.options} label={(o) => `${o.code} · ${o.name}`} onPick={(o) => setPid(o?.id ?? '')} />
+        <button type="button" className="btn primary" disabled={!pid || busy} onClick={() => void get()}>
+          {busy ? 'Preparing…' : 'Download QA Dossier (PDF)'}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const EMPTY = { partName: '', partCode: '', poNo: '', jobCardNo: '', inspectionDate: '', receivedQty: '', sampleQty: '', acceptedQty: '', rejectedQty: '', drawingRevision: '', inspector: '', result: 'Pass', ncrNo: '', preparedBy: '', approvedBy: '', remarks: '' };
 type Form = typeof EMPTY;
@@ -195,6 +231,7 @@ export function CertificatesPage({ actions }: { actions?: ActionSet }) {
           </button>
         ) : null}
       </div>
+      <DossierBox />
       <div className="toolbar">
         <input className="search qc-search" type="search" aria-label="Search certificates" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search number, part or job card" />
         <select aria-label="Result" value={result} onChange={(e) => setResult(e.target.value)}>

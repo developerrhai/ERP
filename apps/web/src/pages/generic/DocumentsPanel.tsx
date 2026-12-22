@@ -3,6 +3,8 @@
 // Also the "Documents" tab of a module page, which first lets the user pick a record.
 import { useRef, useState } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { FilePreview } from '../../components/FilePreview';
+import { download } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { toUiError } from '../../lib/errors';
 import { useLoad } from '../../lib/useLoad';
@@ -26,15 +28,18 @@ interface Props {
   /** The user has the page's Edit permission (needed to add / remove). */
   canEdit: boolean;
   onChanged?: () => void;
+  /** the type a new upload starts with (Engineering uploads start as Drawing) */
+  defaultDocType?: string;
 }
 
-export function DocumentsPanel({ schema, row, canEdit, onChanged }: Props) {
+export function DocumentsPanel({ schema, row, canEdit, onChanged, defaultDocType }: Props) {
   const docs = useLoad(() => listDocuments(schema.pageId, row.id), [schema.pageId, row.id]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
-  const [docType, setDocType] = useState('GENERAL');
+  const [docType, setDocType] = useState(defaultDocType ?? 'GENERAL');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [preview, setPreview] = useState<DocumentRow | null>(null);
   // a page with its own record table (no lock matrix) lets an editor add documents; the server still enforces its rules
   const allowed = canEdit && (schema.lock ? lockAllows(schema.lock, row.status, 'documents') : true);
 
@@ -114,6 +119,9 @@ export function DocumentsPanel({ schema, row, canEdit, onChanged }: Props) {
                 </div>
               </div>
               <div className="doc-actions">
+                <button type="button" className="btn sm" aria-label={`View ${d.title}`} onClick={() => setPreview(d)}>
+                  View
+                </button>
                 <button
                   type="button"
                   className="btn sm"
@@ -181,6 +189,16 @@ export function DocumentsPanel({ schema, row, canEdit, onChanged }: Props) {
             : 'You can download documents; adding needs the Edit permission.'}
         </p>
       )}
+      {preview ? (
+        <FilePreview
+          source={{
+            title: preview.title,
+            mimeType: preview.mimeType,
+            load: () => download(`/pages/${encodeURIComponent(schema.pageId)}/records/${encodeURIComponent(row.id)}/documents/${encodeURIComponent(preview.id)}/download`),
+          }}
+          onClose={() => setPreview(null)}
+        />
+      ) : null}
     </section>
   );
 }

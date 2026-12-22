@@ -259,6 +259,52 @@ export const routingService = {
     return routingService.create(caller, { code: SKETCH_CODE, name: 'Plant 1 • Fabrication → Powder Coating', itemOrFamily: 'Fabricated Product', steps });
   },
 
+  /**
+   * The client's two default routings (PDF 1, 20 Dec): Plants 3 and 5 heavy fabrication (8 stages, the NDT gate cleared by Stage QC)
+   * and the Plants 2 -> 4 -> 1 value stream (laser, fabrication with the in-process QC gate, FIFO hand-over to coating, pack and
+   * deliver). Plants are taken by code order, like the sketch template; running it again rebuilds the same routes.
+   */
+  async resetTemplates(caller: Caller): Promise<Row[]> {
+    const units = await routingService.units();
+    if (units.length === 0) throw Errors.conflict('Add a plant before building a route.');
+    const at = (n: number): string => S(units[Math.min(n, units.length) - 1]?.id);
+    const dept = async (name: string): Promise<string | null> => S((await query(prisma, `SELECT id::text AS id FROM departments WHERE lower(name) = lower($1) LIMIT 1`, name))[0]?.id) || null;
+    const [prod, qual, wh, sales] = [await dept('Production'), await dept('Quality'), await dept('Warehouse'), await dept('Sales')];
+    const heavy = (n: number): StepInput[] => [
+      { unitId: at(n), processName: 'Cutting', departmentId: prod },
+      { unitId: at(n), processName: 'Rolling', departmentId: prod },
+      { unitId: at(n), processName: 'Fit-Up', departmentId: prod },
+      { unitId: at(n), processName: 'Welding', departmentId: prod },
+      { unitId: at(n), processName: 'NDT', departmentId: qual, qcRequired: true },
+      { unitId: at(n), processName: 'Machining', departmentId: prod },
+      { unitId: at(n), processName: 'Assembly', departmentId: prod },
+      { unitId: at(n), processName: 'Painting', departmentId: prod },
+    ];
+    const vsm: StepInput[] = [
+      { unitId: at(2), processName: 'Laser Cutting', departmentId: prod, stdHours: 0.05 },
+      { unitId: at(4), processName: 'Bending', departmentId: prod },
+      { unitId: at(4), processName: 'Welding', departmentId: prod },
+      { unitId: at(4), processName: 'Finishing', departmentId: prod },
+      { unitId: at(4), processName: 'In-Process Inspection', departmentId: qual, qcRequired: true },
+      { unitId: at(4), processName: 'Dispatch to Coating (FIFO)', departmentId: wh },
+      { unitId: at(1), processName: 'Powder Coating', departmentId: prod, stdHours: 0.03 },
+      { unitId: at(1), processName: 'Final QC & Pack', departmentId: qual, stdHours: 0.07, qcRequired: true },
+      { unitId: at(1), processName: 'Loading & Delivery with Packing Slip', departmentId: sales ? wh : wh },
+    ];
+    const defs: { code: string; name: string; family: string; steps: StepInput[] }[] = [
+      { code: 'ROUTE-HEAVY-P3', name: 'Plant 3 • Heavy fabrication (8 stages)', family: 'Heavy Fabrication', steps: heavy(3) },
+      { code: 'ROUTE-HEAVY-P5', name: 'Plant 5 • Heavy fabrication (8 stages)', family: 'Heavy Fabrication', steps: heavy(5) },
+      { code: 'ROUTE-VSM-P2P4P1', name: 'Plants 2 → 4 → 1 • Laser, fabrication, powder coating (VSM)', family: 'Sheet Metal & Powder Coating', steps: vsm },
+    ];
+    const out: Row[] = [];
+    for (const d of defs) {
+      const cur = (await query(prisma, `SELECT id::text AS id FROM plant_routes WHERE code = $1`, d.code))[0];
+      const body = { code: d.code, name: d.name, itemOrFamily: d.family, steps: d.steps };
+      out.push(cur ? await routingService.update(caller, S(cur.id), body) : await routingService.create(caller, body));
+    }
+    return out;
+  },
+
   // ---------------------------------------------------------------------------------------- live routing (mfg-unit-route)
   /** The four plant cards on top of the plant-flow pages: process list from the routes, jobs and WIP balance from job_card_routes. */
   async plantStrip(caller: Caller): Promise<Row[]> {
@@ -304,6 +350,8 @@ export const routingService = {
     if (view === 'transfers') where.push(`tn.receipt_status IN ('PENDING','SHORT')`);
     if (view === 'quality') where.push(`(j.quality_approval IS NOT NULL OR cs.qc_required)`);
     if (view === 'dispatch') where.push(`ns.id IS NULL`);
+    // FIFO queue for the coating plant (VSM step 15): jobs that passed the in-process QC, oldest QC pass first
+    if (view === 'fifo') where.push(`j.route_status = 'IN_PROGRESS' AND j.quality_approval = 'PASSED' AND (nu.id IS DISTINCT FROM cu.id OR cs.process_name ILIKE '%coating%')`);
     if (p.q) {
       args.push(`%${p.q}%`);
       where.push(`(o.number ILIKE $${args.length} OR i.name ILIKE $${args.length} OR i.code ILIKE $${args.length})`);
@@ -330,7 +378,7 @@ export const routingService = {
          LEFT JOIN units nu ON nu.id = ns.unit_id
          ${lateral}
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-        ORDER BY j.updated_at DESC LIMIT 200`,
+        ORDER BY ${view === 'fifo' ? 'j.updated_at ASC' : 'j.updated_at DESC'} LIMIT 200`,
       ...args,
     );
     return rows.map((r) => ({ ...r, yield: yieldPct(S(r.planned), S(r.good)) }));
@@ -421,7 +469,10 @@ export const routingService = {
   /** Jobs standing on a QC / NDT step and not passed yet: the queue shown on Stage QC. */
   async qcQueue(caller: Caller): Promise<Row[]> {
     const rows = await routingService.live(caller, { view: 'quality' });
-    return rows.filter((r) => r.route_status === 'IN_PROGRESS' && r.quality_approval !== 'PASSED' && (r.qc_required || /\bndt\b/i.test(S(r.current_process))));
+    // first come, first served: the job that has waited longest for QC is on top
+    return rows
+      .filter((r) => r.route_status === 'IN_PROGRESS' && r.quality_approval !== 'PASSED' && (r.qc_required || /\bndt\b/i.test(S(r.current_process))))
+      .sort((a, b) => new Date(S(a.updated_at)).getTime() - new Date(S(b.updated_at)).getTime());
   },
 
   async qcDecide(caller: Caller, id: string, result: 'PASSED' | 'FAILED'): Promise<Row> {

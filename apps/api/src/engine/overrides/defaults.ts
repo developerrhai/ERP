@@ -31,6 +31,10 @@ export const DEFAULT_ENUM_OPTIONS: Readonly<Record<string, readonly string[]>> =
   'clearing status': ['Open', 'Cleared'],
   'challan status': ['Pending', 'Generated', 'Cancelled'],
   'ecr status': ['Pending', 'Filed'],
+  // Engineering / CDM report 12221 (ACIL Excel formats)
+  'dn status': ['Open', 'Closed', 'DN is implemented after stock consumption'],
+  'change code': ['MD', 'ML', 'NI'],
+  'purchase impact': ['Yes', 'No'],
   'irn status': ['Pending', 'Generated', 'Cancelled'],
   'part b status': ['Pending', 'Updated'],
   'qr status': ['Pending', 'Generated'],

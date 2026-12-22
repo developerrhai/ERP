@@ -58,6 +58,7 @@ const forwardBody = z
     docId: z.string().uuid(),
     docNo: z.string().max(60).optional(),
     toDepartmentId: z.string().uuid(),
+    alsoToDepartmentIds: z.array(z.string().uuid()).max(12).optional(),
     assignedManagerId: z.string().uuid().nullable().optional(),
     routeType: z
       .enum(['Department Work Handover', 'Technical Work', 'Purchase', 'Material Action', 'Manufacturing Action', 'Quality Action', 'Finance', 'Commercial Action', 'Project Action', 'Correction', 'Rework'])

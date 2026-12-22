@@ -40,7 +40,7 @@ const NOUNS: Record<string, string> = {
   'asset-depreciation': 'Depreciation Runs',
   'asset-disposal': 'Disposals',
   'asset-qr': 'QR Labels',
-  'qms-plans': 'Inspection Plans',
+  'qms-plans': 'QAP',
   'qms-incoming': 'Incoming Quality',
   'qms-process': 'In-Process Quality',
   'qms-final': 'PDI Reports',

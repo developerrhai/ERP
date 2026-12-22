@@ -22,6 +22,8 @@ const TITLE_OVERRIDES: Readonly<Record<string, string>> = {
   'qms-process': 'Stage QC',
   'qms-final': 'Final QC (PDI)',
   'quality-certificate': 'QA Dossier',
+  // PDF 2 audit (22 Dec): Inspection Plans are the client's QAP
+  'qms-plans': 'QAP',
   // CRM / Sales SRS: the names the client uses
   'sales-quotations': 'Quotation',
   'sales-orders': 'Customer PO',
@@ -34,7 +36,12 @@ const TITLE_OVERRIDES: Readonly<Record<string, string>> = {
 const PHASE_ADDED_PAGES = [
   { id: 'sales-drawings', title: 'Customer Drawing Master', family: 'Sales', after: 'sales-orders', purpose: 'Customer drawings by number and revision.' },
   { id: 'eng-drawing-control', title: 'Drawing Control', family: 'Manufacturing', after: 'mfg-bom', purpose: 'Every customer drawing that reached Engineering.' },
+  { id: 'eng-dn-tracker', title: 'DN Tracker', family: 'Manufacturing', after: 'mfg-ecn', hidden: true, purpose: 'ECR / ECN format A: the Design Notification register.' },
+  { id: 'eng-drawing-revision', title: 'Drawing Revision Record', family: 'Manufacturing', after: 'eng-dn-tracker', hidden: true, purpose: 'ECR / ECN format B: part list with drawing revision and change code.' },
   { id: 'eng-technical-review', title: 'Technical Review', family: 'Manufacturing', after: 'eng-drawing-control', purpose: 'Drawings waiting for Engineering to accept or reject.' },
+  { id: 'mfg-material-issue', title: 'Material Issue', family: 'Manufacturing', after: 'mfg-orders', purpose: 'Material issued from the store against a released production order.' },
+  { id: 'eng-ebom', title: 'EBOM', family: 'Manufacturing', after: 'eng-technical-review', purpose: 'Engineering bill of materials as designed, before the MBOM.' },
+  { id: 'eng-bom-revision', title: 'BOM Revision', family: 'Manufacturing', after: 'mfg-bom', purpose: 'Every revision of a released MBOM.' },
   { id: 'scm-po-followup', title: 'PO Follow-Up', family: 'Procurement / SCM', after: 'scm-po', purpose: 'Follow up open purchase orders with the vendor.' },
   { id: 'qms-customer-inspection', title: 'Customer Inspection', family: 'Quality / QMS', after: 'qms-final', purpose: 'Inspection by the customer before dispatch.' },
   {
@@ -813,7 +820,7 @@ const PHASE_ADDED_PAGES = [
   },
   {
     id: 'mfg-ecn',
-    title: 'ECR / ECN & BOM Revision',
+    title: 'ECR / ECN',
     family: 'Manufacturing',
     after: 'mfg-bom',
     purpose: 'ECN/ECO register: every change raised when a released BOM is revised, with the reason and who was alerted.',
@@ -920,15 +927,23 @@ export function mergeCrmSales<F extends { name: string }, I extends { id: string
   return clientFlow(joinCrmSales(families, itemsOf, withItems), itemsOf, withItems);
 }
 
-/** Client flow report 1220: the order of the work inside each section. Pages not named keep their place after these. */
+/** Client flow report 1220 and PDF 2 audit (22 Dec): the order of the work inside each section. Pages not named keep their place after these. */
+export const STORES_INVENTORY = 'Stores / Inventory';
 const FLOW_ORDER: Readonly<Record<string, readonly string[]>> = {
   Manufacturing: ['dept-inbox-production', 'mfg-workcenters', 'mfg-plan', 'mfg-workorders'],
-  'Quality / QMS': ['dept-inbox-quality', 'qms-incoming', 'qms-process', 'qms-final', 'qms-customer-inspection', 'quality-certificate'],
-  Inventory: ['scm-grn', 'inv-transactions', 'inv-batch', 'wms-bins', 'mfg-wip', 'mfg-fg'],
+  'Quality / QMS': ['dept-inbox-quality', 'qms-plans', 'qms-incoming', 'qms-process', 'qms-final', 'qms-customer-inspection', 'quality-certificate'],
+  // the client's 7-step Stores / Inventory flow: GRN, Inventory Receipt, Heat No., Bin, Material Issue, WIP, FG
+  [STORES_INVENTORY]: ['scm-grn', 'inv-transactions', 'inv-batch', 'wms-bins', 'mfg-material-issue', 'mfg-wip', 'mfg-fg'],
 };
-const ENGINEERING = ['eng-drawing-control', 'mfg-ecn', 'eng-technical-review', 'mfg-bom', 'flow-bom-approval'];
-/** Also offered in Inventory, where the client looks for them; they stay in their own section too. */
-const INVENTORY_LINKS = ['scm-grn', 'wms-bins', 'mfg-wip', 'mfg-fg'];
+const ENGINEERING = ['eng-drawing-control', 'mfg-ecn', 'eng-technical-review', 'eng-ebom', 'mfg-bom', 'eng-bom-revision', 'flow-bom-approval'];
+/** Also offered in Stores / Inventory, where the client looks for them; they stay in their own section too. */
+const INVENTORY_LINKS = ['scm-grn', 'wms-bins', 'mfg-wip', 'mfg-fg', 'mfg-material-issue'];
+/** Downstream billing and dispatch screens do not belong under CRM / Sales: they sit with Logistics and Finance. */
+const RELOCATE: Readonly<Record<string, string>> = {
+  'sales-dispatch': 'Logistics / Fleet',
+  'sales-invoices': 'Finance & Accounts',
+  'sales-reservations': STORES_INVENTORY,
+};
 
 /** Menu layout only: permissions keep the families, so a page shows here for exactly the people who had it. */
 function clientFlow<F extends { name: string }, I extends { id: string }>(
@@ -939,15 +954,30 @@ function clientFlow<F extends { name: string }, I extends { id: string }>(
   const all = new Map(families.flatMap(itemsOf).map((i) => [i.id, i]));
   const pick = (ids: readonly string[]): I[] => ids.flatMap((id) => (all.has(id) ? [all.get(id)!] : []));
   const engineering = pick(ENGINEERING);
+  // one Stores / Inventory section: Inventory and Warehouse / WMS are one flow, not two menus with the same bins and pick lists
+  const stores = families.filter((f) => f.name === 'Inventory' || f.name === 'Warehouse / WMS');
+  const storesBase = stores[0];
+  const storesItems = [...new Map(stores.flatMap(itemsOf).map((i) => [i.id, i])).values()];
+  // a page moves only when the user has the section it moves to; otherwise it stays where it was
+  const goesTo = (id: string): string | undefined => {
+    const target = RELOCATE[id];
+    if (!target) return undefined;
+    return target === STORES_INVENTORY ? (stores.length > 0 ? target : undefined) : families.some((f) => f.name === target) ? target : undefined;
+  };
+  const moved = (target: string): I[] => pick(Object.keys(RELOCATE).filter((id) => goesTo(id) === target));
   const out = families.flatMap((f) => {
-    let items = itemsOf(f).filter((i) => !ENGINEERING.includes(i.id));
-    if (f.name === 'Inventory') items = [...items, ...pick(INVENTORY_LINKS).filter((l) => !items.some((i) => i.id === l.id))];
-    const order = FLOW_ORDER[f.name];
+    if (stores.includes(f) && f !== storesBase) return [];
+    let items = f === storesBase ? storesItems : itemsOf(f);
+    items = items.filter((i) => !ENGINEERING.includes(i.id) && !goesTo(i.id));
+    const name = f === storesBase ? STORES_INVENTORY : f.name;
+    for (const m of moved(name)) if (!items.some((i) => i.id === m.id)) items = [...items, m];
+    if (name === STORES_INVENTORY) items = [...items, ...pick(INVENTORY_LINKS).filter((l) => !items.some((i) => i.id === l.id))];
+    const order = FLOW_ORDER[name];
     if (order) {
       const rank = (i: I): number => (order.indexOf(i.id) < 0 ? order.length : order.indexOf(i.id));
       items = [...items].sort((a, b) => rank(a) - rank(b));
     }
-    return items.length > 0 ? [withItems(f, f.name, items)] : [];
+    return items.length > 0 ? [withItems(f, name, items)] : [];
   });
   if (engineering.length === 0) return out;
   const base = families.find((f) => itemsOf(f).some((i) => ENGINEERING.includes(i.id)))!;

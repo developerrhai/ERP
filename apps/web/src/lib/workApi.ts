@@ -128,6 +128,8 @@ export interface ForwardBody {
   docId: string;
   docNo?: string;
   toDepartmentId: string;
+  /** more departments told at the same moment (Multi-Department Move Forward) */
+  alsoToDepartmentIds?: string[];
   assignedManagerId?: string | null;
   routeType?: string;
   priority?: string;

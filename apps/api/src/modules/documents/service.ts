@@ -22,6 +22,7 @@ import {
 import type { Scanner } from '../../core/scan';
 import { defaultStorage } from '../../core/storage';
 import { recordService } from '../records/service';
+import { syncDrawingToCdm } from './cdm-sync';
 import type { Caller } from '../records/service';
 
 export const DOC_TYPES = [
@@ -273,6 +274,12 @@ export const documentService = {
       );
       return doc;
     });
+    // a drawing uploaded anywhere is also filed in the Customer Drawing Master (never fails the upload)
+    await syncDrawingToCdm(
+      caller,
+      { pageId, recordId: target.id, code: target.code },
+      { fileId: stored.id, title: created.title, fileName, docType: fields.docType },
+    );
     const [dto] = await toDtos([created]);
     if (!dto) throw Errors.notFound('Document not found.');
     return dto;

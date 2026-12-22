@@ -49,7 +49,7 @@ const NOUN: Record<string, string> = {
   'qms-capa': 'CAPAs',
   'qms-5why': '5 Why Cases',
   'qms-calibration': 'Instruments',
-  'qms-plans': 'Inspection Plans',
+  'qms-plans': 'QAP',
   'maint-machines': 'Machines',
   'maint-equipment': 'Equipment',
   'maint-preventive': 'PM Plans',

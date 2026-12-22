@@ -612,7 +612,7 @@ function QualityCost({ actions }: { actions: ActionSet }) {
 }
 
 function NcrPageBody({ actions }: { actions: ActionSet }) {
-  const [tab, setTab] = useState<'rej' | 'alert' | 'ppm' | 'cost'>('rej');
+  const [tab, setTab] = useState<'rej' | 'alert' | 'capa' | 'ppm' | 'cost'>('rej');
   return (
     <>
       <PageHead
@@ -625,12 +625,14 @@ function NcrPageBody({ actions }: { actions: ActionSet }) {
         tabs={[
           ['rej', 'Rejection / rework register'],
           ['alert', 'Quality alerts'],
+          ['capa', 'CAPA / 5-Why / 8D'],
           ['ppm', 'PPM monitor'],
           ['cost', 'Quality cost monitor'],
         ]}
       />
       {tab === 'rej' ? <Rejections actions={actions} /> : null}
       {tab === 'alert' ? <FormList kind="ALERT" actions={actions} /> : null}
+      {tab === 'capa' ? <FormList kind="EIGHT_D" actions={actions} /> : null}
       {tab === 'ppm' ? <Ppm actions={actions} /> : null}
       {tab === 'cost' ? <QualityCost actions={actions} /> : null}
     </>

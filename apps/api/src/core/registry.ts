@@ -854,7 +854,7 @@ export const PHASE_ADDED_PAGES: readonly {
     after: 'sales-orders',
     purpose: 'Customer drawings by number and revision. Attach the drawing file; Engineering picks it up in Drawing Control.',
     approvalRequired: false,
-    fields: ['Drawing Title', 'Drawing Number', 'Revision', 'Customer Name', 'Part Name', 'Received Date', 'Project Code', 'Remarks'],
+    fields: ['Drawing Title', 'Drawing Number', 'Revision', 'Customer Name', 'Part Name', 'Part Number', 'Part Description', 'Received Date', 'Project Code', 'Source Document', 'Remarks'],
     required: ['Drawing Title', 'Drawing Number', 'Customer Name'],
   },
   {
@@ -865,12 +865,73 @@ export const PHASE_ADDED_PAGES: readonly {
     purpose: 'Every customer drawing that reached Engineering, with its files and review state.',
     approvalRequired: false,
   },
+  // Engineering / CDM report 12221: the two ECR / ECN formats of the client's ACIL Excel sheets
+  {
+    id: 'eng-dn-tracker',
+    title: 'DN Tracker',
+    family: 'Manufacturing',
+    after: 'mfg-ecn',
+    purpose: 'ECR / ECN format A: the Design Notification register. One DN can change several child parts.',
+    approvalRequired: false,
+    hidden: true, // opened as a tab of ECR / ECN
+    fields: [
+      'Sr No', 'DN Number', 'DN Date', 'Part Name', 'Part Number', 'Customer DN Comm Date', 'Shree DN Reply Date',
+      'Old Drawing Rev No', 'Existing Drawing Rev No', 'Change Description', 'New DN Change Implemented Date',
+      'Implemented Part Cut Off Serial No', 'DN Status', 'Remark',
+    ],
+    required: ['DN Number', 'Part Name', 'Part Number'],
+  },
+  {
+    id: 'eng-drawing-revision',
+    title: 'Drawing Revision Record',
+    family: 'Manufacturing',
+    after: 'eng-dn-tracker',
+    purpose: 'ECR / ECN format B: the part list with its current drawing revision and the change code (MD / ML / NI).',
+    approvalRequired: false,
+    hidden: true, // opened as a tab of ECR / ECN
+    fields: [
+      'Sr No', 'Part Item No', 'Part Name Item Description', 'Current Drawing Rev Edition', 'Purchase Impact',
+      'Change Code', 'Remarks Kaizen IQPR Ref',
+    ],
+    required: ['Part Item No', 'Part Name Item Description'],
+  },
   {
     id: 'eng-technical-review',
     title: 'Technical Review',
     family: 'Manufacturing',
     after: 'eng-drawing-control',
     purpose: 'Drawings waiting for Engineering to accept or reject.',
+    approvalRequired: false,
+  },
+  // PDF 2 audit (22 Dec): the client's six Engineering steps are Drawing Control, ECR/ECN, Technical Review, EBOM, MBOM, BOM Revision
+  // PDF 2 audit (22 Dec): Material Issue sits between Bin Management and WIP Tracking in the Stores / Inventory flow
+  {
+    id: 'mfg-material-issue',
+    title: 'Material Issue',
+    family: 'Manufacturing',
+    after: 'mfg-orders',
+    purpose: 'Material issued from the store against a released production order.',
+    approvalRequired: false,
+  },
+  {
+    id: 'eng-ebom',
+    title: 'EBOM',
+    family: 'Manufacturing',
+    after: 'eng-technical-review',
+    purpose: 'Engineering bill of materials as designed, before the MBOM. Costing is kept on hold.',
+    approvalRequired: false,
+    fields: [
+      'Sr No', 'EBOM No', 'Assembly Part No', 'Assembly Description', 'Drawing No', 'Drawing Revision',
+      'Component Part No', 'Component Description', 'Material Grade', 'Quantity', 'UOM', 'Remarks',
+    ],
+    required: ['EBOM No', 'Assembly Part No', 'Component Part No'],
+  },
+  {
+    id: 'eng-bom-revision',
+    title: 'BOM Revision',
+    family: 'Manufacturing',
+    after: 'mfg-bom',
+    purpose: 'Every revision of a released MBOM, with the reason and who was alerted. Raised from MBOM > New revision.',
     approvalRequired: false,
   },
   {
@@ -895,7 +956,7 @@ export const PHASE_ADDED_PAGES: readonly {
   },
   {
     id: 'mfg-ecn',
-    title: 'ECR / ECN & BOM Revision',
+    title: 'ECR / ECN',
     family: 'Manufacturing',
     after: 'mfg-bom',
     purpose:
@@ -1014,6 +1075,8 @@ const TITLE_OVERRIDES: Readonly<Record<string, string>> = {
   'qms-process': 'Stage QC',
   'qms-final': 'Final QC (PDI)',
   'quality-certificate': 'QA Dossier',
+  // PDF 2 audit (22 Dec): Inspection Plans are the client's QAP
+  'qms-plans': 'QAP',
 };
 
 function applyTitleOverrides(data: RegistryData): void {
@@ -1075,6 +1138,9 @@ export const HIDDEN_FROM_MENU: ReadonlySet<string> = new Set([
 const MOVED_INTO: Readonly<Record<string, readonly string[]>> = {
   'qms-supplier': ['qms-incoming'],
   'qms-inspections': ['qms-incoming', 'qms-process', 'qms-final'],
+  // PDF 2 audit (22 Dec): CAPA, 5-Why and 8D sit inside the Internal NCR (and are raised from inside a record)
+  'qms-capa': ['qms-ncr', 'qms-customer-ncr'],
+  'qms-5why': ['qms-ncr', 'qms-customer-ncr'],
 };
 
 export function hiddenFromMenu(pageId: string, canView: (id: string) => boolean): boolean {
