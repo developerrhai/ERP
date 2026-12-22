@@ -14,6 +14,7 @@ import type { Action } from '../../core/rbac/permission-model';
 import { runIdempotent } from '../approvals/idempotent';
 import { callerOf, isoDate, pageQuery, uuid } from '../inventory/routes-shared';
 import { prisma } from '../../core/db/prisma';
+import { recordAudit } from '../../core/audit/audit-service';
 import { norm, query, softDelete, submitDoc, todayIst } from '../procurement/core';
 import { directSave } from '../procurement/direct-save';
 import type { DocDef, Row } from '../procurement/core';
@@ -820,6 +821,36 @@ export function createSalesRouter(): Router {
         lines: z.array(oLine).min(1).max(300),
       })
       .strict(),
+  );
+  // 1-click PO Acknowledgement (PDF 1, 20 Dec): one press gives the customer's PO back as a confirmation sheet with every
+  // line, quantity and promised date; the press is audited. Drawings uploaded on the order are already filed in CDM.
+  router.post(
+    '/sales/orders/:id/acknowledge',
+    g('sales-orders', 'edit'),
+    validate({ params: idp }),
+    h(async (req, res) => {
+      const id = String(req.params.id);
+      await orderCrud.get(callerOf(req), id); // plant and own-record rules
+      const o = (
+        await query(
+          prisma,
+          `SELECT o.number, o.customer_po_no, o.customer_po_date::text AS customer_po_date, o.order_date::text AS order_date, o.delivery_date::text AS delivery_date,
+                  o.grand_total::text AS grand_total, c.name AS customer
+             FROM sales_orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = $1::uuid AND o.deleted_at IS NULL`,
+          id,
+        )
+      )[0];
+      if (!o) throw Errors.notFound('Order not found.');
+      const lines = await query(
+        prisma,
+        `SELECT l.line_no, COALESCE(NULLIF(l.part_no, ''), i.code) AS part_no, COALESCE(NULLIF(l.description, ''), i.name) AS description,
+                l.qty::text AS qty, l.uom, l.rate::text AS rate, l.delivery_date::text AS delivery_date
+           FROM sales_order_lines l JOIN items i ON i.id = l.item_id WHERE l.order_id = $1::uuid ORDER BY l.line_no`,
+        id,
+      );
+      await recordAudit({ action: 'sales.order.acknowledge', actorId: callerOf(req).auth.userId, targetType: 'sales_order', targetId: id, detail: { order: String(o.number) } });
+      res.json({ data: { ...o, lines } });
+    }),
   );
   // Client PO balance: delivery, billing and payment still pending, with every posted entry against the order
   router.get(

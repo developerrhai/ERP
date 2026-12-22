@@ -125,7 +125,7 @@ const PURCHASEREG: PageDef = {
     SGST: m('t.sgst'),
     IGST: m('t.igst'),
     Total: m(`t.taxable + ${TAXSUM('t')}`),
-    IRN: t('pi.irn'),
+    IRN: t('NULL::text'),
     'ITC Eligible': m(`CASE WHEN t.doc_kind='INV' THEN ${TAXSUM('t')} - ${PR_INELIGIBLE} END`),
     '2B Match': t(`COALESCE(pi.gstr2b_status, b2.match_status)`),
     Difference: m(`CASE WHEN b2.tax IS NOT NULL THEN (t.cgst + t.sgst + t.igst) - b2.tax END`),

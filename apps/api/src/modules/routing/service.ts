@@ -445,6 +445,12 @@ export const routingService = {
 
   /** Adds good / scrap / rejected quantities of the current step. Good + scrap can never pass planned. */
   async record(caller: Caller, id: string, input: { good?: number; scrap?: number; rejected?: number }): Promise<Row> {
+    const out = await routingService.recordInTx(caller, id, input);
+    // VSM (PDF 2, scenario 3): a finished step that hands over to another plant raises its transfer note by itself
+    return { ...out, ...(await routingService.autoHandOver(caller, id, 'record')) };
+  },
+
+  async recordInTx(caller: Caller, id: string, input: { good?: number; scrap?: number; rejected?: number }): Promise<Row> {
     return prisma.$transaction(async (tx) => {
       const j = await routingService.loadJob(tx, caller, id);
       if (j.route_status !== 'IN_PROGRESS') throw Errors.conflict(`This route is ${S(j.route_status).toLowerCase()}.`);
@@ -476,6 +482,11 @@ export const routingService = {
   },
 
   async qcDecide(caller: Caller, id: string, result: 'PASSED' | 'FAILED'): Promise<Row> {
+    const out = await routingService.qcDecideInTx(caller, id, result);
+    return result === 'PASSED' ? { ...out, ...(await routingService.autoHandOver(caller, id, 'qc')) } : out;
+  },
+
+  async qcDecideInTx(caller: Caller, id: string, result: 'PASSED' | 'FAILED'): Promise<Row> {
     return prisma.$transaction(async (tx) => {
       const j = await routingService.loadJob(tx, caller, id);
       if (j.route_status !== 'IN_PROGRESS') throw Errors.conflict(`This route is ${S(j.route_status).toLowerCase()}.`);
@@ -485,6 +496,28 @@ export const routingService = {
       await recordAudit({ action: 'routing.job.qc', actorId: caller.auth.userId, targetType: 'job_card_route', targetId: id, detail: { job: S(j.job_no), process: S(step.process_name), result } }, tx);
       return { id, qualityApproval: result };
     }, TX);
+  },
+
+  /**
+   * Hand-over without a button: when the current step is complete (balance 0, and QC passed if the step needs it) and the next step
+   * is in another plant, the same advance() runs, so the Material Transfer Note is raised on its own. Never fails the caller's save.
+   */
+  async autoHandOver(caller: Caller, id: string, why: 'record' | 'qc'): Promise<Row> {
+    try {
+      const j = (await query(prisma, `SELECT j.current_step, j.route_id::text AS route_id, j.route_status, j.quality_approval, j.balance::text AS balance FROM job_card_routes j WHERE j.id = $1::uuid`, id))[0];
+      if (!j || j.route_status !== 'IN_PROGRESS' || Number(j.balance) > 0) return {};
+      const steps = await query(prisma, `SELECT seq, unit_id::text AS unit_id, process_name, qc_required FROM plant_route_steps WHERE route_id = $1::uuid`, S(j.route_id));
+      const cur = steps.find((x) => Number(x.seq) === Number(j.current_step));
+      const next = steps.find((x) => Number(x.seq) === Number(j.current_step) + 1);
+      if (!cur || !next || S(cur.unit_id) === S(next.unit_id)) return {};
+      const needsQc = Boolean(cur.qc_required) || /\bndt\b/i.test(S(cur.process_name));
+      if (needsQc && j.quality_approval !== 'PASSED') return {};
+      if (why === 'record' && needsQc) return {};
+      const r = await routingService.advance(caller, id);
+      return { autoTransferNo: r.transferNo ?? null };
+    } catch {
+      return {};
+    }
   },
 
   /** Jobs and balance per process of the running routes: the fabrication stage strip on the Shop Floor. */

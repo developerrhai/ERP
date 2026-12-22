@@ -13,6 +13,7 @@ import { Gauge, ProgressList, SERIES, STATUS } from './charts';
 import { ImportButton } from './ImportDialog';
 import { EightD, GateStrip, NcrForm, NcrStepDialog, NcrView, pageOf, type Ncr, type NcrStep, type NcrType } from './NcrParts';
 import { useSaveSheet } from './shared';
+import { escapeHtml as esc, printSheet } from '../../../lib/printSheet';
 
 interface Summary {
   customerId: string;
@@ -198,6 +199,9 @@ function EightDBoard({ actions, tick, onChanged, open, onAdd }: { actions: Actio
                 <Pill>{r.status}</Pill>
                 <button type="button" className="btn" onClick={() => open.view(r.id)}>
                   Open record
+                </button>
+                <button type="button" className="btn" onClick={() => printQualityAlert(r)}>
+                  Print Quality Alert
                 </button>
                 {r.status === 'Open' && actions.submit ? (
                   <button
@@ -625,5 +629,24 @@ export function OwnTab({ pageId, title, sub, actions, add, children }: { pageId:
       </PageHead>
       {children}
     </>
+  );
+}
+
+/** One-page Quality Alert of a customer complaint: what happened, the 8D gates and the Dual 5-Why, for the shop-floor notice board. */
+function printQualityAlert(n: Ncr): void {
+  const line = (k: string, v: unknown): string => `<tr><th style="text-align:left;width:28%">${esc(k)}</th><td>${esc(v ?? '') || '—'}</td></tr>`;
+  const stages = n.stages
+    .map((s) => `<tr><th style="text-align:left;width:28%">${esc(s.label)}${s.done ? ' ✔' : ''}</th><td style="white-space:pre-wrap">${esc(s.text) || '—'}</td></tr>`)
+    .join('');
+  printSheet(
+    `Quality Alert ${n.number}`,
+    `<h2 style="text-align:center;color:#b91c1c">QUALITY ALERT</h2>
+     <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">
+       ${line('Complaint no.', n.number)}${line('Date', n.ncrDate)}${line('Customer', n.customerName)}${line('Part', [n.itemCode, n.itemName].filter(Boolean).join(' · '))}
+       ${line('Drawing no.', n.drawingNo)}${line('Problem', n.title)}${line('Description', n.description)}${line('Quantity', n.qty)}${line('Owner', n.ownerName)}${line('Target date', n.targetDate)}
+     </table>
+     <h3>8D Corrective Action (D1–D8, with Dual 5-Why in D4)</h3>
+     <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse">${stages}</table>
+     <p style="margin-top:40px">Prepared by: ____________ &nbsp;&nbsp; Quality Head: ____________ &nbsp;&nbsp; Read &amp; understood by operators: ____________</p>`,
   );
 }
